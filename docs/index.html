@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RetroVision Danmark</title>
+<meta name="description" content="RetroVision Danmark – retro-futuristisk TV: egne døgnkanaler, VHS-butik, live TV fra M3U og public domain-film fra Internet Archive.">
+<link rel="icon" href="icon.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<style>
+:root{--gold:#E8B04A;--cream:#F3E6C8;--txt:#E6E0D2;--dim:#8C94A3;--stroke:#2B3547;--red:#E5483B;--cyan:#36C6E0;--green:#4CAF6A;--yellow:#E8C33A;--blue:#3D7BE0;
+--serif:Georgia,"Noto Serif","Times New Roman",serif;--cond:"Roboto Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{width:100%;height:100%;background:#000;overflow:hidden;color:var(--txt);font-family:var(--cond)}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;
+background:radial-gradient(ellipse at 25% 10%,rgba(232,176,74,.16),transparent 60%),radial-gradient(ellipse at 90% 95%,rgba(54,198,224,.09),transparent 50%),linear-gradient(#0E1626,#06090F)}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.6))}
+/* the CRT filter: identical pattern to the Android app (4 px period, rows 3 and 4 darkened) */
+.scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(to bottom,transparent 0 2px,rgba(0,0,0,.22) 2px 3px,rgba(0,0,0,.125) 3px 4px)}
+.off .scan{display:none}
+header{position:absolute;left:0;top:0;width:1920px;height:152px;border-bottom:2px solid #1C2433}
+.logo{position:absolute;left:60px;top:38px;width:86px;height:70px;border-radius:16px;background:#1A2232;border:2px solid rgba(243,230,200,.55)}
+.logo i{position:absolute;left:9px;top:8px;right:9px;bottom:8px;border:3px solid var(--cream);border-radius:10px;
+background:linear-gradient(90deg,#C0C0C0 0 14.3%,#C0C000 0 28.6%,#00C0C0 0 42.9%,#00C000 0 57.1%,#C000C0 0 71.4%,#C00000 0 85.7%,#0000C0 0) top/100% 72% no-repeat,#0B0B10}
+.brand{position:absolute;left:168px;top:44px}
+.brand b{display:block;font:700 40px/1 var(--serif);color:var(--cream);letter-spacing:.5px}
+.brand small{display:block;margin-top:8px;font-size:21px;color:var(--dim);letter-spacing:1px}
+nav{position:absolute;left:700px;right:50px;top:58px;height:46px;display:flex;gap:20px;align-items:center}
+nav a{position:relative;font-weight:700;font-size:21px;letter-spacing:-.2px;color:#B9BFC9;cursor:pointer;white-space:nowrap;padding:8px 0;user-select:none}
+nav a.on{color:var(--gold)}
+nav a.on::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:5px;border-radius:3px;background:var(--gold)}
+nav.focus a.on{outline:3px solid var(--gold);outline-offset:6px;border-radius:20px;background:rgba(232,176,74,.2);padding:8px 12px;margin:0 -12px}
+#hero{position:absolute;left:60px;top:180px;width:1180px;height:460px;border-radius:34px;background:#0E1522;border:2px solid var(--stroke)}
+.crt{position:absolute;inset:16px;border-radius:26px;overflow:hidden;background:#000}
+.crt .img{position:absolute;inset:0;background:#111 center/cover no-repeat}
+.crt .img.fit{background-size:auto 55%;background-color:#141d2d}
+.crt .g1{position:absolute;inset:0;background:linear-gradient(transparent 30%,rgba(5,8,16,.94)),linear-gradient(90deg,rgba(5,8,16,.7),transparent 70%)}
+.crt .glare{position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.09),transparent 50%)}
+.chip{position:absolute;right:24px;top:22px;padding:6px 14px;border:2px solid var(--green);border-radius:8px;background:rgba(11,42,24,.8);color:#DDF3E2;font-weight:700;font-size:22px}
+.meta{position:absolute;left:44px;right:44px;bottom:30px}
+.badge{display:inline-block;padding:6px 18px;border:1.5px solid rgba(243,230,200,.4);border-radius:10px;background:rgba(16,24,38,.7);font-weight:700;font-size:24px;color:var(--cream);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.htitle{margin-top:22px;font:700 52px/1.05 var(--serif);color:var(--cream);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hsub{margin-top:10px;font-size:26px;color:#C9C3B5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdesc{margin-top:8px;font-size:23px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:820px}
+#info{position:absolute;left:1270px;top:180px;width:590px;height:460px;border-radius:24px;background:rgba(17,26,40,.85);border:2px solid var(--stroke);padding:28px 30px}
+#info h2{font-weight:700;font-size:32px;color:var(--cream)}#info h2 em{font-style:normal;color:var(--cyan)}
+#clock{position:absolute;right:30px;top:24px;text-align:right;font-weight:700;font-size:34px;color:var(--cream)}
+#clock small{display:block;font-weight:400;font-size:20px;color:var(--dim);text-transform:uppercase}
+#info ul{list-style:none;margin-top:44px;border-top:2px solid var(--stroke)}
+#info li{font-size:25px;padding:12px 0 13px;border-bottom:1px solid rgba(43,53,71,.35);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#info li:first-child{color:var(--cream)}
+#rowsWrap{position:absolute;left:0;top:655px;width:1920px;height:379px;overflow:hidden}
+#rows{position:absolute;left:0;top:13px;width:100%;transition:transform .22s ease}
+.row{position:relative;height:276px}
+.row.vhs{height:376px}
+.row h3{position:absolute;left:62px;top:0;font-weight:700;font-size:25px;color:#B9BFC9;text-transform:uppercase}
+.row.cur h3{color:var(--gold)}
+.row .count{position:absolute;right:60px;top:2px;font-size:21px;color:var(--dim)}
+.track{position:absolute;left:60px;top:44px;display:flex;gap:26px;transition:transform .22s ease;white-space:nowrap}
+.card{position:relative;flex:0 0 288px;cursor:pointer;transition:transform .16s ease}
+.card .th{position:relative;height:162px;border-radius:14px;border:1.5px solid #2A3445;background:#151D2C center/cover no-repeat;overflow:hidden}
+.card.live .th,.card.act .th,.card.msg .th{background-color:#17202f}
+.card.live .th{background-size:auto 60%}
+.card .gly{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 70px var(--serif);color:var(--gold)}
+.card.msg .gly{font:700 23px/1.2 var(--cond);color:var(--txt);padding:16px;text-align:center;white-space:normal}
+.card .num{position:absolute;left:10px;top:10px;padding:2px 10px;border-radius:6px;background:rgba(0,0,0,.8);font-weight:700;font-size:24px;color:var(--cream)}
+.card .num.rv{background:rgba(184,67,47,.9)}
+.card .fav{position:absolute;right:12px;top:6px;color:var(--gold);font-size:28px}
+.card .prog{position:absolute;left:12px;right:12px;bottom:8px;height:6px;background:rgba(0,0,0,.55)}.card .prog i{display:block;height:100%;background:var(--gold)}
+.card b{display:block;margin-top:12px;font-size:23px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card small{display:block;margin-top:4px;font-size:20px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.f{transform:scale(1.05);transform-origin:50% 30%;z-index:2}
+.card.f .th{border:4px solid var(--gold);box-shadow:0 0 0 8px rgba(232,176,74,.25)}
+.card.f b{color:var(--cream)}
+/* ---- VHS store shelf ---- */
+.row.vhs .wall{position:absolute;left:0;right:0;top:36px;height:312px;background:linear-gradient(#1A130E,#0C0907)}
+.row.vhs .wall::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(255,217,160,.14),transparent 45%)}
+.shelf{position:absolute;left:60px;top:46px;display:flex;gap:5px;align-items:flex-end;transition:transform .22s ease}
+.plank{position:absolute;left:0;right:0;top:346px;height:26px;background:linear-gradient(#7A5234,#5A3A22 25%,#2E1D10);border-top:2px solid rgba(255,217,160,.4)}
+.ao{position:absolute;left:0;right:0;top:300px;height:46px;background:linear-gradient(transparent,rgba(0,0,0,.45));pointer-events:none}
+.spine{position:relative;flex:0 0 58px;height:300px;border-radius:3px;background:var(--b);color:var(--t);cursor:pointer;overflow:hidden;
+box-shadow:inset 0 1.5px rgba(255,255,255,.2)}
+.spine::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.23) 18%,transparent 50%,rgba(0,0,0,.15))}
+.spine .st{position:absolute;left:0;right:0;top:12px;font:700 13px var(--cond);text-align:center;white-space:nowrap;overflow:hidden}
+.spine.s1 .st{top:0;height:40px;padding-top:12px;background:var(--a);color:var(--ta)}
+.spine.s2::before{content:"";position:absolute;left:0;right:0;top:36px;height:6px;background:var(--a);box-shadow:0 204px 0 0 var(--a)}
+.spine .tt{position:absolute;left:0;right:0;top:50px;height:190px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);
+text-transform:uppercase;font-weight:700;line-height:1.05;text-align:center;overflow:hidden}
+.spine.serif .tt{font-family:var(--serif)}
+.spine.s3 .tt{left:6px;right:6px;border-radius:3px;background:#EDE6D3;color:#1A1611}
+.spine .stk{position:absolute;left:9px;right:9px;bottom:30px;height:22px;border-radius:3px;background:#F3F0E6;color:#222;font:700 12px/22px var(--cond);text-align:right;padding-right:4px}
+.spine .stk i{position:absolute;left:4px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--g)}
+.spine .vhs{position:absolute;left:0;right:0;bottom:4px;font:700 14px var(--cond);text-align:center}
+.spine.rent::before{content:"";position:absolute;left:0;right:0;top:0;height:12px;background:var(--red);z-index:1}
+.cover{position:relative;flex:0 0 168px;height:300px;border-radius:5px;background:#0B0B0F;padding:5px;cursor:pointer;transform:translateY(-6px);
+outline:4px solid var(--gold);box-shadow:0 0 0 12px rgba(232,176,74,.25),0 14px 18px rgba(0,0,0,.55);animation:pull .16s ease}
+@keyframes pull{from{transform:scaleX(.35)}to{transform:translateY(-6px)}}
+.cover .sb{height:25px;background:var(--b);color:var(--t);font:700 13px/25px var(--cond);text-align:center;white-space:nowrap;overflow:hidden;padding:0 4px}
+.cover .art{position:relative;height:225px;background:#222 center/cover no-repeat;overflow:hidden}
+.cover .art::after{content:"";position:absolute;inset:45% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.9))}
+.cover .ct{position:absolute;left:6px;right:6px;bottom:24px;z-index:1;font:700 20px/1.1 var(--serif);color:#FFF4DC;text-align:center;text-transform:uppercase;text-shadow:1.5px 1.5px 0 #000;white-space:normal}
+.cover .yr{position:absolute;left:0;right:0;bottom:6px;z-index:1;font-size:13px;color:var(--a);text-align:center}
+.cover .fm{height:22px;border-top:3px solid var(--a);font:700 12px/19px var(--cond);color:#ddd;text-align:center}
+.cover::after{content:"";position:absolute;inset:0;border-radius:5px;background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 35%,transparent 80%,rgba(255,255,255,.08));pointer-events:none}
+.cover .rentS{position:absolute;right:-4px;top:26px;z-index:2;padding:4px 10px;background:var(--red);color:#fff;font:700 16px var(--cond);border-radius:6px;transform:rotate(-12deg)}
+.cover.big{flex:none;width:280px;height:420px;animation:none;transform:none;outline:none;box-shadow:0 10px 24px rgba(0,0,0,.6)}
+.cover.big .sb{height:36px;font-size:20px;line-height:36px}.cover.big .art{height:338px}.cover.big .ct{font-size:31px}.cover.big .yr{font-size:20px}.cover.big .fm{height:36px;font-size:18px;line-height:32px}
+footer{position:absolute;left:0;right:0;bottom:0;height:46px;border-top:2px solid #1C2433;background:rgba(7,11,18,.95);display:flex;align-items:center;padding:0 64px;font-size:21px;color:#B9BFC9;gap:34px}
+footer span{cursor:pointer}footer i{display:inline-block;width:18px;height:18px;border-radius:50%;margin-right:8px;vertical-align:-3px}
+footer .hint{margin-left:auto}
+#ov{position:absolute;inset:0;background:rgba(5,8,14,.86);z-index:10}
+#ov .box{position:absolute;left:330px;top:190px;width:1260px;height:700px;border-radius:28px;background:#101826;border:2px solid rgba(232,176,74,.55);padding:60px}
+#ov .pic{position:absolute;left:60px;top:60px;width:520px;height:292px;border-radius:16px;background:#151D2C center/cover no-repeat}
+#ov .pic.tape{width:280px;height:420px;background:none}
+#ov .txt{position:absolute;left:630px;right:60px;top:60px}
+#ov .txt.t2{left:390px}
+#ov h1{font:700 44px/1.15 var(--serif);color:var(--cream)}
+#ov .sub{margin-top:12px;font-size:25px;color:var(--dim)}
+#ov p{margin-top:24px;font-size:24px;line-height:34px;max-height:205px;overflow:hidden}
+#ov .note{margin-top:18px;font-weight:700;font-size:28px;color:var(--gold)}
+#ov .btns{position:absolute;left:60px;bottom:46px;display:flex;gap:20px}
+#ov button{height:64px;padding:0 32px;border-radius:14px;border:2px solid var(--stroke);background:#18212F;color:var(--txt);font:700 26px var(--cond);cursor:pointer}
+#ov button.f{background:var(--gold);border-color:#FFE7B0;color:#15100A}
+#ov .back{position:absolute;inset:50px 60px 140px;border-radius:10px;background:#0E0E14;overflow:hidden}
+#ov .back .hd{height:70px;background:var(--b);color:#fff;font:700 36px/70px var(--serif);padding:0 30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ov .back .c1{position:absolute;left:30px;top:100px;width:58%;font-size:23px;line-height:32px;max-height:330px;overflow:hidden}
+#ov .back .c2{position:absolute;left:64%;top:100px;right:30px;font-size:23px;line-height:36px}
+#ov .back h4{color:var(--gold);font-size:24px;margin-bottom:8px}
+#ov .bar{position:absolute;right:30px;bottom:26px;width:250px;height:90px;background:#F3F0E6 repeating-linear-gradient(90deg,#111 0 2px,transparent 2px 5px,#111 5px 6px,transparent 6px 9px) 12px 10px/226px 56px no-repeat;color:#111;font:13px var(--cond);text-align:center;padding-top:70px}
+#rw{position:absolute;inset:0;background:rgba(5,8,14,.92);z-index:12;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#rw .cas{position:relative;width:640px;height:390px;border-radius:22px;background:#15151B;border:3px solid #33333D}
+#rw .lab{position:absolute;left:60px;right:60px;top:40px;height:110px;border-radius:8px;background:#EFE7D2;color:#222;font:700 30px/110px var(--cond);text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#rw .win{position:absolute;left:140px;right:140px;top:190px;height:130px;border-radius:16px;background:#0A0A0E}
+#rw .reel{position:absolute;top:13px;width:104px;height:104px;border-radius:50%;border:12px solid #3A2A1E;background:repeating-conic-gradient(#DAD4C4 0 40deg,#15151B 0 60deg);animation:spin .6s linear infinite reverse}
+#rw .reel.a{left:33px}#rw .reel.b{right:33px}
+@keyframes spin{to{transform:rotate(360deg)}}
+#rw h2{margin-top:40px;font:700 46px var(--serif);color:var(--cream)}
+#player{position:absolute;inset:0;background:#000;z-index:20}
+#player video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;background:#000}
+#player.m43 video{left:300px;width:1440px}
+#osd{position:absolute;inset:0;pointer-events:none}
+#osd .top{position:absolute;left:0;right:0;top:0;height:200px;background:linear-gradient(rgba(0,0,0,.8),transparent);padding:58px 80px;display:flex;justify-content:space-between}
+#osd .top b{font-size:28px;color:var(--gold)}#osd .top span{font:700 30px var(--serif);color:rgba(243,230,200,.8)}
+#osd .bot{position:absolute;left:0;right:0;bottom:0;height:300px;background:linear-gradient(transparent,rgba(0,0,0,.9));padding:150px 80px 0}
+#osd .bot h1{font:700 56px var(--serif);color:var(--cream);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#osd .bot p{font-size:28px;color:#B9BFC9;margin-top:6px}
+#osd .pb{position:absolute;left:80px;right:80px;bottom:60px;height:10px;border-radius:5px;background:rgba(255,255,255,.33)}#osd .pb i{display:block;height:100%;border-radius:5px;background:var(--gold)}
+#osd .hint{position:absolute;right:80px;bottom:84px;font-size:22px;color:var(--dim)}
+#osd.hide .top,#osd.hide .bot{opacity:0;transition:opacity .4s}
+#osd .zap{position:absolute;right:90px;top:90px;font:700 110px var(--cond);color:#4CE07A}
+#osd .msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:1040px;padding:40px;border-radius:24px;background:rgba(8,12,20,.94);border:3px solid var(--red);text-align:center}
+#osd .msg h2{font:700 64px var(--serif);color:var(--cream)}#osd .msg p{margin-top:14px;font-size:28px;color:#B9BFC9}
+#osd .msg.pause{border-color:var(--gold)}
+#osd .load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-weight:700;font-size:30px;color:var(--cream)}
+#osd .tc{position:absolute;inset:0;background:linear-gradient(90deg,#C0C0C0 0 14.3%,#C0C000 0 28.6%,#00C0C0 0 42.9%,#00C000 0 57.1%,#C000C0 0 71.4%,#C00000 0 85.7%,#0000C0 0) top/100% 67% no-repeat,#0B0B10}
+#player .close{position:absolute;right:30px;top:30px;z-index:3;width:64px;height:64px;border-radius:50%;border:2px solid var(--stroke);background:rgba(16,24,38,.8);color:var(--cream);font-size:30px;cursor:pointer;pointer-events:auto}
+#toast{position:absolute;left:50%;top:950px;transform:translateX(-50%);padding:14px 34px;border-radius:31px;border:2px solid var(--gold);background:rgba(26,35,51,.95);font-weight:700;font-size:27px;color:var(--cream);white-space:nowrap;z-index:30;display:none}
+#boot{position:absolute;inset:0;z-index:40;pointer-events:none;background:#000;animation:boot .9s ease forwards}
+@keyframes boot{0%{clip-path:inset(0 0 0 0)}40%{clip-path:inset(49.6% 0 49.6% 0);background:#fffaeb}100%{clip-path:inset(50% 0 50% 0);background:#fffaeb}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <header><div class="logo"><i></i></div><div class="brand"><b>RETROVISION DANMARK</b><small>SMART TV OS · RETRO MODERNE · WEB</small></div><nav id="tabs"></nav></header>
+  <section id="hero"><div class="crt"><div class="img" id="hImg"></div><div class="g1"></div><div class="scan"></div><div class="glare"></div>
+    <div class="chip" id="hChip"></div><div class="meta"><div class="badge" id="hBadge"></div><div class="htitle" id="hTitle"></div><div class="hsub" id="hSub"></div><div class="hdesc" id="hDesc"></div></div></div></section>
+  <aside id="info"><div id="clock"></div><h2 id="iTitle"></h2><ul id="iList"></ul></aside>
+  <div id="rowsWrap"><div id="rows"></div></div>
+  <footer><span data-j="8"><i style="background:var(--red)"></i>FAVORITTER</span><span data-j="1"><i style="background:var(--green)"></i>LIVE TV</span><span data-j="2"><i style="background:var(--yellow)"></i>VHS-BUTIK</span><span data-j="9"><i style="background:var(--blue)"></i>INDSTILLINGER</span><span class="hint" id="hint"></span></footer>
+  <div id="ov" hidden></div>
+  <div id="rw" hidden><div class="cas"><div class="lab" id="rwT"></div><div class="win"><div class="reel a"></div><div class="reel b"></div></div></div><h2>◀◀ SPOLER TILBAGE</h2></div>
+  <div id="player" hidden><video id="vid" playsinline></video><div class="scan" id="pScan"></div><div id="osd"></div><button class="close" id="pClose" title="Luk">✕</button></div>
+  <div id="toast"></div>
+  <div id="boot"></div>
+</div>
+<script>
+"use strict";
+const TABS=["NU","LIVE TV","VHS-BUTIK","FILM","SERIER","MUSIK","DOKUMENTAR","ARKIV","FAVORITTER","INDSTILLINGER"];
+const T={NOW:0,LIVE:1,VHS:2,FILM:3,SER:4,MUS:5,DOC:6,ARC:7,FAV:8,SET:9};
+const DEF_M3U="https://iptv-org.github.io/iptv/countries/dk.m3u";
+const SPINES=["#B8432F","#2F6DB8","#D39A2C","#3E8E5A","#7A4BB0","#C0567F","#2A9AA0"];
+const TAPE=["#16161C","#1D2A4A","#8E1F1A","#E9E2CF","#D8A21E","#1F5E5A","#3A1F4A","#F2F0EA","#2D3B2A","#B7551E","#0F3B66","#5B1530"];
+const STUDIO=["NORDLYS HOME VIDEO","VALBY VIDEO","KANAL K VIDEO","ØRESUND FILM","RETROVISION VIDEO","ISBJØRN VIDEO","HAVNEFRONT VIDEO","STJERNEBIO VIDEO"];
+const STUDIO_S=["NHV","VALBY","K·VID","ØF","RV","ISBJØRN","HF","★BIO"];
+const RV_NAMES=["RetroVision Bio","RetroVision TV","RetroVision Tegnefilm"],RV_Q=["collection:feature_films","collection:classic_tv","collection:classic_cartoons"],RV_DEF=[85,28,8];
+const Q_FILM="collection:feature_films";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hash=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))|0;return Math.abs(h)};
+const hm=t=>new Date(t).toLocaleTimeString("da-DK",{hour:"2-digit",minute:"2-digit"});
+const tm=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=s%60;return h?`${h}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}`:`${m}:${String(x).padStart(2,"0")}`};
+const ink=c=>{const n=parseInt(c.slice(1),16),r=n>>16&255,g=n>>8&255,b=n&255;return (r*299+g*587+b*114)/1000>150?"#15120E":"#F4EEDC"};
+
+/* ---------- storage ---------- */
+const S={get(k,d){try{const v=localStorage.getItem("rv_"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem("rv_"+k,JSON.stringify(v))}catch(e){}}};
+const key=it=>it.kind+":"+it.id;
+const Store={
+  m3u:()=>S.get("m3u",DEF_M3U),crt:()=>S.get("crt",true),
+  isFav:it=>!!S.get("fav",{})[key(it)],
+  toggleFav(it){const f=S.get("fav",{});const k=key(it);if(f[k]){delete f[k];S.set("fav",f);return false}f[k]={it,t:Date.now()};S.set("fav",f);return true},
+  favs:()=>Object.values(S.get("fav",{})).sort((a,b)=>b.t-a.t).map(x=>x.it),
+  res:it=>S.get("res",{})[key(it)],
+  setRes(it,p,d){const r=S.get("res",{});r[key(it)]={it,p,d,t:Date.now()};const ks=Object.keys(r);if(ks.length>40){ks.sort((a,b)=>r[a].t-r[b].t);delete r[ks[0]]}S.set("res",r)},
+  clearRes(it){const r=S.get("res",{});delete r[key(it)];S.set("res",r)},
+  resList:()=>Object.values(S.get("res",{})).sort((a,b)=>b.t-a.t).map(x=>x.it),
+  rentLeft(it){const r=S.get("rent",{})[key(it)];return r?Math.max(0,r.exp-Date.now()):0},
+  rent(it){const r=S.get("rent",{});r[key(it)]={it,exp:Date.now()+48*3600e3,t:Date.now()};S.set("rent",r)},
+  ret(it){const r=S.get("rent",{});delete r[key(it)];S.set("rent",r)},
+  rentals(){const r=S.get("rent",{}),n=Date.now();for(const k in r)if(r[k].exp<n)delete r[k];S.set("rent",r);return Object.values(r).sort((a,b)=>b.t-a.t).map(x=>x.it)},
+  pushLive(it){const l=S.get("lh",[]).filter(x=>x.id!==it.id);l.unshift(it);S.set("lh",l.slice(0,12))},
+  live:()=>S.get("lh",[])
+};
+
+/* ---------- sources ---------- */
+const cache=new Map();
+function runtime(rt){rt=String(rt||"").toLowerCase();if(rt.includes(":")){let s=0;for(const x of rt.replace(/[^0-9:]/g,"").split(":"))if(x)s=s*60+ +x;return s*1000}const m=rt.match(/(\d+)/);return m?+m[1]*60000:0}
+const first=v=>Array.isArray(v)?(v[0]??""):(v??"");
+async function search(q,sort,rows,group,vhs){
+  const k=q+"|"+sort+"|"+rows;
+  if(!cache.has(k)){
+    const u="https://archive.org/advancedsearch.php?q="+encodeURIComponent("("+q+") AND mediatype:movies")+"&fl[]=identifier&fl[]=title&fl[]=year&fl[]=description&fl[]=runtime&rows="+rows+"&page=1&output=json"+(sort?"&sort[]="+encodeURIComponent(sort):"");
+    cache.set(k,fetch(u).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>j.response.docs.map(d=>{
+      const year=String(first(d.year)),rt=String(first(d.runtime));
+      return{kind:"arch",id:d.identifier,title:String(first(d.title)||d.identifier),sub:[year,rt].filter(Boolean).join(" · "),
+        desc:String(first(d.description)).replace(/<[^>]*>/g," ").replace(/&[a-z]+;/g," ").replace(/\s+/g," ").trim(),img:"https://archive.org/services/img/"+d.identifier,duration:runtime(rt)}})).catch(e=>{cache.delete(k);throw e}));
+  }
+  return (await cache.get(k)).map(x=>({...x,group,vhs}));
+}
+async function resolve(id){
+  const j=await (await fetch("https://archive.org/metadata/"+encodeURIComponent(id))).json();
+  let best=null,bs=-1;
+  for(const f of j.files||[]){const n=f.name.toLowerCase(),fm=String(f.format||"").toLowerCase();let s=-1;
+    if(fm.includes("h.264")&&n.endsWith(".mp4"))s=30;else if(fm.includes("mpeg4")&&n.endsWith(".mp4"))s=25;else if(n.endsWith(".mp4"))s=20;else if(n.endsWith(".webm"))s=10;else if(n.endsWith(".ogv"))s=5;
+    if(s>bs){bs=s;best=f.name}}
+  if(!best)throw new Error("Ingen afspilbar videofil");
+  return "https://archive.org/download/"+encodeURIComponent(id)+"/"+best.split("/").map(encodeURIComponent).join("/");
+}
+let channels=[],liveState="indlæses…";
+async function loadM3U(){
+  const t=await (await fetch(Store.m3u())).text();
+  if(!t.includes("#EXTINF"))throw new Error("Ikke en M3U-playliste");
+  const out=[];let p=null,n=0;
+  for(let line of t.split("\n")){line=line.trim();
+    if(line.startsWith("#EXTINF")){p={kind:"live",img:(line.match(/tvg-logo="([^"]*)"/)||[])[1]||"",group:((line.match(/group-title="([^"]*)"/)||[])[1]||"").split(";")[0]||"Øvrige"};
+      const q=line.lastIndexOf('"'),c=line.indexOf(",",Math.max(q,0));p.title=c>=0?line.slice(c+1).trim():"Kanal";if(/^undefined$/i.test(p.group))p.group="Øvrige"}
+    else if(line&&!line.startsWith("#")&&p){p.url=line;p.id=hash(line).toString(16);p.num=++n;p.sub=p.group;out.push(p);p=null}}
+  return out;
+}
+/* ---------- RetroVision channels: deterministic day plan 06:00–01:00 ---------- */
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function dayStart(t){const d=new Date(t),h=d.getHours();if(h>=1&&h<6)return -1;if(h<1)d.setDate(d.getDate()-1);d.setHours(6,0,0,0);return d.getTime()}
+function nextOpen(t){const d=new Date(t);d.setHours(6,0,0,0);if(d.getTime()<=t)d.setDate(d.getDate()+1);return d.getTime()}
+const days=new Map();
+async function dayPlan(ch,start){
+  const k=ch+":"+start;if(days.has(k))return days.get(k);
+  const pool=[...await search(RV_Q[ch],"downloads desc",150,RV_NAMES[ch],false)];if(!pool.length)throw new Error("tom");
+  const r=rng(Math.floor(start/3600e3)*31+ch);for(let i=pool.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
+  const d=[];let t=start,i=0;const end=start+19*3600e3;
+  while(t<end){const it=pool[i++%pool.length];let dur=it.duration>60000&&it.duration<4*3600e3?it.duration:RV_DEF[ch]*60000;const len=Math.ceil(dur/300000)*300000;d.push({it,start:t,end:Math.min(end,t+len)});t+=len}
+  days.set(k,d);return d;
+}
+async function slotAt(ch,t){const ds=dayStart(t);if(ds<0)return null;return (await dayPlan(ch,ds)).find(s=>t>=s.start&&t<s.end)||null}
+function peek(ch,t,n){const ds=dayStart(t);if(ds<0)return[];const d=days.get(ch+":"+ds);return d?d.filter(s=>s.end>t).slice(0,n):[]}
+async function rvChannels(){const out=[],now=Date.now();for(let i=0;i<3;i++){const ch={kind:"rvch",id:"rv"+(i+1),title:RV_NAMES[i],num:i+1,group:"RetroVision",sub:"Godnat · tilbage kl. 06:00",img:"",desc:""};
+  const s=await slotAt(i,now);if(s){ch.sub="Nu: "+s.it.title;ch.img=s.it.img;ch.desc=s.it.desc}out.push(ch)}return out}
+
+/* ---------- state ---------- */
+const st={tab:0,inTabs:false,rowIdx:Array(10).fill(0),rows:Array.from({length:10},()=>[]),loaded:Array(10).fill(false),ov:null,ovBtns:[],ovF:0,ovNote:"",ovBack:false,busy:false};
+const msg=(title,action="")=>({kind:"msg",id:"m"+hash(title),title,sub:"",action});
+const act=(action,title,sub,glyph)=>({kind:"action",id:action,action,title,sub,glyph});
+function mkRow(title,items,empty,vhs=false){return{title,vhs,col:0,items:items.length?items:[msg(empty)]}}
+function asyncRow(t,title,job,empty,vhs=false){
+  const r={title,vhs:false,col:0,items:[msg("Indlæser…")]};
+  job().then(res=>{r.items=res.length?res:[msg(empty)];r.vhs=vhs&&res.length>0}).catch(()=>{r.items=[msg("Ingen forbindelse til kilden · OK: prøv igen","retry:"+t)]}).finally(()=>{if(st.rows[t].includes(r))render()});
+  return r;
+}
+const arch=(q,sort,n,group,vhs)=>()=>search(q,sort,n,group,vhs);
+let searchRow=null;
+function load(t){
+  st.loaded[t]=true;const l=[];
+  switch(t){
+    case T.NOW:
+      l.push(asyncRow(t,"RetroVision-kanaler · døgnet rundt",rvChannels,"Kanalerne kunne ikke planlægges"));
+      l.push(mkRow("Fortsæt hvor du slap",Store.resList(),"Intet i gang endnu — start en film, så husker vi hvor du slap"));
+      l.push(mkRow("Senest sete kanaler",Store.live(),"Ingen kanaler set endnu — prøv LIVE TV"));
+      l.push(asyncRow(t,"Aftenens bio · dagens udvalg",async()=>{const a=[...await search(Q_FILM,"downloads desc",120,"Aftenens bio",false)];const r=rng(Math.floor(Date.now()/864e5)*7919);for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,14)},"Ingen film i dag"));
+      break;
+    case T.LIVE:{
+      l.push(asyncRow(t,"RetroVision-kanaler",rvChannels,"Kanalerne kunne ikke planlægges"));
+      const ph={title:"Kanaler",vhs:false,col:0,items:[msg("Indlæser…")]};l.push(ph);
+      loadM3U().then(ch=>{channels=ch;liveState=ch.length+" kanaler";const by={};for(const c of ch)(by[c.group]=by[c.group]||[]).push(c);
+        const rows=[{title:"Alle kanaler · "+ch.length,vhs:false,col:0,items:ch.slice(0,250)}];
+        Object.entries(by).sort((a,b)=>b[1].length-a[1].length).slice(0,10).forEach(([g,v])=>{if(Object.keys(by).length>1)rows.push({title:g,vhs:false,col:0,items:v.slice(0,120)})});
+        const i=st.rows[t].indexOf(ph);if(i>=0)st.rows[t].splice(i,1,...rows)})
+      .catch(e=>{liveState="fejl";ph.items=[msg("Playlisten kunne ikke hentes · OK: prøv igen","retry:1")]}).finally(render);
+      l.push({title:"Kilde",vhs:false,col:0,items:[act("set_m3u","Skift M3U-playliste",host(Store.m3u()),"≡"),act("reload_live","Genindlæs kanaler","Hent listen igen","↻")]});
+      break}
+    case T.VHS:
+      l.push({title:"Butikken",vhs:false,col:0,items:[act("search_vhs","Søg i butikken","Find en titel","⌕"),act("about_vhs","Sådan lejer du","Gratis · 48 timer","?")]});
+      l.push(asyncRow(t,"Personalets anbefaling · uge "+week(),async()=>{const a=await search(Q_FILM,"downloads desc",120,"Ugens film",true);return a.length?[{...a[Math.floor(Date.now()/6048e5)*37%a.length],group:"Ugens film"}]:[]},"Ingen anbefaling",true));
+      if(searchRow)l.push(searchRow);
+      {const r=Store.rentals();l.push(mkRow("Mine lejede bånd",r,"Ingen bånd lejet — find et på hylderne herunder",r.length>0))}
+      l.push(asyncRow(t,"Gys & science fiction",arch("collection:SciFi_Horror","downloads desc",40,"Gys & Sci-Fi",true),"Hylden er tom",true));
+      l.push(asyncRow(t,"Film noir",arch("collection:Film_Noir","downloads desc",40,"Film noir",true),"Hylden er tom",true));
+      l.push(asyncRow(t,"Komedie",arch("collection:Comedy_Films","downloads desc",40,"Komedie",true),"Hylden er tom",true));
+      l.push(asyncRow(t,"Western",arch(Q_FILM+" AND subject:western","downloads desc",40,"Western",true),"Hylden er tom",true));
+      l.push(asyncRow(t,"Eventyr & action",arch(Q_FILM+" AND subject:(adventure OR action)","downloads desc",40,"Eventyr",true),"Hylden er tom",true));
+      l.push(asyncRow(t,"Tegnefilm",arch("collection:classic_cartoons","downloads desc",40,"Tegnefilm",true),"Hylden er tom",true));
+      break;
+    case T.FILM:
+      l.push(asyncRow(t,"Mest sete klassikere",arch(Q_FILM,"downloads desc",40,"Klassikere",false),"Ingen film"));
+      for(const [a,b] of [[1930,"1930'erne"],[1940,"1940'erne"],[1950,"1950'erne"]])l.push(asyncRow(t,b,arch(Q_FILM+` AND year:[${a} TO ${a+9}]`,"downloads desc",30,b,false),"Ingen film"));
+      l.push(asyncRow(t,"Nyt i arkivet",arch(Q_FILM,"addeddate desc",30,"Nyt i arkivet",false),"Ingen film"));
+      break;
+    case T.SER:
+      l.push(asyncRow(t,"Klassisk TV",arch("collection:classic_tv","downloads desc",40,"Klassisk TV",false),"Ingen serier"));
+      l.push(asyncRow(t,"Krimi & mysterier",arch("collection:classic_tv AND subject:(detective OR mystery OR crime)","downloads desc",30,"Krimi",false),"Ingen serier"));
+      l.push(asyncRow(t,"Western-serier",arch("collection:classic_tv AND subject:western","downloads desc",30,"Western",false),"Ingen serier"));
+      break;
+    case T.MUS:
+      l.push(asyncRow(t,"Musikvideoer",arch('subject:"music video"',"downloads desc",40,"Musikvideoer",false),"Ingen musikvideoer fundet"));
+      l.push(asyncRow(t,"Koncerter",arch("subject:concert AND collection:feature_films","downloads desc",30,"Koncerter",false),"Ingen koncerter fundet"));
+      l.push(asyncRow(t,"Jazz & swing på film",arch("subject:(jazz OR swing) AND collection:(prelinger OR feature_films)","downloads desc",30,"Jazz",false),"Intet fundet"));
+      break;
+    case T.DOC:
+      l.push(asyncRow(t,"Prelinger-arkivet",arch("collection:prelinger","downloads desc",40,"Prelinger",false),"Intet fundet"));
+      l.push(asyncRow(t,"Dokumentarfilm",arch(Q_FILM+" AND subject:documentary","downloads desc",30,"Dokumentar",false),"Intet fundet"));
+      l.push(asyncRow(t,"Rummet & videnskab",arch("collection:prelinger AND subject:(science OR space)","downloads desc",30,"Videnskab",false),"Intet fundet"));
+      break;
+    case T.ARC:
+      l.push(asyncRow(t,"TV-reklamer",arch("collection:classic_tv_commercials","downloads desc",40,"Reklamer",false),"Intet fundet"));
+      l.push(asyncRow(t,"Ugerevyer & nyheder",arch("collection:prelinger AND subject:(newsreel OR news)","downloads desc",30,"Ugerevy",false),"Intet fundet"));
+      l.push(asyncRow(t,"Retro-tegnefilm",arch("collection:classic_cartoons","addeddate desc",30,"Tegnefilm",false),"Intet fundet"));
+      l.push({title:"Danske kanaler på YouTube",vhs:false,col:0,items:[act("yt:https://www.youtube.com/@sjourneydk","Global Journeys","København på gaden","▶"),act("yt:https://www.youtube.com/@3405kmtilHolte","BA. Dågæn","Nordisk hverdagshumor","▶"),act("yt:https://www.youtube.com/results?search_query=DR+arkiv","DR-arkivet","Søgning på YouTube","⌕")]});
+      break;
+    case T.FAV:{
+      const by={};for(const it of Store.favs()){const g=it.kind==="live"?"Kanaler":it.vhs?"Ønskeliste · VHS":"Film & arkiv";(by[g]=by[g]||[]).push(it)}
+      if(!Object.keys(by).length)l.push(mkRow("Favoritter",[],"Tryk MENU (M) på en titel og vælg ♥ for at gemme den her"));
+      for(const g in by)l.push(mkRow(g,by[g],"",g.startsWith("Ønske")));
+      break}
+    case T.SET:
+      l.push({title:"Kilder",vhs:false,col:0,items:[act("set_m3u","M3U-playliste",host(Store.m3u()),"≡"),act("reload_live","Genindlæs Live TV",liveState,"↻")]});
+      l.push({title:"Billede & system",vhs:false,col:0,items:[act("toggle_crt","CRT-scanlinjer: "+(Store.crt()?"TIL":"FRA"),"Analogt billedfilter","▤"),act("clear_history","Ryd 'Fortsæt'","Glem afspilningspositioner","⌫"),act("clear_rentals","Aflever alle bånd","Nulstil VHS-lån","⏏")]});
+      l.push({title:"Android TV",vhs:false,col:0,items:[act("apk","Hent Android TV-app","RetroVisionDanmark.apk","⬇"),act("about","Om RetroVision","Web-version 1.2","i")]});
+      break;
+  }
+  st.rows[t]=l;if(st.rowIdx[t]>=l.length)st.rowIdx[t]=Math.max(0,l.length-1);render();
+}
+const host=u=>{try{return new URL(u).host}catch(e){return u}};
+const week=()=>{const d=new Date(),j=new Date(d.getFullYear(),0,1);return Math.ceil(((d-j)/864e5+j.getDay()+1)/7)};
+const STAFF=["«Perfekt til en regnvejrsaften — tag tæppet frem.» – Bjarne bag disken","«Jeg har set den elleve gange. Den bliver bedre hver gang.» – Lise","«Lav popcorn først. Du kommer til at takke mig.» – Bjarne","«En glemt perle. Spol ikke frem i starten!» – Lise","«Søndagsfilm som i gamle dage.» – personalet","«Lejer du kun én film i denne uge, så tag denne.» – Bjarne"];
+const staff=()=>STAFF[(week()+new Date().getFullYear())%STAFF.length];
+
+/* ---------- rendering ---------- */
+const curRow=()=>st.rows[st.tab][Math.min(st.rowIdx[st.tab],st.rows[st.tab].length-1)];
+const focused=()=>{const r=curRow();return r&&r.items.length?r.items[Math.min(r.col,r.items.length-1)]:null};
+function badge(it){switch(it.kind){case"live":return`● LIVE · KANAL ${String(it.num).padStart(2,"0")} · ${it.group.toUpperCase()}`;case"rvch":return"● RETROVISION · KANAL RV"+it.num;
+  case"arch":return it.vhs?(Store.rentLeft(it)>0?"VHS · UDLEJET TIL DIG":"VHS · LEDIG PÅ HYLDEN"):"RETRO-ARKIV · "+(it.group||"PUBLIC DOMAIN").toUpperCase();case"action":return"FUNKTION";default:return"INFO"}}
+function info(it){
+  const now=Date.now(),L=[];let t=TABS[st.tab],a="";
+  if(it&&it.kind==="rvch"){t="NU & NÆSTE";a="RV"+it.num;const l=peek(it.num-1,now,3);if(!l.length)return{t,a,L:[dayStart(now)<0?"Godnat — udsendelsen er slut for i dag":"Programmet planlægges…","Vi sender igen kl. 06:00"]};
+    ["NU ","NÆSTE ","DEREFTER "].forEach((p,k)=>{if(l[k]){L.push(p+hm(l[k].start)+"–"+hm(l[k].end));L.push(l[k].it.title)}});return{t,a,L}}
+  if(it&&it.kind==="live")return{t:"KANAL",a:String(it.num).padStart(2,"0"),L:[it.title,"Gruppe: "+it.group,"Kilde: "+host(it.url),"Programguide: ikke i denne playliste","I afspilleren: ▲▼ skifter kanal"]};
+  if(it&&it.kind==="arch"&&it.group==="Ugens film"){const n=staff(),c=n.lastIndexOf("–");return{t:"UGENS FILM",a:"UGE "+week(),L:[it.title,n.slice(0,c).trim(),n.slice(c).trim(),Store.rentLeft(it)>0?"Udlejet til dig":"Ledig · gratis leje i 48 timer"]}}
+  if(it&&it.kind==="arch"&&it.vhs){const left=Store.rentLeft(it);return{t:"VHS-BUTIKKEN",a:"",L:[left>0?`Dette bånd: udlejet · ${Math.max(1,Math.floor(left/3600e3))} t tilbage`:"Dette bånd: ledigt på hylden","Udlejet nu: "+Store.rentals().length+" bånd","Lejeperiode: 48 timer · gratis","Kilde: Internet Archive · public domain","Husk at spole tilbage ;)"]}}
+  if(st.tab===T.NOW)return{t:"TELETEKST",a:"100",L:["Side 101 · Live TV: "+liveState,"Side 300 · VHS: "+Store.rentals().length+" bånd udlejet","Side 400 · Fortsæt: "+Store.resList().length+" titler i gang","Side 500 · Netværk: "+(navigator.onLine?"online":"OFFLINE"),"Side 600 · Web-version · Android TV-app under Indstillinger"]};
+  if(st.tab===T.LIVE)return{t:"LIVE TV",a:"",L:["Kanaler: "+liveState,"Kilde: "+host(Store.m3u()),"Nogle kanaler sender kun via http eller er geo-blokeret","Grøn knap: hop hertil fra alle sider"]};
+  if(it&&it.kind==="arch")return{t:"OM TITLEN",a:"",L:[it.title,it.sub||"","Kilde: Internet Archive · public domain","ID: "+it.id,"Enter: afspil · M: detaljer"].filter(Boolean)};
+  return{t,a,L:[it?it.title:"Indlæser…",it?it.sub||"":""]};
+}
+function spineHTML(it,i){
+  const hs=hash(it.id),base=TAPE[hs%TAPE.length],acc=SPINES[Math.floor(hs/13)%SPINES.length],sty=Math.floor(hs/7)%4,serif=(hs&1)===1;
+  const tt=it.title.toUpperCase(),len=190;let fs=serif?23:26;while(fs>17&&tt.length*fs*(serif?.62:.52)>len)fs--;
+  if(tt.length*fs*(serif?.62:.52)>len)fs=serif?17:19;
+  return`<div class="spine s${sty}${serif?" serif":""}${Store.rentLeft(it)>0?" rent":""}" data-i="${i}" style="--b:${base};--t:${sty===3?"#1A1611":ink(base)};--a:${acc};--ta:${ink(acc)};--g:${SPINES[hash(it.group)%SPINES.length]}">
+<span class="st">${STUDIO_S[Math.floor(hs/3)%STUDIO_S.length]}</span><span class="tt" style="font-size:${fs}px">${esc(tt)}</span><span class="stk"><i></i>${hs%900+100}</span><span class="vhs">VHS</span></div>`;
+}
+function coverHTML(it,i,big){
+  const hs=hash(it.id),base=TAPE[hs%TAPE.length],acc=SPINES[Math.floor(hs/13)%SPINES.length];
+  const tl=it.title.length;const fs=big?(tl>24?24:31):(tl>24?16:tl>14?19:22);
+  return`<div class="cover${big?" big":""}" data-i="${i}" style="--b:${base};--t:${ink(base)};--a:${acc}"><div class="sb">${STUDIO[Math.floor(hs/3)%STUDIO.length]}</div>
+<div class="art" style="background-image:url('${esc(it.img)}')"><div class="ct" style="font-size:${fs}px">${esc(it.title)}</div><div class="yr">${esc((it.sub||"").split(" · ")[0])}</div></div>
+<div class="fm">VHS · PAL · HiFi</div>${Store.rentLeft(it)>0?'<div class="rentS">UDLEJET</div>':""}</div>`;
+}
+function cardHTML(it,i,f){
+  const r=Store.res(it),p=r&&r.d?Math.min(100,r.p/r.d*100):0;
+  let inner="";
+  if(it.kind==="action")inner=`<div class="gly">${esc(it.glyph||"▶")}</div>`;
+  else if(it.kind==="msg")inner=`<div class="gly">${esc(it.title)}</div>`;
+  else if(it.kind==="live"&&!it.img)inner=`<div class="gly" style="color:#5D6B82">${esc((it.title||"TV").replace(/[^A-Za-z0-9ÆØÅæøå ]/g,"").split(/ +/).slice(0,2).map(w=>w[0]||"").join("").toUpperCase()||"TV")}</div>`;
+  if(it.kind==="live")inner+=`<div class="num">${String(it.num).padStart(2,"0")}</div>`;
+  if(it.kind==="rvch")inner+=`<div class="num rv">RV${it.num}</div>`;
+  if(Store.isFav(it))inner+=`<div class="fav">★</div>`;
+  if(p)inner+=`<div class="prog"><i style="width:${p}%"></i></div>`;
+  const bg=it.img&&it.kind!=="msg"&&it.kind!=="action"?`background-image:url('${esc(it.img)}')`:"";
+  return`<div class="card ${it.kind==="live"?"live":it.kind==="action"?"act":it.kind==="msg"?"msg":""}${f?" f":""}" data-i="${i}"><div class="th" style="${bg}">${inner}</div><b>${esc(it.kind==="msg"?"":it.title)}</b><small>${esc(it.sub||"")}</small></div>`;
+}
+function render(){
+  $("stage").classList.toggle("off",!Store.crt());
+  $("tabs").innerHTML=TABS.map((t,i)=>`<a data-t="${i}" class="${i===st.tab?"on":""}">${t}</a>`).join("");
+  $("tabs").classList.toggle("focus",st.inTabs&&!st.ov);
+  const it=focused();
+  const img=$("hImg");
+  if(it&&it.img&&it.kind!=="action"){img.style.backgroundImage=`url('${it.img.replace(/'/g,"%27")}')`;img.className="img"+(it.kind==="live"?" fit":"")}
+  else{img.style.backgroundImage="linear-gradient(90deg,#C0C0C0 0 14.3%,#C0C000 0 28.6%,#00C0C0 0 42.9%,#00C000 0 57.1%,#C000C0 0 71.4%,#C00000 0 85.7%,#0000C0 0)";img.className="img"}
+  $("hChip").textContent=it?(it.kind==="rvch"?"RV · PAL":it.kind==="live"?"HLS/M3U":it.vhs?"VHS · PAL":it.kind==="arch"?"PAL-B/G":"RV OS"):"RV OS";
+  $("hBadge").textContent=it?badge(it):"";$("hBadge").style.display=it?"":"none";
+  $("hTitle").textContent=it?it.title:TABS[st.tab];$("hSub").textContent=it?it.sub||"":"";$("hDesc").textContent=it&&it.kind!=="action"?it.desc||"":"";
+  const inf=info(it);$("iTitle").innerHTML=esc(inf.t)+(inf.a?` <em>${esc(inf.a)}</em>`:"");$("iList").innerHTML=inf.L.slice(0,6).map(x=>`<li>${esc(x)}</li>`).join("");
+  const rows=st.rows[st.tab],cr=curRow();let y=0,ty=0,html="";
+  rows.forEach((r,ri)=>{
+    const cur=r===cr&&!st.inTabs&&!st.ov;if(ri<st.rowIdx[st.tab])ty+=r.vhs?376:276;
+    if(r.vhs){
+      let off=0;for(let j=0;j<r.col;j++)off+=(r.items[j].kind==="arch"?58:168)+5;const sx=Math.max(0,off-560);
+      html+=`<div class="row vhs${cur?" cur":""}" data-r="${ri}"><div class="wall"></div><h3>${esc(r.title)}</h3><span class="count">${r.items.length>1?(r.col+1)+" / "+r.items.length:""}</span>
+<div class="shelf" style="transform:translateX(${-sx}px)">${r.items.map((x,j)=>x.kind!=="arch"?cardHTML(x,j,cur&&j===r.col):(cur&&j===r.col?coverHTML(x,j):spineHTML(x,j))).join("")}</div><div class="ao"></div><div class="plank"></div></div>`;
+    }else{
+      const sx=Math.max(0,(r.col-1)*314);
+      html+=`<div class="row${cur?" cur":""}" data-r="${ri}"><h3>${esc(r.title)}</h3><span class="count">${r.items.length>1?(r.col+1)+" / "+r.items.length:""}</span>
+<div class="track" style="transform:translateX(${-sx}px)">${r.items.map((x,j)=>cardHTML(x,j,cur&&j===r.col)).join("")}</div></div>`;
+    }
+  });
+  $("rows").innerHTML=html;$("rows").style.transform=`translateY(${-ty}px)`;
+  $("hint").textContent=st.ov?"[◀ ▶] VÆLG · [ENTER] BEKRÆFT · [ESC] LUK":st.inTabs?"[◀ ▶] SEKTION · [▼] INDHOLD":"[PILE] NAVIGER · [ENTER] VÆLG · [M] DETALJER · [ESC] MENU";
+  renderOv();
+}
+function clock(){const d=new Date();$("clock").innerHTML=`${d.toLocaleTimeString("da-DK",{hour:"2-digit",minute:"2-digit"})}<small>${d.toLocaleDateString("da-DK",{weekday:"long",day:"numeric",month:"short"})}</small>`}
+function toast(s){const t=$("toast");t.textContent=s;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",2800)}
+
+/* ---------- overlay ---------- */
+function openOv(it,btns,note){st.ov=it;st.ovBtns=btns;st.ovF=0;st.ovNote=note||"";st.ovBack=false;render()}
+function closeOv(){st.ov=null;render()}
+function renderOv(){
+  const o=$("ov");if(!st.ov){o.hidden=true;o.innerHTML="";return}o.hidden=false;const it=st.ov,tape=it.kind==="arch"&&it.vhs;
+  const btns=`<div class="btns">${st.ovBtns.map((b,i)=>`<button data-b="${i}" class="${i===st.ovF?"f":""}">${esc(b)}</button>`).join("")}</div>`;
+  if(tape&&st.ovBack){const base=SPINES[hash(it.group)%SPINES.length];
+    o.innerHTML=`<div class="box"><div class="back" style="--b:${base}"><div class="hd">${esc(it.title.toUpperCase())}</div><div class="c1"><h4>OM FILMEN</h4>${esc(it.desc||"Arkivet har ingen beskrivelse af denne titel.")}</div>
+<div class="c2"><h4>DATA</h4>Spilletid: ${it.duration?tm(it.duration):"ukendt"}<br>Udgivet: ${esc((it.sub||"ukendt").split(" · ")[0])}<br>Format: VHS · PAL<br>Hylde: ${esc(it.group)}<br>Kilde: Internet Archive<br>Rettigheder: public domain</div>
+<div class="bar">RV-${String(hash(it.id)%1e6).padStart(6,"0")}</div></div>${btns}</div>`;return}
+  const pic=tape?`<div class="pic tape">${coverHTML(it,0,true)}</div>`:`<div class="pic" style="${it.img?`background-image:url('${esc(it.img)}')`:""}"></div>`;
+  o.innerHTML=`<div class="box">${pic}<div class="txt${tape?" t2":""}"><h1>${esc(it.title)}</h1><div class="sub">${esc(it.sub||"")}</div><p>${esc(it.kind==="action"?"":it.desc||"")}</p><div class="note">${esc(st.ovNote)}</div></div>${btns}</div>`;
+}
+const info2=(title,sub,desc)=>({kind:"msg",id:"info",title,sub,desc});
+function details(it){
+  if(it.kind==="msg"||it.kind==="action")return activate(it);
+  const b=[];let note="";const fav=Store.isFav(it)?"FJERN FAVORIT":it.vhs?"♥ ØNSKELISTE":"♥ FAVORIT";
+  if(it.kind==="arch"&&it.vhs){const left=Store.rentLeft(it);if(left>0){b.push("AFSPIL","SPOL TILBAGE & AFLEVER");note=`Udlejet til dig · ${Math.max(1,Math.floor(left/3600e3))} timer tilbage`}else{b.push("LEJ BÅNDET");note="Ledig på hylden · gratis leje i 48 timer"}b.push("VEND KASSETTEN");if(it.group==="Ugens film")note=staff()+"  ·  "+note}
+  else if(it.kind==="live"||it.kind==="rvch"){b.push("SE KANAL");if(it.kind==="rvch"){const l=peek(it.num-1,Date.now(),2);if(l.length)note=`NU ${hm(l[0].start)}–${hm(l[0].end)} · ${l[0].it.title}`}else note="Kanal "+it.num+" · "+it.group}
+  else{b.push("AFSPIL");const r=Store.res(it);if(r&&r.p){b.push("START FORFRA");note="Fortsætter fra "+tm(r.p)}}
+  b.push(fav,"LUK");openOv(it,b,note);
+}
+function button(b,it){
+  switch(b){
+    case"LUK":case"OK":closeOv();break;
+    case"AFSPIL":case"SE KANAL":closeOv();if(it.vhs)play([it],0);else activate(it);break;
+    case"START FORFRA":closeOv();Store.clearRes(it);play([it],0);break;
+    case"LEJ BÅNDET":Store.rent(it);refreshRent();toast("Båndet er dit i 48 timer · god fornøjelse");details(it);break;
+    case"VEND KASSETTEN":st.ovBack=!st.ovBack;render();break;
+    case"SPOL TILBAGE & AFLEVER":closeOv();$("rwT").textContent=it.title.toUpperCase();$("rw").hidden=false;st.busy=true;
+      setTimeout(()=>{$("rw").hidden=true;st.busy=false;Store.ret(it);Store.clearRes(it);refreshRent();toast("Spolet tilbage og afleveret · tak!")},1800);break;
+    default:if(b.includes("FAVORIT")||b.includes("ØNSKELISTE")){const n=Store.toggleFav(it);st.loaded[T.FAV]=false;toast(n?"Gemt i favoritter":"Fjernet fra favoritter");const f=st.ovF;details(it);st.ovF=f;render()}
+  }
+}
+function refreshRent(){const r=st.rows[T.VHS].find(x=>x.title==="Mine lejede bånd");if(r){const l=Store.rentals();r.items=l.length?l:[msg("Ingen bånd lejet — find et på hylderne herunder")];r.vhs=l.length>0;r.col=0}render()}
+function activate(it){
+  switch(it.kind){
+    case"msg":if(it.action.startsWith("retry:"))load(+it.action.slice(6));break;
+    case"action":doAction(it.action);break;
+    case"live":case"rvch":{const r=curRow(),l=r.items.filter(x=>x.kind===it.kind);play(l.length?l:[it],Math.max(0,l.indexOf(it)));break}
+    case"arch":if(it.vhs&&Store.rentLeft(it)<=0)details(it);else play([it],0);break;
+  }
+}
+function doAction(a){
+  if(a.startsWith("yt:")){window.open(a.slice(3),"_blank","noopener");return}
+  switch(a){
+    case"set_m3u":{const u=prompt("M3U-playliste (tom = standard):",Store.m3u());if(u!==null){S.set("m3u",u.trim()||DEF_M3U);load(T.LIVE);toast("Playliste gemt")}break}
+    case"reload_live":load(T.LIVE);toast("Indlæser kanaler…");break;
+    case"toggle_crt":S.set("crt",!Store.crt());load(T.SET);break;
+    case"clear_history":S.set("res",{});st.loaded[T.NOW]=false;toast("'Fortsæt' er ryddet");break;
+    case"clear_rentals":S.set("rent",{});st.loaded[T.VHS]=false;toast("Alle bånd er afleveret");break;
+    case"search_vhs":{const q=prompt("Søg i VHS-butikken:","");if(q&&q.trim()){const e=q.replace(/"/g,"");
+      searchRow=asyncRow(T.VHS,"Søgeresultater · "+q,arch(`title:(${e}) AND collection:(feature_films OR SciFi_Horror OR Film_Noir OR Comedy_Films OR classic_cartoons)`,"downloads desc",40,"Søgning",true),`Ingen bånd matcher "${q}"`,true);
+      load(T.VHS);st.rowIdx[T.VHS]=2;st.inTabs=false;render()}break}
+    case"about_vhs":openOv(info2("Sådan lejer du","VHS-BUTIKKEN","Alle bånd er public domain-film fra Internet Archive. Leje er gratis og varer 48 timer. Lejede bånd ligger under 'Mine lejede bånd', og du kan fortsætte hvor du slap. Aflever når du er færdig — og husk at spole tilbage."),["OK"],"");break;
+    case"about":openOv(info2("RetroVision Danmark","Web-version 1.2","Egne døgnkanaler med natlukning, VHS-butik, live TV fra din M3U-playliste og film fra Internet Archive (public domain). Ingen kanaler er opfundet: hvad kilden ikke leverer, vises ikke. Android TV-appen har desuden Plex, TV-guide, undertekster, profiler og telefon-fjernbetjening."),["OK"],"");break;
+    case"apk":location.href="RetroVisionDanmark.apk";break;
+  }
+}
+
+/* ---------- player ---------- */
+const P={list:[],idx:0,cur:null,hls:null,slot:null,shown:0,err:"",state:"",timer:null,zapAt:0};
+const vid=$("vid");
+function play(list,idx){P.list=list;P.idx=idx;$("player").hidden=false;start()}
+function stopVideo(){if(P.hls){P.hls.destroy();P.hls=null}vid.pause();vid.removeAttribute("src");vid.load()}
+async function start(){
+  clearTimeout(P.timer);stopVideo();const it=P.cur=P.list[P.idx];P.err="";P.state="load";P.slot=null;P.shown=Date.now();
+  if(it.kind==="live"||it.kind==="rvch")P.zapAt=Date.now();if(it.kind==="live")Store.pushLive(it);osd();
+  try{
+    if(it.kind==="rvch"){const s=await slotAt(it.num-1,Date.now());if(P.cur!==it)return;
+      if(!s){P.state="off";osd();P.timer=setTimeout(start,nextOpen(Date.now())-Date.now()+1000);return}
+      P.slot=s;open(await resolve(s.it.id),(Date.now()-s.start)/1000)}
+    else if(it.kind==="arch"){const u=await resolve(it.id);if(P.cur!==it)return;const r=Store.res(it);open(u,r?r.p/1000:0)}
+    else{if(location.protocol==="https:"&&it.url.startsWith("http:"))throw new Error("Kanalen sender kun via usikker http og kan ikke vises i browseren (prøv Android TV-appen)");open(it.url,0)}
+  }catch(e){fail(e.message||"Kilden svarer ikke")}
+}
+function open(url,at){
+  const go=()=>{if(at>3){if(vid.duration&&at>vid.duration-5){interlude();return}vid.currentTime=at}vid.play().catch(()=>{P.state="tap";osd()})};
+  vid.onloadedmetadata=go;
+  if(/\.m3u8(\?|$)/i.test(url)&&window.Hls&&Hls.isSupported()){P.hls=new Hls();P.hls.loadSource(url);P.hls.attachMedia(vid);P.hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)fail("Kilden kunne ikke afspilles ("+d.details+")")})}
+  else vid.src=url;
+}
+vid.onplaying=()=>{P.state="";osd()};vid.onwaiting=()=>{if(!P.err){P.state="buf";osd()}};
+vid.onerror=()=>fail("Kilden kunne ikke afspilles");
+vid.onended=()=>{const it=P.cur;if(it.kind==="rvch")return interlude();if(it.kind==="live")return fail("Udsendelsen stoppede");Store.clearRes(it);closePlayer()};
+vid.ontimeupdate=()=>{const it=P.cur;if(it&&it.kind==="arch"&&vid.duration){const p=vid.currentTime*1000,d=vid.duration*1000;if(p>d-90000)Store.clearRes(it);else if(p>20000&&Math.floor(p/5000)!==P.lastSave){P.lastSave=Math.floor(p/5000);Store.setRes(it,p,d)}}osd(true)};
+function interlude(){stopVideo();P.state="pause";osd();const w=P.slot?P.slot.end-Date.now():0;P.timer=setTimeout(start,Math.max(500,w+500))}
+function fail(m){stopVideo();P.err=m;P.state="err";osd()}
+function closePlayer(){clearTimeout(P.timer);stopVideo();$("player").hidden=true;P.cur=null;st.loaded[T.NOW]=false;if(st.tab===T.NOW)load(T.NOW);else render()}
+function zap(d){if(P.list.length<2||!["live","rvch"].includes(P.cur.kind))return;P.idx=(P.idx+d+P.list.length)%P.list.length;start()}
+function osd(soft){
+  const it=P.cur;if(!it)return;const o=$("osd"),now=Date.now();
+  $("pScan").style.display=Store.crt()||$("player").classList.contains("m43")?"":"none";
+  if(soft&&o.dataset.k===P.state+(now-P.shown<4500)){const pb=o.querySelector(".pb i");if(pb&&vid.duration)pb.style.width=(vid.currentTime/vid.duration*100)+"%";return}
+  o.dataset.k=P.state+(now-P.shown<4500);
+  const rv=it.kind==="rvch",title=rv&&P.slot?P.slot.it.title:it.title,sub=rv&&P.slot?`${it.title} · ${hm(P.slot.start)}–${hm(P.slot.end)}`:it.sub||"";
+  let h="";
+  if(P.state==="off")h=`<div class="tc"></div><div class="msg pause"><h2>Godnat ☾</h2><p>${esc(it.title)} · udsendelsen er slut for i dag</p><p>Vi er tilbage kl. 06:00 · ▲▼ skifter kanal</p></div>`;
+  else if(P.state==="pause"){const n=peek(it.num-1,now+1000,2).find(s=>s.start>=now-1000)||null;h=`<div class="msg pause"><h2>PAUSE</h2><p>${esc(it.title.toUpperCase())}</p>${n?`<p>Om lidt, kl. ${hm(n.start)}: ${esc(n.it.title)}</p>`:""}</div>`}
+  else if(P.state==="err")h=`<div class="msg"><h2>SIGNAL MANGLER</h2><p style="color:var(--gold)">${esc(it.title)}</p><p>${esc(P.err)}</p><p>Enter: prøv igen${P.list.length>1&&!["arch"].includes(it.kind)?" · ▲▼: skift kanal":""} · Esc: luk</p></div>`;
+  else if(P.state==="load"||P.state==="buf")h=`<div class="load">${P.state==="load"?"SØGER SIGNAL…":"BUFFERER…"}</div>`;
+  else if(P.state==="tap")h=`<div class="load">Klik eller tryk Enter for at starte</div>`;
+  if(P.state!=="off"&&P.state!=="err"){
+    const badge=rv?"● RETROVISION · KANAL RV"+it.num:it.kind==="live"?"● LIVE · KANAL "+String(it.num).padStart(2,"0"):it.vhs?"VHS · PAL":"RETRO-ARKIV";
+    const pr=rv&&P.slot?(now-P.slot.start)/(P.slot.end-P.slot.start)*100:vid.duration?vid.currentTime/vid.duration*100:0;
+    h+=`<div class="top"><b>${esc(badge)}</b><span>RETROVISION DANMARK</span></div><div class="bot"><h1>${esc(title)}</h1><p>${esc(sub)}</p>
+<div class="hint">${rv||it.kind==="live"?"▲▼ KANAL · M BILLEDFORMAT · ESC LUK":"◀▶ SPOL · ENTER PAUSE · M BILLEDFORMAT · ESC LUK"}</div><div class="pb"><i style="width:${pr}%;${rv?"background:var(--red)":""}"></i></div></div>`;
+  }
+  if((rv||it.kind==="live")&&now-P.zapAt<3000&&P.state!=="err")h+=`<div class="zap">${rv?"RV"+it.num:String(it.num).padStart(2,"0")}</div>`;
+  o.innerHTML=h;o.classList.toggle("hide",now-P.shown>4500&&!vid.paused&&P.state==="");
+}
+setInterval(()=>{if(P.cur)osd()},1000);
+
+/* ---------- input ---------- */
+function onKey(k){
+  if(st.busy)return true;
+  if(!$("player").hidden){P.shown=Date.now();const it=P.cur,lv=["live","rvch"].includes(it.kind);
+    switch(k){case"Escape":case"Backspace":closePlayer();break;case"Enter":case" ":if(P.state==="err")start();else if(P.state==="tap"||vid.paused)vid.play().catch(()=>{});else if(!lv)vid.pause();break;
+      case"ArrowUp":lv?zap(1):0;break;case"ArrowDown":lv?zap(-1):0;break;case"ArrowLeft":if(!lv&&vid.duration)vid.currentTime=Math.max(0,vid.currentTime-15);break;case"ArrowRight":if(!lv&&vid.duration)vid.currentTime=Math.min(vid.duration-2,vid.currentTime+30);break;
+      case"m":case"M":$("player").classList.toggle("m43");break;default:return false}osd();return true}
+  if(st.ov){switch(k){case"ArrowLeft":st.ovF=Math.max(0,st.ovF-1);break;case"ArrowRight":st.ovF=Math.min(st.ovBtns.length-1,st.ovF+1);break;case"Enter":button(st.ovBtns[st.ovF],st.ov);return true;case"Escape":case"Backspace":case"m":case"M":closeOv();return true;case"ArrowUp":case"ArrowDown":break;default:return false}render();return true}
+  const rows=st.rows[st.tab];
+  if(st.inTabs){switch(k){case"ArrowLeft":if(st.tab>0)setTab(st.tab-1);break;case"ArrowRight":if(st.tab<TABS.length-1)setTab(st.tab+1);break;case"ArrowDown":case"Enter":if(rows.length)st.inTabs=false;break;case"Escape":case"Backspace":if(st.tab)setTab(0);break;case"ArrowUp":break;default:return false}render();return true}
+  const r=curRow();if(!r){st.inTabs=true;render();return true}
+  switch(k){case"ArrowLeft":r.col=Math.max(0,r.col-1);break;case"ArrowRight":r.col=Math.min(r.items.length-1,r.col+1);break;case"ArrowUp":if(st.rowIdx[st.tab]>0)st.rowIdx[st.tab]--;else st.inTabs=true;break;
+    case"ArrowDown":if(st.rowIdx[st.tab]<rows.length-1)st.rowIdx[st.tab]++;break;case"Enter":{const f=focused();if(f)activate(f);return true}case"m":case"M":case"i":{const f=focused();if(f)details(f);return true}
+    case"Escape":case"Backspace":st.inTabs=true;break;default:return false}
+  render();return true;
+}
+function setTab(t){st.tab=t;if(!st.loaded[t])load(t);render()}
+document.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;const m={"Left":"ArrowLeft","Right":"ArrowRight","Up":"ArrowUp","Down":"ArrowDown","Esc":"Escape"}[e.key]||e.key;
+  if(["ColorF0Red"].includes(m)){setTab(T.FAV);return}if(onKey(m))e.preventDefault()});
+$("tabs").addEventListener("click",e=>{const a=e.target.closest("[data-t]");if(a){setTab(+a.dataset.t);st.inTabs=true;render()}});
+document.querySelector("footer").addEventListener("click",e=>{const s=e.target.closest("[data-j]");if(s){setTab(+s.dataset.j);st.inTabs=false;render()}});
+$("rows").addEventListener("click",e=>{const c=e.target.closest("[data-i]"),rw=e.target.closest("[data-r]");if(!c||!rw)return;const ri=+rw.dataset.r,i=+c.dataset.i,r=st.rows[st.tab][ri];
+  const same=st.rowIdx[st.tab]===ri&&r.col===i&&!st.inTabs;st.rowIdx[st.tab]=ri;r.col=i;st.inTabs=false;render();if(same)activate(r.items[i])});
+$("rows").addEventListener("contextmenu",e=>{const c=e.target.closest("[data-i]"),rw=e.target.closest("[data-r]");if(!c||!rw)return;e.preventDefault();const r=st.rows[st.tab][+rw.dataset.r];details(r.items[+c.dataset.i])});
+$("ov").addEventListener("click",e=>{const b=e.target.closest("[data-b]");if(b){st.ovF=+b.dataset.b;button(st.ovBtns[st.ovF],st.ov)}else if(e.target.id==="ov")closeOv()});
+$("rowsWrap").addEventListener("wheel",e=>{e.preventDefault();onKey(Math.abs(e.deltaX)>Math.abs(e.deltaY)?(e.deltaX>0?"ArrowRight":"ArrowLeft"):(e.deltaY>0?"ArrowDown":"ArrowUp"))},{passive:false});
+$("pClose").onclick=closePlayer;$("player").addEventListener("click",e=>{if(e.target===vid){P.shown=Date.now();if(vid.paused)vid.play().catch(()=>{});osd()}});
+function fit(){const s=Math.min(innerWidth/1920,innerHeight/1080);const st0=$("stage").style;st0.transform=`scale(${s}) translate(-50%,-50%)`;st0.transformOrigin="0 0";st0.left="50%";st0.top="50%";st0.transform=`translate(-50%,-50%) scale(${s})`;st0.transformOrigin="center"}
+addEventListener("resize",fit);fit();
+clock();setInterval(clock,30000);
+load(T.NOW);load(T.LIVE);
+</script>
+</body>
+</html>

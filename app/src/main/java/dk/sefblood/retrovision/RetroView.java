@@ -1,0 +1,998 @@
+package dk.sefblood.retrovision;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.View;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+
+/** The whole home screen, drawn on one canvas with its own focus model (focus can never get lost). */
+public class RetroView extends View {
+
+    public interface Host {
+        void onActivate(Item it);
+        void onDetails(Item it);
+        void onButton(String b, Item it);
+        void onTab(int tab);
+        void onExit();
+        Info info(int tab, Item it);
+    }
+
+    public static class Info {
+        public final String title, accent;
+        public final List<String> lines = new ArrayList<>();
+        public Info(String t, String a) { title = t; accent = a; }
+        public Info add(String s) { lines.add(s); return this; }
+    }
+
+    public static class Row {
+        public final String title;
+        public boolean vhs;
+        public final List<Item> items = new ArrayList<>();
+        int col; float sx;
+        public Row(String t) { title = t; }
+    }
+
+    public static final String[] TABS = {"NU", "LIVE TV", "VHS-BUTIK", "FILM", "SERIER", "MUSIK", "DOKUMENTAR", "ARKIV", "FAVORITTER", "INDSTILLINGER", "BØRNE-TV"};
+    public static final int T_NOW = 0, T_LIVE = 1, T_VHS = 2, T_FILM = 3, T_SERIES = 4, T_MUSIC = 5, T_DOC = 6, T_ARCH = 7, T_FAV = 8, T_SET = 9, T_KIDS = 10;
+    public static final int[] ADULT = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, KIDS = {T_NOW, T_KIDS, T_FAV};
+    static final long SAVER_MS = 5 * 60_000L;
+    static final int W = 1920, H = 1080;
+    static final int GOLD = 0xFFE8B04A, CREAM = 0xFFF3E6C8, TXT = 0xFFE6E0D2, DIM = 0xFF8C94A3, STROKE = 0xFF2B3547,
+            RED = 0xFFE5483B, CYAN = 0xFF36C6E0, GREEN = 0xFF4CAF6A, YELLOW = 0xFFE8C33A, BLUE = 0xFF3D7BE0, BG = 0xFF0A0F18;
+    static final int[] BARS = {0xFFC0C0C0, 0xFFC0C000, 0xFF00C0C0, 0xFF00C000, 0xFFC000C0, 0xFFC00000, 0xFF0000C0};
+    static final int[] SPINES = {0xFFB8432F, 0xFF2F6DB8, 0xFFD39A2C, 0xFF3E8E5A, 0xFF7A4BB0, 0xFFC0567F, 0xFF2A9AA0};
+    static final Locale DA = new Locale("da", "DK");
+
+    final Host host;
+    @SuppressWarnings("unchecked")
+    final List<Row>[] rows = new List[TABS.length];
+    int tab = 0;
+    boolean inTabs = false;
+    final int[] rowIdx = new int[TABS.length];
+    long tabSwitchAt, focusAt, bootAt;
+    float scrollY;
+    boolean crt = true;
+    int[] vis = ADULT;
+    boolean ovBack, saver;
+    long lastInput;
+    Item rwItem; long rwAt;
+
+    Item ov; final List<String> ovBtns = new ArrayList<>(); int ovFocus; String ovNote = "";
+    String toast; long toastUntil;
+
+    Bitmap bg;
+    final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), tp = new Paint(Paint.ANTI_ALIAS_FLAG), ip = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    final Paint scan = new Paint();
+    final Typeface serif = Typeface.create(Typeface.SERIF, Typeface.BOLD);
+    final Typeface cond = Typeface.create("sans-serif-condensed", Typeface.NORMAL);
+    final Typeface condB = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+    final RectF rf = new RectF();
+    final Matrix mx = new Matrix();
+    final SimpleDateFormat clockF = new SimpleDateFormat("HH:mm", DA), dateF = new SimpleDateFormat("EEEE d. MMM", DA);
+
+    public RetroView(Context c, Host h) {
+        super(c);
+        host = h;
+        for (int i = 0; i < rows.length; i++) rows[i] = new ArrayList<>();
+        setFocusable(true);
+        setFocusableInTouchMode(true);
+        Bitmap sl = Bitmap.createBitmap(1, 4, Bitmap.Config.ARGB_8888);
+        sl.setPixel(0, 2, 0x38000000);
+        sl.setPixel(0, 3, 0x20000000);
+        scan.setShader(new BitmapShader(sl, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+        bootAt = SystemClock.uptimeMillis();
+        lastInput = bootAt;
+        tabSwitchAt = bootAt;
+        crt = Store.crt();
+        tick();
+    }
+
+    void tick() { postDelayed(() -> { invalidate(); tick(); }, 30_000); }
+
+    // ------------------------------------------------------------------ public API
+    public void setRows(int t, List<Row> r) {
+        rows[t] = r;
+        if (rowIdx[t] >= r.size()) rowIdx[t] = Math.max(0, r.size() - 1);
+        invalidate();
+    }
+
+    public void setTab(int t) {
+        if (t == tab) return;
+        tab = t;
+        scrollY = rowY(t, rowIdx[t]);
+        tabSwitchAt = SystemClock.uptimeMillis();
+        host.onTab(t);
+        invalidate();
+    }
+
+    public void setVisible(int[] v) {
+        vis = v;
+        if (!isVisible(tab)) { tab = v[0]; tabSwitchAt = SystemClock.uptimeMillis(); host.onTab(tab); }
+        invalidate();
+    }
+
+    public boolean isVisible(int t) { for (int x : vis) if (x == t) return true; return false; }
+
+    int visPos(int t) { for (int i = 0; i < vis.length; i++) if (vis[i] == t) return i; return 0; }
+
+    public void rewind(Item it, Runnable done) {
+        rwItem = it; rwAt = SystemClock.uptimeMillis();
+        invalidate();
+        postDelayed(() -> { rwItem = null; done.run(); invalidate(); }, 1800);
+    }
+
+    public void focusRow(int t, int r) { rowIdx[t] = r; inTabs = false; focusAt = SystemClock.uptimeMillis(); invalidate(); }
+
+    public Row curRow() { List<Row> l = rows[tab]; return l.isEmpty() ? null : l.get(Math.min(rowIdx[tab], l.size() - 1)); }
+
+    public Item focused() {
+        Row r = curRow();
+        if (r == null || r.items.isEmpty()) return null;
+        return r.items.get(Math.min(r.col, r.items.size() - 1));
+    }
+
+    public void openOverlay(Item it, List<String> btns, String note) {
+        ov = it; ovBtns.clear(); ovBtns.addAll(btns); ovFocus = 0; ovNote = note == null ? "" : note; ovBack = false;
+        invalidate();
+    }
+
+    public void closeOverlay() { ov = null; invalidate(); }
+    public boolean overlayOpen() { return ov != null; }
+
+    public void toast(String s) { toast = s; toastUntil = SystemClock.uptimeMillis() + 2800; invalidate(); postDelayed(this::invalidate, 2900); }
+
+    // ------------------------------------------------------------------ keys
+    public boolean handleKey(int code) {
+        long t0 = SystemClock.uptimeMillis();
+        lastInput = t0;
+        if (saver) { saver = false; invalidate(); return true; }
+        if (rwItem != null) return true;
+        focusAt = t0;
+        if (ov != null) {
+            switch (code) {
+                case KeyEvent.KEYCODE_DPAD_LEFT: ovFocus = Math.max(0, ovFocus - 1); break;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: ovFocus = Math.min(ovBtns.size() - 1, ovFocus + 1); break;
+                case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    if (!ovBtns.isEmpty()) host.onButton(ovBtns.get(ovFocus), ov); break;
+                case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_MENU: closeOverlay(); break;
+                case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN: break;
+                default: return false;
+            }
+            invalidate();
+            return true;
+        }
+        List<Row> l = rows[tab];
+        if (inTabs) {
+            switch (code) {
+                case KeyEvent.KEYCODE_DPAD_LEFT: { int i = visPos(tab); if (i > 0) setTab(vis[i - 1]); break; }
+                case KeyEvent.KEYCODE_DPAD_RIGHT: { int i = visPos(tab); if (i < vis.length - 1) setTab(vis[i + 1]); break; }
+                case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    if (!l.isEmpty()) inTabs = false; break;
+                case KeyEvent.KEYCODE_BACK:
+                    if (tab != vis[0]) setTab(vis[0]); else host.onExit();
+                    break;
+                case KeyEvent.KEYCODE_DPAD_UP: break;
+                default: return false;
+            }
+            invalidate();
+            return true;
+        }
+        Row r = curRow();
+        if (r == null) { inTabs = true; invalidate(); return code != KeyEvent.KEYCODE_UNKNOWN; }
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_LEFT: r.col = Math.max(0, r.col - 1); break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: r.col = Math.min(r.items.size() - 1, r.col + 1); break;
+            case KeyEvent.KEYCODE_DPAD_UP: if (rowIdx[tab] > 0) rowIdx[tab]--; else inTabs = true; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: if (rowIdx[tab] < l.size() - 1) rowIdx[tab]++; break;
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                Item f = focused(); if (f != null) host.onActivate(f); break;
+            case KeyEvent.KEYCODE_MENU: case KeyEvent.KEYCODE_INFO:
+                Item g = focused(); if (g != null) host.onDetails(g); break;
+            case KeyEvent.KEYCODE_BACK: inTabs = true; break;
+            default: return false;
+        }
+        invalidate();
+        return true;
+    }
+
+    // ------------------------------------------------------------------ layout helpers
+    static int rowH(Row r) { return r.vhs ? 376 : 262; }
+    static int cardW(Row r) { return r.vhs ? 156 : 288; }
+    static int cardH(Row r) { return r.vhs ? 234 : 162; }
+
+    float rowY(int t, int idx) {
+        float y = 0;
+        List<Row> l = rows[t];
+        for (int i = 0; i < idx && i < l.size(); i++) y += rowH(l.get(i));
+        return y;
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+        if (w <= 0 || h <= 0) return;
+        bg = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+        Canvas c = new Canvas(bg);
+        Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
+        g.setShader(new LinearGradient(0, 0, 0, h, 0xFF0E1626, 0xFF06090F, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, g);
+        g.setShader(new RadialGradient(w * 0.25f, h * 0.1f, w * 0.6f, 0x2AE8B04A, 0x00000000, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, g);
+        g.setShader(new RadialGradient(w * 0.9f, h * 0.95f, w * 0.5f, 0x1836C6E0, 0x00000000, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, g);
+        // film grain: drawn once
+        g.setShader(null);
+        Random rnd = new Random(7);
+        for (int i = 0; i < w * h / 90; i++) {
+            g.setColor(rnd.nextBoolean() ? 0x0CFFFFFF : 0x10000000);
+            c.drawPoint(rnd.nextInt(w), rnd.nextInt(h), g);
+        }
+        g.setShader(new RadialGradient(w / 2f, h / 2f, w * 0.75f, new int[]{0x00000000, 0x00000000, 0x99000000}, new float[]{0, 0.6f, 1}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, g);
+    }
+
+    // ------------------------------------------------------------------ drawing
+    @Override protected void onDraw(Canvas c) {
+        long now = SystemClock.uptimeMillis();
+        boolean anim = false;
+        if (bg != null) c.drawBitmap(bg, 0, 0, null); else c.drawColor(BG);
+        c.save();
+        c.scale(getWidth() / (float) W, getHeight() / (float) H);
+        if (!saver && ov == null && rwItem == null && now - lastInput > SAVER_MS) saver = true;
+        if (saver) {
+            drawSaver(c, now);
+            c.restore();
+            postInvalidateDelayed(66);
+            return;
+        }
+
+        drawTop(c);
+        Item f = focused();
+        drawHero(c, f);
+        drawInfo(c, f);
+        anim |= drawRows(c, now);
+        drawFooter(c);
+
+        float fade = Math.min(1f, (now - tabSwitchAt) / 240f);
+        if (fade < 1f) {
+            p.setShader(null); p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (200 * (1 - fade)), 10, 15, 24));
+            c.drawRect(0, 160, W, 1035, p);
+            anim = true;
+        }
+        if (ov != null) drawOverlay(c);
+        if (rwItem != null) { drawRewind(c, now); anim = true; }
+        if (toast != null && now < toastUntil) drawToast(c);
+        long boot = now - bootAt;
+        if (boot < 900) { drawBoot(c, boot); anim = true; }
+        c.restore();
+        if (anim) postInvalidateOnAnimation();
+    }
+
+    void text(Canvas c, String s, float x, float y, Typeface tf, float size, int color, Paint.Align a) {
+        tp.setTypeface(tf); tp.setTextSize(size); tp.setColor(color); tp.setTextAlign(a); tp.setShader(null);
+        c.drawText(s, x, y, tp);
+    }
+
+    String ell(String s, float w) {
+        if (s == null) return "";
+        if (tp.measureText(s) <= w) return s;
+        int n = tp.breakText(s, true, w - tp.measureText("…"), null);
+        return s.substring(0, Math.max(0, n)).trim() + "…";
+    }
+
+    List<String> wrap(String s, float w, int max) {
+        List<String> out = new ArrayList<>();
+        if (s == null || s.isEmpty()) return out;
+        String[] words = s.split(" ");
+        StringBuilder line = new StringBuilder();
+        for (String word : words) {
+            String t = line.length() == 0 ? word : line + " " + word;
+            if (tp.measureText(t) > w && line.length() > 0) {
+                out.add(line.toString());
+                line = new StringBuilder(word);
+                if (out.size() == max) break;
+            } else line = new StringBuilder(t);
+        }
+        if (out.size() < max && line.length() > 0) out.add(line.toString());
+        if (out.size() == max) out.set(max - 1, ell(out.get(max - 1) + " …", w));
+        return out;
+    }
+
+    void testCard(Canvas c, float x, float y, float w, float h, float r) {
+        c.save();
+        rf.set(x, y, x + w, y + h);
+        android.graphics.Path path = new android.graphics.Path();
+        path.addRoundRect(rf, r, r, android.graphics.Path.Direction.CW);
+        c.clipPath(path);
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        float bw = w / 7f;
+        for (int i = 0; i < 7; i++) { p.setColor(BARS[i]); c.drawRect(x + i * bw, y, x + (i + 1) * bw + 1, y + h * 0.68f, p); }
+        int[] low = {0xFF0000C0, 0xFF131313, 0xFFC000C0, 0xFF131313, 0xFF00C0C0, 0xFF131313, 0xFFC0C0C0};
+        for (int i = 0; i < 7; i++) { p.setColor(low[i]); c.drawRect(x + i * bw, y + h * 0.68f, x + (i + 1) * bw + 1, y + h * 0.76f, p); }
+        p.setColor(0xFF0B0B10); c.drawRect(x, y + h * 0.76f, x + w, y + h, p);
+        c.restore();
+        p.setColor(0x66000000); c.drawRoundRect(rf, r, r, p);
+    }
+
+    void drawLogo(Canvas c, float x, float y) {
+        rf.set(x, y, x + 86, y + 70);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF1A2232);
+        c.drawRoundRect(rf, 16, 16, p);
+        float bw = 60 / 7f;
+        for (int i = 0; i < 7; i++) { p.setColor(BARS[i]); c.drawRect(x + 13 + i * bw, y + 12, x + 13 + (i + 1) * bw, y + 46, p); }
+        p.setColor(0xFF0B0B10); c.drawRect(x + 13, y + 46, x + 73, y + 58, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(CREAM);
+        rf.set(x + 9, y + 8, x + 77, y + 62); c.drawRoundRect(rf, 10, 10, p);
+        p.setStrokeWidth(2); p.setColor(0x88F3E6C8);
+        rf.set(x, y, x + 86, y + 70); c.drawRoundRect(rf, 16, 16, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    void drawTop(Canvas c) {
+        drawLogo(c, 60, 38);
+        text(c, "RETROVISION DANMARK", 168, 82, serif, 40, CREAM, Paint.Align.LEFT);
+        text(c, "SMART TV OS · RETRO MODERNE", 170, 112, cond, 21, DIM, Paint.Align.LEFT);
+        float size = 24, gap = 30, x0 = 640, avail = W - 60 - x0;
+        tp.setTypeface(condB); tp.setTextSize(size);
+        float total = 0;
+        for (int t : vis) total += tp.measureText(TABS[t]);
+        total += gap * (vis.length - 1);
+        if (total > avail) { float k = avail / total; size *= k; gap *= k; }
+        tp.setTextSize(size);
+        float x = x0;
+        for (int i : vis) {
+            float tw = tp.measureText(TABS[i]);
+            boolean act = i == tab;
+            if (act && inTabs && ov == null) {
+                rf.set(x - 14, 58, x + tw + 14, 104);
+                p.setStyle(Paint.Style.FILL); p.setColor(0x33E8B04A); c.drawRoundRect(rf, 23, 23, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(GOLD); c.drawRoundRect(rf, 23, 23, p);
+                p.setStyle(Paint.Style.FILL);
+            }
+            text(c, TABS[i], x, 90, condB, size, act ? GOLD : (inTabs ? TXT : 0xFFB9BFC9), Paint.Align.LEFT);
+            if (act) { p.setColor(GOLD); rf.set(x, 112, x + tw, 117); c.drawRoundRect(rf, 3, 3, p); }
+            x += tw + gap;
+        }
+        p.setColor(0xFF1C2433); c.drawRect(0, 150, W, 152, p);
+    }
+
+    void centerCrop(Bitmap b, float x, float y, float w, float h, float r, boolean fit) {
+        float s = fit ? Math.min(w / b.getWidth(), h / b.getHeight()) : Math.max(w / b.getWidth(), h / b.getHeight());
+        mx.setScale(s, s);
+        mx.postTranslate(x + (w - b.getWidth() * s) / 2f, y + (h - b.getHeight() * s) / 2f);
+        BitmapShader sh = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        sh.setLocalMatrix(mx);
+        ip.setShader(sh);
+        if (fit) {
+            rf.set(x + (w - b.getWidth() * s) / 2f, y + (h - b.getHeight() * s) / 2f, x + (w + b.getWidth() * s) / 2f, y + (h + b.getHeight() * s) / 2f);
+            ip.setShader(sh);
+            c_drawRound(rf, 6);
+        } else {
+            rf.set(x, y, x + w, y + h);
+            c_drawRound(rf, r);
+        }
+        ip.setShader(null);
+    }
+
+    Canvas cur;
+    void c_drawRound(RectF r, float rad) { cur.drawRoundRect(r, rad, rad, ip); }
+
+    void drawImage(Canvas c, Item it, float x, float y, float w, float h, float r, boolean hero) {
+        cur = c;
+        Bitmap b = it == null ? null : Img.get(it.img, this);
+        rf.set(x, y, x + w, y + h);
+        if ("live".equals(it == null ? "" : it.kind)) {
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new LinearGradient(x, y, x, y + h, 0xFF1B2638, 0xFF0C121D, Shader.TileMode.CLAMP));
+            c.drawRoundRect(rf, r, r, p); p.setShader(null);
+            if (b != null) centerCrop(b, x + w * 0.2f, y + h * 0.18f, w * 0.6f, h * 0.6f, 0, true);
+            else text(c, initials(it.title), x + w / 2, y + h / 2 + (hero ? 40 : 18), serif, hero ? 120 : 52, 0xFF5D6B82, Paint.Align.CENTER);
+        } else if (b != null) {
+            centerCrop(b, x, y, w, h, r, false);
+        } else if (it != null && ("action".equals(it.kind) || "msg".equals(it.kind))) {
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new LinearGradient(x, y, x + w, y + h, 0xFF1C2638, 0xFF111826, Shader.TileMode.CLAMP));
+            c.drawRoundRect(rf, r, r, p); p.setShader(null);
+            if ("action".equals(it.kind)) text(c, it.desc.isEmpty() ? "▶" : it.desc, x + w / 2, y + h / 2 + (hero ? 60 : 24), serif, hero ? 170 : 70, GOLD, Paint.Align.CENTER);
+            else {
+                tp.setTypeface(condB); tp.setTextSize(hero ? 40 : 23);
+                List<String> ls = wrap(it.title, w - 40, 3);
+                float ty = y + h / 2 - (ls.size() - 1) * (hero ? 24 : 14) + 8;
+                for (String s : ls) { text(c, s, x + w / 2, ty, condB, hero ? 40 : 23, TXT, Paint.Align.CENTER); ty += hero ? 48 : 28; }
+            }
+        } else {
+            testCard(c, x, y, w, h, r);
+        }
+    }
+
+    static String initials(String s) {
+        if (s == null || s.isEmpty()) return "TV";
+        String t = s.replaceAll("[^A-Za-z0-9ÆØÅæøå ]", "").trim();
+        if (t.isEmpty()) return "TV";
+        String[] w = t.split(" +");
+        return (w.length > 1 ? "" + w[0].charAt(0) + w[1].charAt(0) : t.substring(0, Math.min(3, t.length()))).toUpperCase();
+    }
+
+    String badge(Item it) {
+        switch (it.kind) {
+            case "live": return "● LIVE · KANAL " + String.format(Locale.US, "%02d", it.num) + " · " + it.group.toUpperCase(DA);
+            case "plex": return "PLEX · " + it.group.toUpperCase(DA);
+            case "rvch": return "● RETROVISION · KANAL RV" + it.num;
+            case "local": return "MINE VIDEOER · USB & LOKAL";
+            case "arch":
+                if (it.vhs) return Store.rentLeft(it) > 0 ? "VHS · UDLEJET TIL DIG" : "VHS · LEDIG PÅ HYLDEN";
+                return "RETRO-ARKIV · " + (it.group.isEmpty() ? "PUBLIC DOMAIN" : it.group.toUpperCase(DA));
+            case "action": return "FUNKTION";
+            default: return "INFO";
+        }
+    }
+
+    void drawHero(Canvas c, Item it) {
+        float x = 60, y = 180, w = 1180, h = 460;
+        rf.set(x, y, x + w, y + h);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF0E1522); c.drawRoundRect(rf, 34, 34, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(STROKE); c.drawRoundRect(rf, 34, 34, p);
+        p.setStyle(Paint.Style.FILL);
+        float sx = x + 16, sy = y + 16, sw = w - 32, sh = h - 32;
+        drawImage(c, it, sx, sy, sw, sh, 26, true);
+        rf.set(sx, sy, sx + sw, sy + sh);
+        p.setShader(new LinearGradient(0, sy + sh * 0.3f, 0, sy + sh, 0x00000000, 0xF0050810, Shader.TileMode.CLAMP));
+        c.drawRoundRect(rf, 26, 26, p);
+        p.setShader(new LinearGradient(sx, 0, sx + sw * 0.7f, 0, 0xB0050810, 0x00000000, Shader.TileMode.CLAMP));
+        c.drawRoundRect(rf, 26, 26, p);
+        p.setShader(null);
+        if (crt) c.drawRoundRect(rf, 26, 26, scan);
+        p.setShader(new LinearGradient(sx, sy, sx + sw * 0.5f, sy + sh * 0.5f, 0x16FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        c.drawRoundRect(rf, 26, 26, p); p.setShader(null);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0x55000000); c.drawRoundRect(rf, 26, 26, p); p.setStyle(Paint.Style.FILL);
+
+        if (it == null) {
+            text(c, TABS[tab], sx + 50, sy + sh - 70, serif, 60, CREAM, Paint.Align.LEFT);
+            return;
+        }
+        String chip = "rvch".equals(it.kind) ? "RV · PAL" : "local".equals(it.kind) ? "LOKAL" : "live".equals(it.kind) ? "HLS/M3U" : "plex".equals(it.kind) ? "PLEX" : it.vhs ? "VHS · PAL" : "arch".equals(it.kind) ? "PAL-B/G" : "RV OS";
+        tp.setTypeface(condB); tp.setTextSize(22);
+        float cw = tp.measureText(chip) + 28;
+        rf.set(sx + sw - cw - 24, sy + 22, sx + sw - 24, sy + 58);
+        p.setColor(0xCC0B2A18); c.drawRoundRect(rf, 8, 8, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(GREEN); c.drawRoundRect(rf, 8, 8, p); p.setStyle(Paint.Style.FILL);
+        text(c, chip, rf.centerX(), sy + 48, condB, 22, 0xFFDDF3E2, Paint.Align.CENTER);
+
+        String b = badge(it);
+        tp.setTypeface(condB); tp.setTextSize(24);
+        float bw = Math.min(tp.measureText(b) + 40, sw - 80);
+        float by = sy + sh - 210;
+        rf.set(sx + 44, by, sx + 44 + bw, by + 42);
+        p.setColor(0xB0101826); c.drawRoundRect(rf, 10, 10, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(0x66F3E6C8); c.drawRoundRect(rf, 10, 10, p); p.setStyle(Paint.Style.FILL);
+        text(c, ell(b, bw - 30), sx + 62, by + 30, condB, 24, b.startsWith("●") ? 0xFFFFD9D4 : CREAM, Paint.Align.LEFT);
+
+        tp.setTypeface(serif); tp.setTextSize(52);
+        text(c, ell(it.title.toUpperCase(DA), sw - 100), sx + 44, sy + sh - 110, serif, 52, CREAM, Paint.Align.LEFT);
+        tp.setTypeface(cond); tp.setTextSize(26);
+        text(c, ell(it.sub, sw - 100), sx + 46, sy + sh - 70, cond, 26, 0xFFC9C3B5, Paint.Align.LEFT);
+        tp.setTypeface(cond); tp.setTextSize(23);
+        List<String> d = wrap(it.desc, sw - 420, 1);
+        if (!d.isEmpty() && !"action".equals(it.kind)) text(c, d.get(0), sx + 46, sy + sh - 34, cond, 23, DIM, Paint.Align.LEFT);
+
+        long pos = Store.resumePos(it), dur = Store.resumeDur(it);
+        if ("plex".equals(it.kind) && pos == 0) { pos = it.offset; dur = it.duration; }
+        if (pos > 0 && dur > 0) {
+            float px = sx + sw - 380, py = sy + sh - 44;
+            p.setColor(0x55FFFFFF); rf.set(px, py, px + 330, py + 8); c.drawRoundRect(rf, 4, 4, p);
+            p.setColor(GOLD); rf.set(px, py, px + 330 * Math.min(1f, pos / (float) dur), py + 8); c.drawRoundRect(rf, 4, 4, p);
+            text(c, "Fortsæt fra " + time(pos), px + 330, py - 14, condB, 22, CREAM, Paint.Align.RIGHT);
+        }
+    }
+
+    static String time(long ms) {
+        long s = ms / 1000;
+        return s >= 3600 ? String.format(Locale.US, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String.format(Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    void drawInfo(Canvas c, Item it) {
+        float x = 1270, y = 180, w = 590, h = 460;
+        rf.set(x, y, x + w, y + h);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xD9111A28); c.drawRoundRect(rf, 24, 24, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(STROKE); c.drawRoundRect(rf, 24, 24, p); p.setStyle(Paint.Style.FILL);
+        Info info = host.info(tab, it);
+        Date now = new Date();
+        text(c, clockF.format(now), x + w - 30, y + 52, condB, 34, CREAM, Paint.Align.RIGHT);
+        text(c, dateF.format(now).toUpperCase(DA), x + w - 30, y + 82, cond, 20, DIM, Paint.Align.RIGHT);
+        text(c, info.title, x + 30, y + 58, condB, 32, CREAM, Paint.Align.LEFT);
+        if (info.accent != null) {
+            tp.setTypeface(condB); tp.setTextSize(32);
+            text(c, info.accent, x + 30 + tp.measureText(info.title + " "), y + 58, condB, 32, CYAN, Paint.Align.LEFT);
+        }
+        p.setColor(0xFF2B3547); c.drawRect(x + 30, y + 104, x + w - 30, y + 106, p);
+        float ly = y + 152;
+        tp.setTypeface(cond); tp.setTextSize(25);
+        for (int i = 0; i < info.lines.size() && i < 6; i++) {
+            String s = info.lines.get(i);
+            text(c, ell(s, w - 60), x + 30, ly, cond, 25, i == 0 ? CREAM : TXT, Paint.Align.LEFT);
+            if (i < info.lines.size() - 1 && i < 5) { p.setColor(0x332B3547); c.drawRect(x + 30, ly + 22, x + w - 30, ly + 23, p); }
+            ly += 52;
+        }
+    }
+
+    boolean drawRows(Canvas c, long now) {
+        boolean anim = false;
+        List<Row> l = rows[tab];
+        float target = rowY(tab, rowIdx[tab]);
+        scrollY += (target - scrollY) * 0.28f;
+        if (Math.abs(target - scrollY) > 0.6f) anim = true; else scrollY = target;
+        c.save();
+        c.clipRect(0, 655, W, 1034);
+        float y = 668 - scrollY;
+        Row focusRow = curRow();
+        float fa = Math.min(1f, (now - focusAt) / 160f);
+        if (fa < 1f) anim = true;
+        for (int i = 0; i < l.size(); i++) {
+            Row r = l.get(i);
+            int rh = rowH(r);
+            if (y > 1034) break;
+            if (y + rh < 655) { y += rh; continue; }
+            boolean rf0 = r == focusRow && !inTabs && ov == null;
+            text(c, r.title.toUpperCase(DA), 62, y + 26, condB, 25, rf0 ? GOLD : 0xFFB9BFC9, Paint.Align.LEFT);
+            if (r.items.size() > 1) text(c, (r.col + 1) + " / " + r.items.size(), W - 60, y + 26, cond, 21, DIM, Paint.Align.RIGHT);
+            if (r.vhs) { anim |= drawShelf(c, r, y, rf0, rf0 ? fa : 0); y += rh; continue; }
+            int cw = cardW(r), ch = cardH(r), step = cw + 26;
+            float tsx = Math.max(0, r.col * step - step);
+            r.sx += (tsx - r.sx) * 0.3f;
+            if (Math.abs(tsx - r.sx) > 0.6f) anim = true; else r.sx = tsx;
+            for (int j = 0; j < r.items.size(); j++) {
+                float cx = 60 + j * step - r.sx;
+                if (cx > W) break;
+                if (cx + cw < 0) continue;
+                boolean foc = rf0 && j == r.col;
+                drawCard(c, r.items.get(j), cx, y + 44, cw, ch, r.vhs, foc, foc ? fa : 0);
+            }
+            y += rh;
+        }
+        c.restore();
+        return anim;
+    }
+
+    void drawCard(Canvas c, Item it, float x, float y, float w, float h, boolean vhs, boolean foc, float fa) {
+        c.save();
+        if (foc) { float s = 1f + 0.07f * fa; c.scale(s, s, x + w / 2, y + h / 2); }
+        if (foc) {
+            rf.set(x - 8, y - 8, x + w + 8, y + h + 8);
+            p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(14); p.setColor(0x40E8B04A);
+            c.drawRoundRect(rf, 20, 20, p); p.setStyle(Paint.Style.FILL);
+        }
+        if (vhs) drawTape(c, it, x, y, w, h);
+        else drawImage(c, it, x, y, w, h, 14, false);
+        rf.set(x, y, x + w, y + h);
+        p.setShader(null); p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(foc ? 4 : 1.5f); p.setColor(foc ? GOLD : 0xFF2A3445);
+        c.drawRoundRect(rf, vhs ? 6 : 14, vhs ? 6 : 14, p); p.setStyle(Paint.Style.FILL);
+        if ("live".equals(it.kind) || "rvch".equals(it.kind)) {
+            boolean rv = "rvch".equals(it.kind);
+            rf.set(x + 10, y + 10, x + (rv ? 82 : 70), y + 42); p.setColor(rv ? 0xE0B8432F : 0xCC000000); c.drawRoundRect(rf, 6, 6, p);
+            text(c, rv ? "RV" + it.num : String.format(Locale.US, "%02d", it.num), rf.centerX(), y + 35, condB, 24, CREAM, Paint.Align.CENTER);
+        }
+        if (Store.isFav(it)) text(c, "★", x + w - 14, y + 34, condB, 28, GOLD, Paint.Align.RIGHT);
+        long pos = Store.resumePos(it), dur = Store.resumeDur(it);
+        if (pos > 0 && dur > 0 && !vhs) {
+            p.setColor(0x88000000); c.drawRect(x + 12, y + h - 14, x + w - 12, y + h - 8, p);
+            p.setColor(GOLD); c.drawRect(x + 12, y + h - 14, x + 12 + (w - 24) * Math.min(1f, pos / (float) dur), y + h - 8, p);
+        }
+        if (!vhs) {
+            tp.setTypeface(condB); tp.setTextSize(23);
+            text(c, ell(it.title, w - 4), x + 2, y + h + 30, condB, 23, foc ? CREAM : TXT, Paint.Align.LEFT);
+            tp.setTypeface(cond); tp.setTextSize(20);
+            text(c, ell(it.sub, w - 4), x + 2, y + h + 56, cond, 20, DIM, Paint.Align.LEFT);
+        } else {
+            tp.setTypeface(cond); tp.setTextSize(19);
+            text(c, ell(it.sub.isEmpty() ? "VHS" : it.sub, w), x + 2, y + h + 28, cond, 19, DIM, Paint.Align.LEFT);
+        }
+        c.restore();
+    }
+
+    // ------------------------------------------------------------------ VHS store: shelves, spines, boxes
+    static final float SP = 58, CV = 168, TH = 300, GAP = 5;
+    static final int[] TAPE = {0xFF16161C, 0xFF1D2A4A, 0xFF8E1F1A, 0xFFE9E2CF, 0xFFD8A21E, 0xFF1F5E5A,
+            0xFF3A1F4A, 0xFFF2F0EA, 0xFF2D3B2A, 0xFFB7551E, 0xFF0F3B66, 0xFF5B1530};
+    static final String[] STUDIO = {"NORDLYS HOME VIDEO", "VALBY VIDEO", "KANAL K VIDEO", "ØRESUND FILM",
+            "RETROVISION VIDEO", "ISBJØRN VIDEO", "HAVNEFRONT VIDEO", "STJERNEBIO VIDEO"};
+    static final String[] STUDIO_S = {"NHV", "VALBY", "K·VID", "ØF", "RV", "ISBJØRN", "HF", "★BIO"};
+    final Paint gloss = new Paint(Paint.ANTI_ALIAS_FLAG), shelfP = new Paint();
+    final Matrix gm = new Matrix();
+    Shader glossSh, plankSh, aoSh, lightSh, wallSh, coverGl;
+
+    void shelfShaders() {
+        if (glossSh != null) return;
+        glossSh = new LinearGradient(0, 0, SP, 0, new int[]{0x00FFFFFF, 0x3AFFFFFF, 0x00FFFFFF, 0x26000000}, new float[]{0, 0.18f, 0.5f, 1}, Shader.TileMode.CLAMP);
+        coverGl = new LinearGradient(0, 0, CV, TH, new int[]{0x2EFFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x14FFFFFF}, new float[]{0, 0.35f, 0.8f, 1}, Shader.TileMode.CLAMP);
+        plankSh = new LinearGradient(0, 0, 0, 26, new int[]{0xFF7A5234, 0xFF5A3A22, 0xFF2E1D10}, new float[]{0, 0.25f, 1}, Shader.TileMode.CLAMP);
+        aoSh = new LinearGradient(0, 0, 0, 46, 0x00000000, 0x70000000, Shader.TileMode.CLAMP);
+        lightSh = new LinearGradient(0, 0, 0, 150, 0x24FFD9A0, 0x00FFD9A0, Shader.TileMode.CLAMP);
+        wallSh = new LinearGradient(0, 0, 0, TH + 20, 0xFF1A130E, 0xFF0C0907, Shader.TileMode.CLAMP);
+    }
+
+    void shade(Shader sh, float dx, float dy) { gm.setTranslate(dx, dy); sh.setLocalMatrix(gm); shelfP.setShader(sh); }
+
+    static int ink(int col) {
+        int r = (col >> 16) & 255, g = (col >> 8) & 255, b = col & 255;
+        return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? 0xFF15120E : 0xFFF4EEDC;
+    }
+
+    /** One shelf: spines side by side; the focused tape is pulled out and turned to show its cover. */
+    boolean drawShelf(Canvas c, Row r, float y, boolean rowFocus, float fa) {
+        shelfShaders();
+        boolean anim = false;
+        float top = y + 46, bottom = top + TH;
+        shade(wallSh, 0, top - 10); c.drawRect(0, top - 10, W, bottom + 2, shelfP);
+        float off = 0;
+        for (int j = 0; j < r.col && j < r.items.size(); j++) off += ("arch".equals(r.items.get(j).kind) ? SP : CV) + GAP;
+        float tsx = Math.max(0, off - 560);
+        r.sx += (tsx - r.sx) * 0.3f;
+        if (Math.abs(tsx - r.sx) > 0.6f) anim = true; else r.sx = tsx;
+        float x = 60 - r.sx;
+        for (int j = 0; j < r.items.size() && x < W; j++) {
+            Item it = r.items.get(j);
+            boolean tape = "arch".equals(it.kind);
+            boolean foc = rowFocus && j == r.col;
+            float w = !tape ? CV : foc ? SP + (CV - SP) * fa : SP;
+            if (x + w >= 0) {
+                if (!tape) {
+                    drawImage(c, it, x, top, CV, TH, 6, false);
+                    if (foc) focusFrame(c, x, top, CV, TH);
+                } else if (foc) {
+                    float lift = 6 * fa;
+                    p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0x66000000);
+                    rf.set(x + 6, bottom - 6, x + w + 10, bottom + 4); c.drawRoundRect(rf, 6, 6, p);
+                    c.save();
+                    c.translate(x, top - lift);
+                    c.scale(w / CV, 1f);
+                    drawTape(c, it, 0, 0, CV, TH);
+                    c.restore();
+                    focusFrame(c, x, top - lift, w, TH);
+                } else drawSpine(c, it, x, top, SP, TH);
+            }
+            x += w + GAP;
+        }
+        shade(aoSh, 0, bottom - 46); c.drawRect(0, bottom - 46, W, bottom, shelfP);
+        shade(lightSh, 0, top - 10); c.drawRect(0, top - 10, W, top + 140, shelfP);
+        shade(plankSh, 0, bottom); c.drawRect(0, bottom, W, bottom + 26, shelfP);
+        shelfP.setShader(null); shelfP.setColor(0x66FFD9A0); c.drawRect(0, bottom, W, bottom + 2, shelfP);
+        return anim;
+    }
+
+    void focusFrame(Canvas c, float x, float y, float w, float h) {
+        p.setShader(null); p.setStyle(Paint.Style.STROKE);
+        rf.set(x - 8, y - 8, x + w + 8, y + h + 8); p.setStrokeWidth(14); p.setColor(0x40E8B04A); c.drawRoundRect(rf, 12, 12, p);
+        rf.set(x, y, x + w, y + h); p.setStrokeWidth(4); p.setColor(GOLD); c.drawRoundRect(rf, 5, 5, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** A tape seen from the shelf: its own colour, label style, studio mark, title along the spine and a store sticker. */
+    void drawSpine(Canvas c, Item it, float x, float y, float w, float h) {
+        int hs = Math.abs(it.id.hashCode());
+        int base = TAPE[hs % TAPE.length], accent = SPINES[(hs / 13) % SPINES.length], style = (hs / 7) % 4;
+        int txt = ink(base);
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        rf.set(x, y, x + w, y + h); p.setColor(base); c.drawRoundRect(rf, 3, 3, p);
+        float tA = y + 50, tB = y + h - 60;                       // title area
+        if (style == 1) { p.setColor(accent); c.drawRect(x, y, x + w, y + 40, p); }
+        else if (style == 2) { p.setColor(accent); c.drawRect(x, y + 36, x + w, y + 42, p); c.drawRect(x, y + h - 60, x + w, y + h - 55, p); }
+        else if (style == 3) { p.setColor(0xFFEDE6D3); rf.set(x + 6, tA - 6, x + w - 6, tB + 6); c.drawRoundRect(rf, 3, 3, p); txt = 0xFF1A1611; }
+        String st = STUDIO_S[(hs / 3) % STUDIO_S.length];
+        tp.setTypeface(condB); tp.setTextSize(13);
+        text(c, ell(st, w - 6), x + w / 2, y + 26, condB, 13, style == 1 ? ink(accent) : txt, Paint.Align.CENTER);
+        // title, reading bottom to top like European video shelves
+        Typeface tf = (hs & 1) == 0 ? condB : serif;
+        String full = it.title.toUpperCase(DA);
+        float len = tB - tA, size = tf == serif ? 23 : 26;
+        tp.setTypeface(tf); tp.setTextSize(size);
+        while (size > 17 && tp.measureText(full) > len) { size -= 1; tp.setTextSize(size); }
+        String[] lines;
+        if (tp.measureText(full) <= len) lines = new String[]{full};
+        else {                                                       // two lines along the spine
+            size = tf == serif ? 17 : 19; tp.setTextSize(size);
+            int mid = full.length() / 2, cut = -1;
+            for (int d = 0; d < mid; d++) {
+                if (mid + d < full.length() && full.charAt(mid + d) == ' ') { cut = mid + d; break; }
+                if (mid - d > 0 && full.charAt(mid - d) == ' ') { cut = mid - d; break; }
+            }
+            lines = cut > 0 ? new String[]{ell(full.substring(0, cut).trim(), len), ell(full.substring(cut).trim(), len)} : new String[]{ell(full, len)};
+        }
+        float cx = x + w / 2, cy = (tA + tB) / 2;
+        c.save();
+        c.rotate(-90, cx, cy);
+        float lh = size * 1.05f, by0 = cy + size * 0.36f - (lines.length - 1) * lh / 2;
+        for (int q = 0; q < lines.length; q++) text(c, lines[q], cx, by0 + q * lh, tf, size, txt, Paint.Align.CENTER);
+        c.restore();
+        // genre sticker from the shop + format mark
+        p.setColor(0xFFF3F0E6); rf.set(x + 9, y + h - 52, x + w - 9, y + h - 30); c.drawRoundRect(rf, 3, 3, p);
+        p.setColor(SPINES[Math.abs(it.group.hashCode()) % SPINES.length]); c.drawCircle(x + 19, y + h - 41, 6, p);
+        text(c, String.valueOf(hs % 900 + 100), x + w - 12, y + h - 35, condB, 12, 0xFF222222, Paint.Align.RIGHT);
+        text(c, "VHS", x + w / 2, y + h - 10, condB, 14, txt, Paint.Align.CENTER);
+        if (Store.rentLeft(it) > 0) { p.setColor(RED); c.drawRect(x, y, x + w, y + 12, p); }
+        // wear and plastic sheen
+        p.setColor(0x22FFFFFF);
+        for (int k = 0; k < 3; k++) {
+            float sy = y + 20 + ((hs >> (k * 5)) & 255) / 255f * (h - 40);
+            c.drawRect(x + 3 + k * 9, sy, x + 3 + k * 9 + 1.2f, sy + 6 + (hs >> k & 7), p);
+        }
+        gm.setTranslate(x, 0); glossSh.setLocalMatrix(gm); gloss.setShader(glossSh);
+        rf.set(x, y, x + w, y + h); c.drawRoundRect(rf, 3, 3, gloss);
+        p.setColor(0x33FFFFFF); c.drawRect(x + 1, y, x + w - 1, y + 1.5f, p);
+    }
+
+    /** Word-wraps without adding "…" unless the text really does not fit. */
+    List<String> fitLines(String s, float w, int max) {
+        List<String> out = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        String[] words = s.split(" ");
+        for (int i = 0; i < words.length; i++) {
+            String t = line.length() == 0 ? words[i] : line + " " + words[i];
+            if (tp.measureText(t) > w && line.length() > 0) {
+                out.add(line.toString());
+                line = new StringBuilder(words[i]);
+                if (out.size() == max - 1) {
+                    StringBuilder rest = new StringBuilder(words[i]);
+                    for (int j = i + 1; j < words.length; j++) rest.append(' ').append(words[j]);
+                    out.add(ell(rest.toString(), w));
+                    return out;
+                }
+            } else line = new StringBuilder(t);
+        }
+        if (line.length() > 0) out.add(ell(line.toString(), w));
+        return out;
+    }
+
+    /** Front of the VHS box: studio band, cover art, retro title block, format strip, sheen and shelf wear. */
+    void drawTape(Canvas c, Item it, float x, float y, float w, float h) {
+        if (!"arch".equals(it.kind)) { drawImage(c, it, x, y, w, h, 6, false); return; }
+        shelfShaders();
+        int hs = Math.abs(it.id.hashCode());
+        int base = TAPE[hs % TAPE.length], accent = SPINES[(hs / 13) % SPINES.length];
+        float k = w / CV;
+        rf.set(x, y, x + w, y + h);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF0B0B0F); c.drawRoundRect(rf, 5 * k, 5 * k, p);
+        float m = 5 * k, band = h * 0.085f, strip = h * 0.075f;
+        p.setColor(base); c.drawRect(x + m, y + m, x + w - m, y + m + band, p);
+        String studio = STUDIO[(hs / 3) % STUDIO.length];
+        tp.setTypeface(condB); tp.setTextSize(Math.max(10, 13 * k));
+        text(c, ell(studio, w - 2 * m - 10), x + w / 2, y + m + band * 0.68f, condB, Math.max(10, 13 * k), ink(base), Paint.Align.CENTER);
+        cur = c;
+        Bitmap b = Img.get(it.img, this);
+        float ix = x + m, iy = y + m + band, iw = w - 2 * m, ih = h - 2 * m - band - strip;
+        if (b != null) centerCrop(b, ix, iy, iw, ih, 0, false); else testCard(c, ix, iy, iw, ih, 0);
+        p.setShader(new LinearGradient(0, iy + ih * 0.45f, 0, iy + ih, 0x00000000, 0xE6000000, Shader.TileMode.CLAMP));
+        c.drawRect(ix, iy + ih * 0.45f, ix + iw, iy + ih, p); p.setShader(null);
+        float ts = (it.title.length() > 18 ? 19 : 24) * k;
+        tp.setTypeface(serif); tp.setTextSize(ts);
+        List<String> ls = fitLines(it.title.toUpperCase(DA), iw - 14 * k, 4);
+        float ty = iy + ih - 12 * k - (ls.size() - 1) * ts * 1.1f - (it.sub.isEmpty() ? 0 : 20 * k);
+        for (String l : ls) {
+            text(c, l, x + w / 2 + 1.5f, ty + 1.5f, serif, ts, 0xCC000000, Paint.Align.CENTER);
+            text(c, l, x + w / 2, ty, serif, ts, 0xFFFFF4DC, Paint.Align.CENTER);
+            ty += ts * 1.1f;
+        }
+        if (!it.sub.isEmpty()) {
+            tp.setTypeface(cond); tp.setTextSize(13 * k);
+            text(c, ell(it.sub.split(" · ")[0], iw - 10), x + w / 2, iy + ih - 8 * k, cond, 13 * k, accent, Paint.Align.CENTER);
+        }
+        p.setColor(0xFF0B0B0F); c.drawRect(x + m, y + h - m - strip, x + w - m, y + h - m, p);
+        p.setColor(accent); c.drawRect(x + m, y + h - m - strip, x + w - m, y + h - m - strip + 3 * k, p);
+        text(c, "VHS · PAL · HiFi", x + w / 2, y + h - m - strip * 0.32f, condB, 12 * k, 0xDDFFFFFF, Paint.Align.CENTER);
+        // shelf wear: scuffed corners and fine scratches, different on every box
+        p.setColor(0x26FFFFFF);
+        for (int q = 0; q < 4; q++) {
+            float sx = x + m + ((hs >> (q * 4)) & 127) / 127f * (iw - 20);
+            float sy = iy + ((hs >> (q * 3 + 2)) & 255) / 255f * ih;
+            c.drawRect(sx, sy, sx + 10 * k + (q * 3), sy + 1f, p);
+        }
+        gm.setScale(w / CV, h / TH); gm.postTranslate(x, y); coverGl.setLocalMatrix(gm); gloss.setShader(coverGl);
+        rf.set(x, y, x + w, y + h); c.drawRoundRect(rf, 5 * k, 5 * k, gloss);
+        long left = Store.rentLeft(it);
+        if (left > 0) {
+            c.save(); c.rotate(-12, x + w - 34 * k, y + 40 * k);
+            rf.set(x + w - 88 * k, y + 24 * k, x + w + 4 * k, y + 54 * k);
+            p.setColor(RED); c.drawRoundRect(rf, 6, 6, p);
+            text(c, "UDLEJET", rf.centerX(), y + 45 * k, condB, 16 * k, 0xFFFFFFFF, Paint.Align.CENTER);
+            c.restore();
+        }
+    }
+
+    void drawFooter(Canvas c) {
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        p.setColor(0xF2070B12); c.drawRect(0, 1034, W, H, p);
+        p.setColor(0xFF1C2433); c.drawRect(0, 1034, W, 1036, p);
+        int[] cols = {RED, GREEN, YELLOW, BLUE};
+        String[] lab = {"FAVORITTER", "LIVE TV", "VHS-BUTIK", "INDSTILLINGER"};
+        float x = 64;
+        tp.setTypeface(cond); tp.setTextSize(21);
+        for (int i = 0; i < 4; i++) {
+            p.setColor(cols[i]); c.drawCircle(x + 9, 1058, 9, p);
+            text(c, lab[i], x + 26, 1065, cond, 21, 0xFFB9BFC9, Paint.Align.LEFT);
+            x += 26 + tp.measureText(lab[i]) + 34;
+        }
+        String hint = ov != null ? "[◀ ▶] VÆLG  ·  [OK] BEKRÆFT  ·  [TILBAGE] LUK"
+                : inTabs ? "[◀ ▶] SEKTION  ·  [▼] INDHOLD  ·  [TILBAGE] " + (tab == T_NOW ? "AFSLUT" : "TIL NU")
+                : "[◀ ▶ ▲ ▼] NAVIGER  ·  [OK] VÆLG  ·  [MENU] DETALJER  ·  [TILBAGE] MENU";
+        text(c, hint, W - 64, 1065, cond, 21, 0xFFB9BFC9, Paint.Align.RIGHT);
+    }
+
+    void drawOverlay(Canvas c) {
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        p.setColor(0xD905080E); c.drawRect(0, 0, W, H, p);
+        float x = 330, y = 190, w = 1260, h = 700;
+        rf.set(x, y, x + w, y + h);
+        p.setColor(0xFF101826); c.drawRoundRect(rf, 28, 28, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0x88E8B04A); c.drawRoundRect(rf, 28, 28, p); p.setStyle(Paint.Style.FILL);
+        Item it = ov;
+        boolean tape = it.vhs && "arch".equals(it.kind);
+        if (tape && ovBack) { drawBackCover(c, it, x + 60, y + 50, w - 120, h - 190); drawButtons(c, x, y, h); return; }
+        float iw = tape ? 280 : 520, ih = tape ? 420 : 292;
+        if (tape) drawTape(c, it, x + 60, y + 60, iw, ih); else drawImage(c, it, x + 60, y + 60, iw, ih, 16, false);
+        float tx = x + 60 + iw + 50, tw = x + w - 60 - tx;
+        tp.setTypeface(serif); tp.setTextSize(44);
+        float ty = y + 110;
+        for (String s : wrap(it.title, tw, 2)) { text(c, s, tx, ty, serif, 44, CREAM, Paint.Align.LEFT); ty += 54; }
+        tp.setTypeface(cond); tp.setTextSize(25);
+        text(c, ell(it.sub, tw), tx, ty + 4, cond, 25, DIM, Paint.Align.LEFT);
+        ty += 56;
+        tp.setTypeface(cond); tp.setTextSize(24);
+        for (String s : wrap(it.desc.isEmpty() || "action".equals(it.kind) ? "" : it.desc, tw, tape ? 5 : 6)) { text(c, s, tx, ty, cond, 24, TXT, Paint.Align.LEFT); ty += 34; }
+        if (!ovNote.isEmpty()) {
+            ty += 14;
+            tp.setTypeface(condB); tp.setTextSize(28);
+            for (String s : wrap(ovNote, tw, 4)) { text(c, s, tx, ty, condB, 28, GOLD, Paint.Align.LEFT); ty += 38; }
+        }
+        drawButtons(c, x, y, h);
+    }
+
+    void drawButtons(Canvas c, float x, float y, float h) {
+        float bx = x + 60, by = y + h - 110;
+        tp.setTypeface(condB); tp.setTextSize(26);
+        for (int i = 0; i < ovBtns.size(); i++) {
+            String s = ovBtns.get(i);
+            float bw = tp.measureText(s) + 64;
+            rf.set(bx, by, bx + bw, by + 64);
+            boolean f = i == ovFocus;
+            p.setColor(f ? GOLD : 0xFF18212F); c.drawRoundRect(rf, 14, 14, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(f ? 0xFFFFE7B0 : STROKE); c.drawRoundRect(rf, 14, 14, p); p.setStyle(Paint.Style.FILL);
+            text(c, s, rf.centerX(), by + 42, condB, 26, f ? 0xFF15100A : TXT, Paint.Align.CENTER);
+            tp.setTypeface(condB); tp.setTextSize(26);
+            bx += bw + 20;
+        }
+    }
+
+    /** Back of the VHS box: synopsis, specs and a decorative barcode. */
+    void drawBackCover(Canvas c, Item it, float x, float y, float w, float h) {
+        int spine = SPINES[Math.abs(it.group.hashCode()) % SPINES.length];
+        rf.set(x, y, x + w, y + h);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF0E0E14); c.drawRoundRect(rf, 10, 10, p);
+        p.setColor(spine); c.drawRect(x, y, x + w, y + 70, p);
+        tp.setTypeface(serif); tp.setTextSize(36);
+        text(c, ell(it.title.toUpperCase(DA), w - 60), x + 30, y + 48, serif, 36, 0xFFFFFFFF, Paint.Align.LEFT);
+        float colW = w * 0.6f;
+        text(c, "OM FILMEN", x + 30, y + 118, condB, 24, GOLD, Paint.Align.LEFT);
+        tp.setTypeface(cond); tp.setTextSize(23);
+        float ty = y + 156;
+        String d = it.desc.isEmpty() ? "Arkivet har ingen beskrivelse af denne titel. Spol frem til titlerne, så finder du selv ud af det." : it.desc;
+        for (String l : wrap(d, colW - 40, 10)) { text(c, l, x + 30, ty, cond, 23, TXT, Paint.Align.LEFT); ty += 32; }
+        float sx = x + colW + 20;
+        text(c, "DATA", sx, y + 118, condB, 24, GOLD, Paint.Align.LEFT);
+        String[] spec = {
+                "Spilletid: " + (it.duration > 0 ? time(it.duration) : "ukendt"),
+                "Udgivet: " + (it.sub.isEmpty() ? "ukendt" : it.sub.split(" · ")[0]),
+                "Format: VHS · PAL",
+                "Hylde: " + it.group,
+                "Kilde: Internet Archive",
+                "Rettigheder: public domain"};
+        float sy = y + 156;
+        for (String sp : spec) { tp.setTypeface(cond); tp.setTextSize(23); text(c, ell(sp, w - colW - 60), sx, sy, cond, 23, TXT, Paint.Align.LEFT); sy += 36; }
+        float bx = sx, by = y + h - 120;
+        rf.set(bx, by, bx + 250, by + 90); p.setColor(0xFFF3F0E6); c.drawRect(rf, p);
+        long hsh = Math.abs((long) it.id.hashCode()) + 7;
+        float bxx = bx + 12;
+        p.setColor(0xFF111111);
+        for (int i = 0; i < 38 && bxx < bx + 238; i++) {
+            float bw = 1.5f + ((hsh >> (i % 30)) & 3);
+            if (((hsh >> ((i * 7) % 31)) & 1) == 1 || i % 5 == 0) c.drawRect(bxx, by + 10, bxx + bw, by + 66, p);
+            bxx += bw + 2;
+        }
+        text(c, "RV-" + String.format(Locale.US, "%06d", hsh % 1_000_000), bx + 125, by + 84, cond, 17, 0xFF111111, Paint.Align.CENTER);
+        text(c, "HUSK AT SPOLE TILBAGE", x + 30, y + h - 26, condB, 20, 0xFFB9BFC9, Paint.Align.LEFT);
+    }
+
+    /** The rewind ritual: a cassette with spinning reels while the tape is "rewound". */
+    void drawRewind(Canvas c, long now) {
+        float k = Math.min(1f, (now - rwAt) / 1700f);
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        p.setColor(0xE605080E); c.drawRect(0, 0, W, H, p);
+        float x = W / 2f - 320, y = 330;
+        rf.set(x, y, x + 640, y + 390); p.setColor(0xFF15151B); c.drawRoundRect(rf, 22, 22, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0xFF33333D); c.drawRoundRect(rf, 22, 22, p); p.setStyle(Paint.Style.FILL);
+        rf.set(x + 60, y + 40, x + 580, y + 150); p.setColor(0xFFEFE7D2); c.drawRoundRect(rf, 8, 8, p);
+        tp.setTypeface(condB); tp.setTextSize(30);
+        text(c, ell(rwItem.title.toUpperCase(DA), 480), W / 2f, y + 108, condB, 30, 0xFF222222, Paint.Align.CENTER);
+        rf.set(x + 140, y + 190, x + 500, y + 320); p.setColor(0xFF0A0A0E); c.drawRoundRect(rf, 16, 16, p);
+        float a = (now - rwAt) * -0.9f;
+        float[] cx = {x + 225, x + 415};
+        float[] rad = {28 + 30 * k, 58 - 30 * k};
+        for (int r = 0; r < 2; r++) {
+            p.setColor(0xFF3A2A1E); c.drawCircle(cx[r], y + 255, rad[r] + 8, p);
+            p.setColor(0xFFDAD4C4); c.drawCircle(cx[r], y + 255, 26, p);
+            p.setColor(0xFF15151B);
+            for (int sp = 0; sp < 6; sp++) {
+                c.save(); c.rotate(a + sp * 60, cx[r], y + 255);
+                c.drawRect(cx[r] - 3, y + 231, cx[r] + 3, y + 247, p);
+                c.restore();
+            }
+        }
+        text(c, "◀◀  SPOLER TILBAGE", W / 2f, y + 460, serif, 46, CREAM, Paint.Align.CENTER);
+        rf.set(W / 2f - 300, y + 500, W / 2f + 300, y + 512); p.setColor(0x44FFFFFF); c.drawRoundRect(rf, 6, 6, p);
+        rf.set(W / 2f - 300, y + 500, W / 2f - 300 + 600 * k, y + 512); p.setColor(GOLD); c.drawRoundRect(rf, 6, 6, p);
+    }
+
+    /** Idle screensaver: drifting logo plus rotating teletext lines. */
+    void drawSaver(Canvas c, long now) {
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF04060A); c.drawRect(0, 0, W, H, p);
+        float bw = 520, bh = 90;
+        float px = tri(now * 0.06f, W - bw), py = tri(now * 0.045f, H - 260 - bh) + 40;
+        drawLogo(c, px, py);
+        text(c, "RETROVISION", px + 104, py + 46, serif, 40, CREAM, Paint.Align.LEFT);
+        text(c, "DANMARK", px + 106, py + 76, condB, 24, GOLD, Paint.Align.LEFT);
+        Info in = host.info(T_NOW, null);
+        if (!in.lines.isEmpty()) {
+            int i = (int) ((now / 6000) % in.lines.size());
+            rf.set(0, H - 150, W, H); p.setColor(0xFF000000); c.drawRect(rf, p);
+            text(c, "TELETEKST 100", 80, H - 84, condB, 30, CYAN, Paint.Align.LEFT);
+            text(c, in.lines.get(i), 380, H - 84, condB, 30, 0xFFE8E400, Paint.Align.LEFT);
+            text(c, "Tryk på en knap for at fortsætte", 80, H - 40, cond, 22, DIM, Paint.Align.LEFT);
+        }
+        text(c, clockF.format(new Date()), W - 80, H - 70, condB, 60, CREAM, Paint.Align.RIGHT);
+        if (crt) c.drawRect(0, 0, W, H, scan);
+    }
+
+    static float tri(float t, float span) { float m = t % (2 * span); return m < span ? m : 2 * span - m; }
+
+    void drawToast(Canvas c) {
+        tp.setTypeface(condB); tp.setTextSize(27);
+        float w = tp.measureText(toast) + 70;
+        rf.set(W / 2f - w / 2, 950, W / 2f + w / 2, 1012);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xF01A2333); c.drawRoundRect(rf, 31, 31, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(GOLD); c.drawRoundRect(rf, 31, 31, p); p.setStyle(Paint.Style.FILL);
+        text(c, toast, W / 2f, 991, condB, 27, CREAM, Paint.Align.CENTER);
+    }
+
+    /** CRT power-on: a bright line opening into the picture. */
+    void drawBoot(Canvas c, long t) {
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        float k = t / 900f;
+        float open = k < 0.35f ? 0 : Math.min(1f, (k - 0.35f) / 0.5f);
+        float half = H / 2f * open;
+        p.setColor(0xFF000000);
+        c.drawRect(0, 0, W, H / 2f - half, p);
+        c.drawRect(0, H / 2f + half, W, H, p);
+        float lw = k < 0.35f ? W * (k / 0.35f) : W;
+        int a = (int) (255 * (1 - open));
+        p.setColor(Color.argb(a, 255, 250, 235));
+        c.drawRect(W / 2f - lw / 2, H / 2f - 3 - half, W / 2f + lw / 2, H / 2f + 3 - half, p);
+        c.drawRect(W / 2f - lw / 2, H / 2f - 3 + half, W / 2f + lw / 2, H / 2f + 3 + half, p);
+    }
+}

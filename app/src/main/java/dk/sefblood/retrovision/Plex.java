@@ -1,0 +1,195 @@
+package dk.sefblood.retrovision;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.SocketTimeoutException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Plex Media Server: PIN sign-in, discovery, libraries, direct play, progress reporting. */
+public final class Plex {
+    public static boolean configured() { return !Store.plexBase().isEmpty() && !Store.plexToken().isEmpty(); }
+
+    static Map<String, String> hdr(String token) {
+        Map<String, String> h = new HashMap<>();
+        h.put("Accept", "application/json");
+        h.put("X-Plex-Client-Identifier", Store.clientId());
+        h.put("X-Plex-Product", "RetroVision Danmark");
+        h.put("X-Plex-Version", "1.0");
+        h.put("X-Plex-Platform", "Android");
+        h.put("X-Plex-Device", "Android TV");
+        h.put("X-Plex-Device-Name", "RetroVision Danmark");
+        if (token != null && !token.isEmpty()) h.put("X-Plex-Token", token);
+        return h;
+    }
+
+    static JSONObject get(String path) throws Exception {
+        return new JSONObject(Net.text(Store.plexBase() + path, hdr(Store.plexToken()))).getJSONObject("MediaContainer");
+    }
+
+    /** [key, title, type] of each library. */
+    public static List<String[]> sections() throws Exception {
+        JSONArray a = get("/library/sections").optJSONArray("Directory");
+        List<String[]> l = new ArrayList<>();
+        if (a != null) for (int i = 0; i < a.length(); i++) {
+            JSONObject d = a.getJSONObject(i);
+            l.add(new String[]{d.optString("key"), d.optString("title"), d.optString("type")});
+        }
+        return l;
+    }
+
+    public static List<Item> items(String path, String group) throws Exception {
+        JSONArray a = get(path).optJSONArray("Metadata");
+        List<Item> l = new ArrayList<>();
+        if (a != null) for (int i = 0; i < a.length(); i++) {
+            Item it = toItem(a.getJSONObject(i), group);
+            if (it != null) l.add(it);
+        }
+        return l;
+    }
+
+    static Item toItem(JSONObject m, String group) {
+        String type = m.optString("type");
+        Item it = new Item();
+        it.kind = "plex";
+        it.group = group;
+        it.plexType = type;
+        it.id = m.optString("ratingKey");
+        it.title = m.optString("title");
+        it.desc = m.optString("summary");
+        it.img = m.optString("thumb");
+        it.offset = m.optLong("viewOffset");
+        it.duration = m.optLong("duration");
+        String year = m.has("year") ? String.valueOf(m.optInt("year")) : "";
+        switch (type) {
+            case "movie": it.sub = year + (it.duration > 0 ? " · " + it.duration / 60000 + " min" : ""); break;
+            case "episode":
+                it.title = m.optString("grandparentTitle");
+                it.sub = "S" + m.optInt("parentIndex") + "E" + m.optInt("index") + " · " + m.optString("title");
+                if (!m.optString("grandparentThumb").isEmpty()) it.img = m.optString("grandparentThumb");
+                break;
+            case "show": it.sub = year + " · " + m.optInt("leafCount") + " episoder"; break;
+            case "season":
+                it.plexType = "show";
+                it.id = m.optString("parentRatingKey");
+                it.title = m.optString("parentTitle");
+                it.sub = m.optString("title");
+                if (!m.optString("parentThumb").isEmpty()) it.img = m.optString("parentThumb");
+                break;
+            default: return null;
+        }
+        JSONArray media = m.optJSONArray("Media");
+        if (media != null && media.length() > 0) {
+            JSONArray parts = media.optJSONObject(0).optJSONArray("Part");
+            if (parts != null && parts.length() > 0) it.partKey = parts.optJSONObject(0).optString("key");
+        }
+        if (!it.img.isEmpty())
+            it.img = Store.plexBase() + "/photo/:/transcode?width=480&height=270&minSize=1&upscale=1&url=" + Net.enc(it.img) + "&X-Plex-Token=" + Store.plexToken();
+        return it;
+    }
+
+    /** External subtitle files Plex can serve: {label, url, lang}. */
+    public static List<String[]> subtitles(String id) throws Exception {
+        List<String[]> l = new ArrayList<>();
+        JSONArray md = get("/library/metadata/" + id).optJSONArray("Metadata");
+        if (md == null || md.length() == 0) return l;
+        JSONArray media = md.getJSONObject(0).optJSONArray("Media");
+        if (media == null || media.length() == 0) return l;
+        JSONArray parts = media.getJSONObject(0).optJSONArray("Part");
+        if (parts == null || parts.length() == 0) return l;
+        JSONArray st = parts.getJSONObject(0).optJSONArray("Stream");
+        if (st == null) return l;
+        for (int i = 0; i < st.length(); i++) {
+            JSONObject s = st.getJSONObject(i);
+            if (s.optInt("streamType") != 3 || s.optString("key").isEmpty()) continue;
+            String code = s.optString("languageCode", s.optString("languageTag"));
+            String lang = code.startsWith("da") ? "da" : code.startsWith("en") ? "en" : code;
+            l.add(new String[]{s.optString("displayTitle", s.optString("language", "Undertekst")), Store.plexBase() + s.optString("key") + "?X-Plex-Token=" + Store.plexToken(), lang});
+        }
+        return l;
+    }
+
+    public static String playUrl(Item it) { return Store.plexBase() + it.partKey + "?X-Plex-Token=" + Store.plexToken(); }
+
+    public static String transcodeUrl(Item it) {
+        return Store.plexBase() + "/video/:/transcode/universal/start.m3u8?path=" + Net.enc("/library/metadata/" + it.id)
+                + "&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=1&videoResolution=1920x1080"
+                + "&session=" + Store.clientId() + "&X-Plex-Client-Identifier=" + Store.clientId()
+                + "&X-Plex-Product=RetroVision%20Danmark&X-Plex-Platform=Android&X-Plex-Token=" + Store.plexToken();
+    }
+
+    public static void timeline(Item it, long pos, long dur, String state) {
+        try {
+            Net.text(Store.plexBase() + "/:/timeline?ratingKey=" + it.id + "&key=" + Net.enc("/library/metadata/" + it.id)
+                    + "&state=" + state + "&time=" + pos + "&duration=" + dur, hdr(Store.plexToken()));
+        } catch (Exception ignored) { }
+    }
+
+    // ---- PIN sign-in (plex.tv/link)
+    public static JSONObject pinCreate() throws Exception {
+        return new JSONObject(Net.text("https://plex.tv/api/v2/pins?strong=false", hdr(null), "POST", 10000));
+    }
+
+    public static String pinCheck(long id) throws Exception {
+        String t = new JSONObject(Net.text("https://plex.tv/api/v2/pins/" + id, hdr(null))).optString("authToken");
+        return t == null || t.equals("null") ? "" : t;
+    }
+
+    /** Finds a reachable server for this account: {name, base}. Local connections first. */
+    public static String[] findServer(String token) throws Exception {
+        JSONArray res = new JSONArray(Net.text("https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=0", hdr(token)));
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < res.length(); i++) {
+                JSONObject r = res.getJSONObject(i);
+                if (!r.optString("provides").contains("server")) continue;
+                JSONArray cons = r.optJSONArray("connections");
+                if (cons == null) continue;
+                for (int j = 0; j < cons.length(); j++) {
+                    JSONObject c = cons.getJSONObject(j);
+                    boolean local = c.optBoolean("local");
+                    if ((pass == 0) != local) continue;
+                    String base = local ? "http://" + c.optString("address") + ":" + c.optInt("port") : c.optString("uri");
+                    if (ok(base, token)) return new String[]{r.optString("name"), base};
+                }
+            }
+        }
+        return null;
+    }
+
+    static boolean ok(String base, String token) {
+        try { Net.text(base + "/identity", hdr(token), "GET", 3000); return true; } catch (Exception e) { return false; }
+    }
+
+    /** GDM discovery on the local network: list of {name, base}. */
+    public static List<String[]> discover() {
+        List<String[]> l = new ArrayList<>();
+        try (DatagramSocket s = new DatagramSocket()) {
+            s.setBroadcast(true);
+            s.setSoTimeout(2500);
+            byte[] q = "M-SEARCH * HTTP/1.1\r\n\r\n".getBytes("UTF-8");
+            s.send(new DatagramPacket(q, q.length, InetAddress.getByName("255.255.255.255"), 32414));
+            byte[] buf = new byte[2048];
+            while (true) {
+                DatagramPacket p = new DatagramPacket(buf, buf.length);
+                try { s.receive(p); } catch (SocketTimeoutException e) { break; }
+                String msg = new String(p.getData(), 0, p.getLength(), "UTF-8");
+                String name = "Plex", port = "32400";
+                for (String line : msg.split("\r\n")) {
+                    if (line.startsWith("Name:")) name = line.substring(5).trim();
+                    if (line.startsWith("Port:")) port = line.substring(5).trim();
+                }
+                String base = "http://" + p.getAddress().getHostAddress() + ":" + port;
+                boolean dup = false;
+                for (String[] x : l) if (x[1].equals(base)) dup = true;
+                if (!dup) l.add(new String[]{name, base});
+            }
+        } catch (Exception ignored) { }
+        return l;
+    }
+}

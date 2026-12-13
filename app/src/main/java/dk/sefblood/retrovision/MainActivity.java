@@ -1,0 +1,923 @@
+package dk.sefblood.retrovision;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.ContentUris;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.KeyEvent;
+import android.widget.EditText;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Locale;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+
+import static dk.sefblood.retrovision.RetroView.*;
+
+public class MainActivity extends Activity implements RetroView.Host {
+    RetroView v;
+    final Handler h = new Handler(Looper.getMainLooper());
+    @SuppressWarnings("unchecked")
+    final List<Row>[] data = new List[TABS.length];
+    final boolean[] loaded = new boolean[TABS.length];
+    List<Item> channels = new ArrayList<>();
+    String liveState = "indlæses…";
+    Row searchRow;
+    long pinSession;
+
+    static final String Q_FILM = "collection:feature_films";
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Store.init(this);
+        for (int i = 0; i < data.length; i++) data[i] = new ArrayList<>();
+        v = new RetroView(this, this);
+        setContentView(v);
+        v.requestFocus();
+        v.setVisible(Store.kid() ? KIDS : ADULT);
+        load(T_NOW);
+        if (!Store.kid()) load(T_LIVE);
+        Remote.start(this::remoteText);
+        if (Store.profiles().length() > 1) h.postDelayed(this::pickProfile, 950);
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        Remote.stop();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        Remote.setTop(this);
+        int t = v.tab;
+        if (loaded[T_NOW]) { if (t == T_NOW) load(T_NOW); else loaded[T_NOW] = false; }
+        loaded[T_FAV] = false;
+        if (t == T_FAV) load(T_FAV);
+        if (t == T_VHS && loaded[T_VHS]) refreshRentals();
+        v.invalidate();
+    }
+
+    // ------------------------------------------------------------------ keys
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            if (!v.overlayOpen()) {
+                switch (k) {
+                    case KeyEvent.KEYCODE_PROG_RED: jump(T_FAV); return true;
+                    case KeyEvent.KEYCODE_PROG_GREEN: jump(T_LIVE); return true;
+                    case KeyEvent.KEYCODE_PROG_YELLOW: jump(T_VHS); return true;
+                    case KeyEvent.KEYCODE_PROG_BLUE: jump(T_SET); return true;
+                }
+            }
+            if (v.handleKey(k)) return true;
+        } else if (e.getAction() == KeyEvent.ACTION_UP && (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU)) {
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    void jump(int t) { if (!v.isVisible(t)) return; v.setTab(t); v.inTabs = false; v.invalidate(); }
+
+    @Override public void onExit() { finish(); }
+
+    @Override public void onTab(int tab) { if (!loaded[tab]) load(tab); }
+
+    // ------------------------------------------------------------------ rows
+    void publish(int t) { v.setRows(t, new ArrayList<>(data[t])); }
+
+    Row row(String title, List<Item> items, String empty) {
+        Row r = new Row(title);
+        if (items.isEmpty()) r.items.add(Item.msg(empty, "", "")); else r.items.addAll(items);
+        return r;
+    }
+
+    Row async(int t, String title, boolean vhs, Callable<List<Item>> job, String empty) {
+        Row r = new Row(title);
+        r.vhs = vhs;
+        r.items.add(Item.msg("Indlæser…", "Henter fra kilden", ""));
+        Net.IO.execute(() -> {
+            List<Item> res = null;
+            try { res = job.call(); } catch (Throwable ignored) { }
+            final List<Item> fr = res;
+            h.post(() -> {
+                int i = data[t].indexOf(r);
+                if (i < 0) return;
+                Row n = new Row(title);
+                n.vhs = vhs && fr != null && !fr.isEmpty();
+                if (fr == null) n.items.add(Item.msg("Ingen forbindelse til kilden", "OK: prøv igen", "retry:" + t));
+                else if (fr.isEmpty()) n.items.add(Item.msg(empty, "", ""));
+                else n.items.addAll(fr);
+                data[t].set(i, n);
+                publish(t);
+            });
+        });
+        return r;
+    }
+
+    Row asyncRows(int t, String title, Callable<List<Row>> job) {
+        Row r = new Row(title);
+        r.items.add(Item.msg("Indlæser…", "Henter fra kilden", ""));
+        Net.IO.execute(() -> {
+            List<Row> res = null;
+            try { res = job.call(); } catch (Throwable ignored) { }
+            final List<Row> fr = res;
+            h.post(() -> {
+                int i = data[t].indexOf(r);
+                if (i < 0) return;
+                data[t].remove(i);
+                if (fr == null) {
+                    Row e = new Row(title);
+                    e.items.add(Item.msg("Ingen forbindelse", "OK: prøv igen", "retry:" + t));
+                    data[t].add(i, e);
+                } else data[t].addAll(i, fr);
+                publish(t);
+            });
+        });
+        return r;
+    }
+
+    Callable<List<Item>> arch(String q, String sort, int n, String group, boolean vhs) {
+        return () -> Archive.search(q, sort, n, group, vhs);
+    }
+
+    void load(int t) {
+        loaded[t] = true;
+        List<Row> l = data[t];
+        l.clear();
+        switch (t) {
+            case T_NOW:
+                l.add(async(t, "RetroVision-kanaler · døgnet rundt", false, this::rvChannels, "Kanalerne kunne ikke planlægges"));
+                if (Store.kid()) {
+                    l.add(row("Fortsæt hvor du slap", Store.resumeList(), "Intet i gang endnu"));
+                    l.add(profileRow());
+                    break;
+                }
+                l.add(row("Fortsæt hvor du slap", Store.resumeList(), "Intet i gang endnu — start en film, så husker vi hvor du slap"));
+                l.add(row("Senest sete kanaler", Store.liveHistory(), "Ingen kanaler set endnu — prøv LIVE TV"));
+                l.add(async(t, "Aftenens bio · dagens udvalg", false, () -> Archive.daily(Archive.search(Q_FILM, "downloads desc", 120, "Aftenens bio", false), 14), "Ingen film i dag"));
+                if (Plex.configured()) {
+                    l.add(async(t, "Plex · Fortsæt", false, () -> Plex.items("/library/onDeck", "Fortsæt"), "Intet i gang på Plex"));
+                    l.add(async(t, "Plex · Nyligt tilføjet", false, () -> Plex.items("/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=30", "Nyligt tilføjet"), "Intet nyt på Plex"));
+                } else {
+                    Row r = new Row("Dit eget bibliotek");
+                    r.items.add(Item.action("plex_login", "Forbind Plex", "Log ind med kode", "P"));
+                    l.add(r);
+                }
+                break;
+            case T_LIVE:
+                l.add(async(t, "RetroVision-kanaler", false, this::rvChannels, "Kanalerne kunne ikke planlægges"));
+                l.add(asyncRows(t, "Kanaler", this::liveRows));
+                Row src = new Row("Guide & kilde");
+                src.items.add(Item.action("guide", "TV-guide", "Programoversigt", "▦"));
+                src.items.add(Item.action("set_epg", "XMLTV-guide", Store.epg().isEmpty() ? (M3U.headerEpg.isEmpty() ? "Ikke sat" : "Fra playlisten") : host(Store.epg()), "⌚"));
+                src.items.add(Item.action("set_m3u", "Skift M3U-playliste", host(Store.m3u()), "≡"));
+                src.items.add(Item.action("reload_live", "Genindlæs kanaler", "Hent listen igen", "↻"));
+                l.add(src);
+                break;
+            case T_VHS: {
+                Row shop = new Row("Butikken");
+                shop.items.add(Item.action("search_vhs", "Søg i butikken", "Find en titel", "⌕"));
+                shop.items.add(Item.action("about_vhs", "Sådan lejer du", "Gratis · 48 timer", "?"));
+                l.add(shop);
+                l.add(async(t, "Personalets anbefaling · uge " + week(), true, this::weekly, "Ingen anbefaling i denne uge"));
+                if (searchRow != null) l.add(searchRow);
+                Row rent = row("Mine lejede bånd", Store.rentals(), "Ingen bånd lejet — find et på hylderne herunder");
+                List<String> gone = Store.takeExpired();
+                if (!gone.isEmpty()) v.toast("'" + gone.get(0) + "' blev afleveret efter 48 t · bøde: 0 kr. (vi er flinke)");
+                rent.vhs = !Store.rentals().isEmpty();
+                l.add(rent);
+                l.add(async(t, "Gys & science fiction", true, arch("collection:SciFi_Horror", "downloads desc", 40, "Gys & Sci-Fi", true), "Hylden er tom"));
+                l.add(async(t, "Film noir", true, arch("collection:Film_Noir", "downloads desc", 40, "Film noir", true), "Hylden er tom"));
+                l.add(async(t, "Komedie", true, arch("collection:Comedy_Films", "downloads desc", 40, "Komedie", true), "Hylden er tom"));
+                l.add(async(t, "Western", true, arch(Q_FILM + " AND subject:western", "downloads desc", 40, "Western", true), "Hylden er tom"));
+                l.add(async(t, "Eventyr & action", true, arch(Q_FILM + " AND subject:(adventure OR action)", "downloads desc", 40, "Eventyr", true), "Hylden er tom"));
+                l.add(async(t, "Tegnefilm", true, arch("collection:classic_cartoons", "downloads desc", 40, "Tegnefilm", true), "Hylden er tom"));
+                break;
+            }
+            case T_FILM:
+                l.add(async(t, "Mest sete klassikere", false, arch(Q_FILM, "downloads desc", 40, "Klassikere", false), "Ingen film"));
+                l.add(async(t, "1930'erne", false, arch(Q_FILM + " AND year:[1930 TO 1939]", "downloads desc", 30, "1930'erne", false), "Ingen film"));
+                l.add(async(t, "1940'erne", false, arch(Q_FILM + " AND year:[1940 TO 1949]", "downloads desc", 30, "1940'erne", false), "Ingen film"));
+                l.add(async(t, "1950'erne", false, arch(Q_FILM + " AND year:[1950 TO 1959]", "downloads desc", 30, "1950'erne", false), "Ingen film"));
+                l.add(async(t, "Nyt i arkivet", false, arch(Q_FILM, "addeddate desc", 30, "Nyt i arkivet", false), "Ingen film"));
+                if (Plex.configured()) l.add(asyncRows(t, "Plex", () -> plexRows("movie")));
+                l.add(localRow());
+                break;
+            case T_SERIES:
+                if (Plex.configured()) l.add(asyncRows(t, "Plex", () -> plexRows("show")));
+                l.add(async(t, "Klassisk TV", false, arch("collection:classic_tv", "downloads desc", 40, "Klassisk TV", false), "Ingen serier"));
+                l.add(async(t, "Krimi & mysterier", false, arch("collection:classic_tv AND subject:(detective OR mystery OR crime)", "downloads desc", 30, "Krimi", false), "Ingen serier"));
+                l.add(async(t, "Western-serier", false, arch("collection:classic_tv AND subject:western", "downloads desc", 30, "Western", false), "Ingen serier"));
+                break;
+            case T_MUSIC:
+                l.add(async(t, "Musikvideoer", false, arch("subject:\"music video\"", "downloads desc", 40, "Musikvideoer", false), "Ingen musikvideoer fundet"));
+                l.add(async(t, "Koncerter", false, arch("subject:concert AND collection:feature_films", "downloads desc", 30, "Koncerter", false), "Ingen koncerter fundet"));
+                l.add(async(t, "Jazz & swing på film", false, arch("subject:(jazz OR swing) AND collection:(prelinger OR feature_films)", "downloads desc", 30, "Jazz", false), "Intet fundet"));
+                break;
+            case T_DOC:
+                l.add(async(t, "Prelinger-arkivet", false, arch("collection:prelinger", "downloads desc", 40, "Prelinger", false), "Intet fundet"));
+                l.add(async(t, "Dokumentarfilm", false, arch(Q_FILM + " AND subject:documentary", "downloads desc", 30, "Dokumentar", false), "Intet fundet"));
+                l.add(async(t, "Rummet & videnskab", false, arch("collection:prelinger AND subject:(science OR space)", "downloads desc", 30, "Videnskab", false), "Intet fundet"));
+                break;
+            case T_ARCH:
+                l.add(async(t, "TV-reklamer", false, arch("collection:classic_tv_commercials", "downloads desc", 40, "Reklamer", false), "Intet fundet"));
+                l.add(async(t, "Ugerevyer & nyheder", false, arch("collection:prelinger AND subject:(newsreel OR news)", "downloads desc", 30, "Ugerevy", false), "Intet fundet"));
+                l.add(async(t, "Retro-tegnefilm", false, arch("collection:classic_cartoons", "addeddate desc", 30, "Tegnefilm", false), "Intet fundet"));
+                Row yt = new Row("Danske kanaler på YouTube · åbner YouTube-appen");
+                yt.items.add(Item.action("yt:https://www.youtube.com/@sjourneydk", "Global Journeys", "København på gaden", "▶"));
+                yt.items.add(Item.action("yt:https://www.youtube.com/@3405kmtilHolte", "BA. Dågæn", "Nordisk hverdagshumor", "▶"));
+                yt.items.add(Item.action("yt:https://www.youtube.com/results?search_query=DR+arkiv", "DR-arkivet", "Søgning på YouTube", "⌕"));
+                yt.items.add(Item.action("yt:https://www.youtube.com/results?search_query=TV+2+retro+danmark", "TV 2 retro", "Søgning på YouTube", "⌕"));
+                yt.items.add(Item.action("yt:https://www.youtube.com/results?search_query=dansk+80er+musik", "Dansk 80'er-musik", "Søgning på YouTube", "♫"));
+                l.add(yt);
+                break;
+            case T_KIDS:
+                l.add(async(t, "Tegnefilm", false, arch("collection:classic_cartoons", "downloads desc", 40, "Tegnefilm", false), "Ingen tegnefilm"));
+                l.add(async(t, "Popeye & venner", false, arch("collection:classic_cartoons AND title:(popeye OR superman OR felix)", "downloads desc", 30, "Popeye", false), "Intet fundet"));
+                l.add(async(t, "Børne-tv", false, arch("collection:classic_tv AND subject:(children OR kids OR puppet)", "downloads desc", 30, "Børne-tv", false), "Intet fundet"));
+                break;
+            case T_FAV: {
+                List<Item> all = Store.favs();
+                Map<String, List<Item>> by = new LinkedHashMap<>();
+                for (Item it : all) {
+                    String g = "live".equals(it.kind) ? "Kanaler" : "plex".equals(it.kind) ? "Fra Plex" : it.vhs ? "Ønskeliste · VHS" : "Film & arkiv";
+                    if (!by.containsKey(g)) by.put(g, new ArrayList<>());
+                    by.get(g).add(it);
+                }
+                if (by.isEmpty()) l.add(row("Favoritter · " + Store.profileName(), new ArrayList<>(), "Tryk MENU på en titel og vælg ♥ for at gemme den her"));
+                for (Map.Entry<String, List<Item>> e : by.entrySet()) {
+                    Row r = row(e.getKey(), e.getValue(), "");
+                    r.vhs = e.getKey().startsWith("Ønskeliste");
+                    l.add(r);
+                }
+                break;
+            }
+            case T_SET: {
+                Row a = new Row("Kilder");
+                a.items.add(Item.action("set_m3u", "M3U-playliste", host(Store.m3u()), "≡"));
+                a.items.add(Item.action("reload_live", "Genindlæs Live TV", liveState, "↻"));
+                l.add(a);
+                Row p = new Row("Plex Media Server");
+                p.items.add(Item.action("plex_login", Plex.configured() ? "Log ind igen" : "Log ind med kode", "plex.tv/link", "P"));
+                p.items.add(Item.action("plex_discover", "Find server", "På dit netværk", "⌖"));
+                p.items.add(Item.action("plex_manual", "Manuel adresse", Store.plexBase().isEmpty() ? "Ikke sat" : host(Store.plexBase()), "✎"));
+                if (Plex.configured()) p.items.add(Item.action("plex_logout", "Log ud af Plex", Store.plexName(), "⏻"));
+                l.add(p);
+                Row s = new Row("Billede & system");
+                s.items.add(Item.action("toggle_crt", "CRT-scanlinjer: " + (Store.crt() ? "TIL" : "FRA"), "Analogt billedfilter", "▤"));
+                s.items.add(Item.action("clear_history", "Ryd 'Fortsæt'", "Glem afspilningspositioner", "⌫"));
+                s.items.add(Item.action("clear_rentals", "Aflever alle bånd", "Nulstil VHS-lån", "⏏"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.1", "i"));
+                l.add(s);
+                l.add(profileRow());
+                Row r2 = new Row("Fjernbetjening & guide");
+                r2.items.add(Item.action("remote_info", "Telefon-fjernbetjening", Remote.url().isEmpty() ? "Starter…" : Remote.url(), "☎"));
+                r2.items.add(Item.action("set_epg", "XMLTV-guide", Epg.status, "⌚"));
+                r2.items.add(Item.action("set_pin", "Børnelås-PIN", Store.pin().isEmpty() ? "Ikke sat" : "Sat · 4 cifre", "🔒"));
+                l.add(r2);
+                break;
+            }
+        }
+        publish(t);
+    }
+
+    static String host(String url) {
+        try { return new java.net.URL(url).getHost(); } catch (Exception e) { return url; }
+    }
+
+    List<Row> liveRows() throws Exception {
+        List<Item> ch;
+        try { ch = M3U.load(Store.m3u()); } catch (Exception e) {
+            h.post(() -> liveState = "fejl: " + e.getMessage());
+            throw e;
+        }
+        final List<Item> fch = ch;
+        h.post(() -> { channels = fch; GuideActivity.live = fch; liveState = fch.size() + " kanaler"; v.invalidate(); loadEpg(false); });
+        Map<String, List<Item>> by = new LinkedHashMap<>();
+        for (Item it : ch) { if (!by.containsKey(it.group)) by.put(it.group, new ArrayList<>()); by.get(it.group).add(it); }
+        List<Map.Entry<String, List<Item>>> groups = new ArrayList<>(by.entrySet());
+        groups.sort((a, b) -> b.getValue().size() - a.getValue().size());
+        List<Row> rows = new ArrayList<>();
+        Row all = new Row("Alle kanaler · " + ch.size());
+        all.items.addAll(ch.subList(0, Math.min(250, ch.size())));
+        if (ch.isEmpty()) all.items.add(Item.msg("Playlisten er tom", "", ""));
+        rows.add(all);
+        for (int i = 0; i < groups.size() && i < 10 && groups.size() > 1; i++) {
+            Row r = new Row(groups.get(i).getKey());
+            r.items.addAll(groups.get(i).getValue().subList(0, Math.min(120, groups.get(i).getValue().size())));
+            rows.add(r);
+        }
+        return rows;
+    }
+
+    List<Row> plexRows(String type) throws Exception {
+        List<Row> out = new ArrayList<>();
+        int n = 0;
+        for (String[] s : Plex.sections()) {
+            if (!type.equals(s[2]) || n++ >= 4) continue;
+            Row r = new Row("Plex · " + s[1]);
+            List<Item> it = Plex.items("/library/sections/" + s[0] + "/all?sort=addedAt:desc&X-Plex-Container-Start=0&X-Plex-Container-Size=80", s[1]);
+            if (it.isEmpty()) r.items.add(Item.msg("Biblioteket er tomt", "", "")); else r.items.addAll(it);
+            out.add(r);
+        }
+        return out;
+    }
+
+    void refreshRentals() {
+        for (int i = 0; i < data[T_VHS].size(); i++) {
+            if (data[T_VHS].get(i).title.equals("Mine lejede bånd")) {
+                Row r = row("Mine lejede bånd", Store.rentals(), "Ingen bånd lejet — find et på hylderne herunder");
+                r.vhs = !Store.rentals().isEmpty();
+                data[T_VHS].set(i, r);
+                publish(T_VHS);
+                return;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ actions
+    @Override public void onActivate(Item it) {
+        switch (it.kind) {
+            case "msg":
+                if (it.action.startsWith("retry:")) { int t = Integer.parseInt(it.action.substring(6)); load(t); v.toast("Prøver igen…"); }
+                else if (!it.action.isEmpty()) doAction(it.action);
+                break;
+            case "action": doAction(it.action); break;
+            case "local": play(single(it), 0); break;
+            case "rvch": {
+                Row r = v.curRow();
+                List<Item> list = new ArrayList<>();
+                int idx = 0;
+                if (r != null) for (Item x : r.items) { if ("rvch".equals(x.kind)) { if (x == it) idx = list.size(); list.add(x); } }
+                if (list.isEmpty()) list.add(it);
+                play(list, idx);
+                break;
+            }
+            case "live": {
+                Row r = v.curRow();
+                List<Item> list = new ArrayList<>();
+                int idx = 0;
+                if (r != null) for (Item x : r.items) { if ("live".equals(x.kind)) { if (x == it) idx = list.size(); list.add(x); } }
+                if (list.isEmpty()) list.add(it);
+                play(list, idx);
+                break;
+            }
+            case "arch":
+                if (it.vhs && Store.rentLeft(it) <= 0) onDetails(it);
+                else play(single(it), 0);
+                break;
+            case "plex":
+                if ("show".equals(it.plexType)) episodes(it); else play(single(it), 0);
+                break;
+        }
+    }
+
+    static List<Item> single(Item it) { List<Item> l = new ArrayList<>(); l.add(it); return l; }
+
+    void play(List<Item> list, int idx) { PlayerActivity.start(this, list, idx); }
+
+    void episodes(Item show) {
+        int t = v.tab;
+        Row r = async(t, "Episoder · " + show.title, false, () -> Plex.items("/library/metadata/" + show.id + "/allLeaves", show.title), "Ingen episoder");
+        data[t].add(0, r);
+        publish(t);
+        v.focusRow(t, 0);
+    }
+
+    @Override public void onDetails(Item it) {
+        if ("msg".equals(it.kind) || "action".equals(it.kind)) { onActivate(it); return; }
+        List<String> b = new ArrayList<>();
+        String note = "";
+        String fav = Store.isFav(it) ? "FJERN FAVORIT" : it.vhs ? "♥ ØNSKELISTE" : "♥ FAVORIT";
+        if ("arch".equals(it.kind) && it.vhs) {
+            long left = Store.rentLeft(it);
+            if (left > 0) {
+                b.add("AFSPIL"); b.add("SPOL TILBAGE & AFLEVER");
+                note = "Udlejet til dig · " + Math.max(1, left / 3_600_000L) + " timer tilbage";
+            } else {
+                b.add("LEJ BÅNDET");
+                note = "Ledig på hylden · gratis leje i 48 timer";
+            }
+            b.add("VEND KASSETTEN");
+            if ("Ugens film".equals(it.group)) note = staffNote() + "  ·  " + note;
+        } else if ("rvch".equals(it.kind)) {
+            b.add("SE KANAL"); b.add("TV-GUIDE"); b.add("LUK");
+            v.openOverlay(it, b, rvNote(it));
+            return;
+        } else if ("live".equals(it.kind)) {
+            b.add("SE KANAL");
+            if (Epg.keyFor(it) != null) b.add("TV-GUIDE");
+            note = "Kanal " + it.num + " · " + it.group + " · " + host(it.url);
+        } else if ("plex".equals(it.kind) && "show".equals(it.plexType)) {
+            b.add("EPISODER");
+        } else {
+            b.add("AFSPIL");
+            long pos = Store.resumePos(it);
+            if (pos == 0 && "plex".equals(it.kind)) pos = it.offset;
+            if (pos > 0) { b.add("START FORFRA"); note = "Fortsætter fra " + RetroView.time(pos); }
+        }
+        b.add(fav);
+        b.add("LUK");
+        v.openOverlay(it, b, note);
+    }
+
+    @Override public void onButton(String b, Item it) {
+        switch (b) {
+            case "LUK": v.closeOverlay(); break;
+            case "AFSPIL": case "SE KANAL": v.closeOverlay(); if (it.vhs) play(single(it), 0); else onActivate(it); break;
+            case "START FORFRA": v.closeOverlay(); Store.clearResume(it); it.offset = 0; play(single(it), 0); break;
+            case "EPISODER": v.closeOverlay(); episodes(it); break;
+            case "LEJ BÅNDET":
+                Store.rent(it); refreshRentals(); v.toast("Båndet er dit i 48 timer · god fornøjelse"); onDetails(it); break;
+            case "SPOL TILBAGE & AFLEVER":
+                v.closeOverlay();
+                v.rewind(it, () -> { Store.returnTape(it); Store.clearResume(it); refreshRentals(); v.toast("Spolet tilbage og afleveret · tak!"); });
+                break;
+            case "VEND KASSETTEN": v.ovBack = !v.ovBack; v.invalidate(); break;
+            case "TV-GUIDE": v.closeOverlay(); openGuide(); break;
+            case "♥ FAVORIT": case "♥ ØNSKELISTE": case "FJERN FAVORIT": {
+                boolean now = Store.toggleFav(it);
+                loaded[T_FAV] = false;
+                v.toast(now ? "Gemt i favoritter" : "Fjernet fra favoritter");
+                int keep = v.ovFocus;
+                onDetails(it);
+                v.ovFocus = keep;
+                break;
+            }
+            case "OK": v.closeOverlay(); break;
+            case "SLET PROFIL": v.closeOverlay(); Store.removeProfile(it.id.substring(5)); applyProfile("Profil slettet"); break;
+            default:
+                if ("profiles".equals(it.id)) {
+                    org.json.JSONObject pr = Store.profiles().optJSONObject(v.ovFocus);
+                    v.closeOverlay();
+                    if (pr != null) switchProfile(pr.optString("id"));
+                }
+                break;
+        }
+    }
+
+    void doAction(String a) {
+        switch (a) {
+            case "set_m3u":
+                input("M3U-playliste", "https://…/playlist.m3u", Store.m3u(), s -> {
+                    if (s.isEmpty()) s = Store.DEF_M3U;
+                    Store.setM3u(s); load(T_LIVE); if (loaded[T_SET]) load(T_SET); v.toast("Playliste gemt · indlæser kanaler");
+                });
+                break;
+            case "reload_live": load(T_LIVE); v.toast("Indlæser kanaler…"); break;
+            case "guide": openGuide(); break;
+            case "set_epg":
+                input("XMLTV-guide (.xml eller .xml.gz)", "https://…/guide.xml.gz", Store.epg(), u -> { Store.setEpg(u); loadEpg(true); if (loaded[T_SET]) load(T_SET); });
+                break;
+            case "set_pin":
+                input("Børnelås-PIN (4 cifre, tom = ingen lås)", "1234", "", u -> {
+                    if (!u.isEmpty() && !u.matches("\\d{4}")) { v.toast("PIN skal være 4 cifre"); return; }
+                    Store.setPin(u); load(T_SET); v.toast(u.isEmpty() ? "Børnelås slået fra" : "Børnelås-PIN gemt");
+                });
+                break;
+            case "new_profile": case "new_kid": {
+                boolean kid = a.equals("new_kid");
+                input(kid ? "Navn på børneprofil" : "Navn på ny profil", kid ? "fx Emma" : "fx Gæst", "", n -> {
+                    if (n.isEmpty()) return;
+                    Store.addProfile(n, kid); load(T_SET); v.toast("Profil oprettet: " + n);
+                });
+                break;
+            }
+            case "remote_info":
+                v.openOverlay(info("Telefon-fjernbetjening", Remote.url(),
+                        "Åbn adressen i browseren på din telefon (samme Wi-Fi). Du får piletaster, OK, tilbage, kanal op/ned, farveknapper og et tekstfelt, så du kan skrive søgninger og adresser fra telefonen. Den virker kun mens RetroVision er åben."), Arrays.asList("OK"), Remote.url());
+                break;
+            case "perm_video":
+                if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{videoPerm()}, 7);
+                break;
+            case "plex_login": plexPin(); break;
+            case "plex_discover": discover(); break;
+            case "plex_manual":
+                input("Plex-serveradresse", "http://192.168.1.10:32400", Store.plexBase(), s -> {
+                    Store.setPlexBase(s);
+                    input("Plex-token (valgfri hvis du logger ind med kode)", "X-Plex-Token", Store.plexToken(), tok -> {
+                        if (!tok.isEmpty()) Store.setPlexToken(tok);
+                        plexChanged("Plex-adresse gemt");
+                    });
+                });
+                break;
+            case "plex_logout":
+                Store.setPlexToken(""); Store.setPlexBase(""); Store.setPlexName(""); plexChanged("Logget ud af Plex"); break;
+            case "toggle_crt":
+                Store.setCrt(!Store.crt()); v.crt = Store.crt(); load(T_SET); v.toast("CRT-scanlinjer " + (Store.crt() ? "til" : "fra")); break;
+            case "clear_history": Store.clearAllResume(); loaded[T_NOW] = false; v.toast("'Fortsæt' er ryddet"); break;
+            case "clear_rentals": Store.clearRentals(); loaded[T_VHS] = false; v.toast("Alle bånd er afleveret"); break;
+            case "search_vhs":
+                input("Søg i VHS-butikken", "fx Nosferatu, Chaplin, noir…", "", q -> {
+                    if (q.isEmpty()) return;
+                    String esc = q.replace("\"", "");
+                    searchRow = async(T_VHS, "Søgeresultater · " + q, true,
+                            arch("title:(" + esc + ") AND collection:(feature_films OR SciFi_Horror OR Film_Noir OR Comedy_Films OR classic_cartoons)", "downloads desc", 40, "Søgning", true),
+                            "Ingen bånd matcher \"" + q + "\"");
+                    load(T_VHS);
+                    v.focusRow(T_VHS, 2);
+                });
+                break;
+            default:
+                if (a.startsWith("yt:")) openYoutube(a.substring(3));
+                else if (a.startsWith("profile:")) switchProfile(a.substring(8));
+                else if (a.startsWith("delprofile:")) {
+                    Item d = info("Slet profil?", "", "Favoritter, historik og lån for profilen bliver liggende, men profilen forsvinder fra listen.");
+                    d.id = "prof:" + a.substring(11);
+                    v.openOverlay(d, Arrays.asList("SLET PROFIL", "LUK"), "");
+                }
+                break;
+            case "about_vhs":
+                v.openOverlay(info("Sådan lejer du", "VHS-BUTIKKEN",
+                        "Alle bånd er public domain-film fra Internet Archive. Leje er gratis og varer 48 timer. Lejede bånd ligger under 'Mine lejede bånd', og du kan fortsætte hvor du slap. Aflever når du er færdig — og husk at spole tilbage."), Arrays.asList("OK"), "");
+                break;
+            case "about":
+                v.openOverlay(info("RetroVision Danmark", "Version 1.0",
+                        "Version 1.1: egne døgnkanaler med natlukning, TV-guide (XMLTV), undertekster, profiler med børnelås, telefon-fjernbetjening, lokale videoer og pauseskærm. Live TV fra din egen M3U-playliste (standard: iptv-org's offentlige liste for Danmark, eller en Xtream-M3U du har adgang til). Film, serier og arkiv fra Internet Archive (public domain). Dit eget bibliotek via Plex. Ingen kanaler er opfundet: hvad kilden ikke leverer, vises ikke."), Arrays.asList("OK"), "");
+                break;
+        }
+    }
+
+    static Item info(String title, String sub, String desc) {
+        Item i = new Item(); i.kind = "action"; i.id = "info"; i.title = title; i.sub = sub; i.desc = desc;
+        Item shown = i.copy(); shown.kind = "msg"; return shown;
+    }
+
+    void plexChanged(String msg) {
+        loaded[T_NOW] = loaded[T_FILM] = loaded[T_SERIES] = false;
+        load(T_SET);
+        if (v.tab != T_SET) load(v.tab);
+        v.toast(msg);
+    }
+
+    void plexPin() {
+        final long session = ++pinSession;
+        v.openOverlay(info("Plex-login", "Henter kode…", ""), Arrays.asList("LUK"), "");
+        Net.IO.execute(() -> {
+            try {
+                JSONObject pin = Plex.pinCreate();
+                long id = pin.getLong("id");
+                String code = pin.getString("code");
+                h.post(() -> {
+                    if (session != pinSession || !v.overlayOpen()) return;
+                    v.openOverlay(info("Plex-login", "Kode: " + code,
+                            "Gå til plex.tv/link på din telefon eller computer, log ind, og indtast koden. Denne skærm opdaterer sig selv, når du er godkendt."), Arrays.asList("LUK"), "KODE:  " + code);
+                });
+                for (int i = 0; i < 100; i++) {
+                    Thread.sleep(3000);
+                    if (session != pinSession) return;
+                    String tok = Plex.pinCheck(id);
+                    if (!tok.isEmpty()) {
+                        Store.setPlexToken(tok);
+                        String[] srv = Plex.findServer(tok);
+                        h.post(() -> {
+                            v.closeOverlay();
+                            if (srv != null) { Store.setPlexBase(srv[1]); Store.setPlexName(srv[0]); plexChanged("Forbundet til " + srv[0]); }
+                            else plexChanged("Logget ind, men ingen server svarede · prøv 'Find server'");
+                        });
+                        return;
+                    }
+                }
+                h.post(() -> v.toast("Koden er udløbet · prøv igen"));
+            } catch (Exception e) {
+                h.post(() -> { v.closeOverlay(); v.toast("Plex svarer ikke: " + e.getMessage()); });
+            }
+        });
+    }
+
+    void discover() {
+        v.toast("Søger efter Plex på netværket…");
+        Net.IO.execute(() -> {
+            List<String[]> found = Plex.discover();
+            h.post(() -> {
+                if (found.isEmpty()) { v.toast("Ingen Plex-server fundet · prøv 'Manuel adresse'"); return; }
+                String[] names = new String[found.size()];
+                for (int i = 0; i < names.length; i++) names[i] = found.get(i)[0] + "  (" + host(found.get(i)[1]) + ")";
+                new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle("Vælg Plex-server")
+                        .setItems(names, (d, w) -> {
+                            Store.setPlexBase(found.get(w)[1]);
+                            Store.setPlexName(found.get(w)[0]);
+                            if (Store.plexToken().isEmpty()) { plexChanged("Server valgt · log nu ind med kode"); plexPin(); }
+                            else plexChanged("Forbundet til " + found.get(w)[0]);
+                        }).show();
+            });
+        });
+    }
+
+    void input(String title, String hint, String value, Consumer<String> ok) {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setHint(hint);
+        e.setText(value);
+        e.setSelectAllOnFocus(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(title)
+                .setView(e)
+                .setPositiveButton("OK", (d, w) -> ok.accept(e.getText().toString().trim()))
+                .setNegativeButton("Annuller", null)
+                .show();
+    }
+
+    // ------------------------------------------------------------------ 1.1 features
+    static final String[] STAFF = {
+            "«Perfekt til en regnvejrsaften — tag tæppet frem.» – Bjarne bag disken",
+            "«Jeg har set den elleve gange. Den bliver bedre hver gang.» – Lise",
+            "«Lav popcorn først. Du kommer til at takke mig.» – Bjarne",
+            "«En glemt perle. Spol ikke frem i starten!» – Lise",
+            "«Søndagsfilm som i gamle dage.» – personalet",
+            "«Lejer du kun én film i denne uge, så tag denne.» – Bjarne"};
+
+    static int week() { Calendar c = Calendar.getInstance(); return c.get(Calendar.WEEK_OF_YEAR); }
+    static String staffNote() { return STAFF[(week() + Calendar.getInstance().get(Calendar.YEAR)) % STAFF.length]; }
+
+    List<Item> weekly() throws Exception {
+        List<Item> all = Archive.search(Q_FILM, "downloads desc", 120, "Ugens film", true);
+        List<Item> out = new ArrayList<>();
+        if (all.isEmpty()) return out;
+        long wk = System.currentTimeMillis() / 604_800_000L;
+        Item pick = all.get((int) ((wk * 37) % all.size()));
+        pick.group = "Ugens film";
+        out.add(pick);
+        return out;
+    }
+
+    List<Item> rvChannels() throws Exception {
+        List<Item> out = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < Schedule.IDS.length; i++) {
+            if (Store.kid() && i != 2) continue;
+            Item ch = Schedule.channel(i);
+            Schedule.Slot s = Schedule.at(i, now);
+            if (s == null) ch.sub = "Godnat · tilbage kl. 06:00";
+            else { ch.sub = "Nu: " + s.it.title; ch.img = s.it.img; ch.desc = s.it.desc; }
+            out.add(ch);
+        }
+        return out;
+    }
+
+    String rvNote(Item ch) {
+        List<Schedule.Slot> l = Schedule.peek(Schedule.index(ch.id), System.currentTimeMillis(), 2);
+        if (l.isEmpty()) return "Sender 06:00–01:00 · om natten: testbillede";
+        String n = "NU " + hm(l.get(0).start) + "–" + hm(l.get(0).end) + " · " + l.get(0).it.title;
+        if (l.size() > 1) n += "  ·  NÆSTE " + hm(l.get(1).start) + " · " + l.get(1).it.title;
+        return n;
+    }
+
+    static String hm(long t) { return new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date(t)); }
+
+    Row profileRow() {
+        Row r = new Row("Profiler · aktiv: " + Store.profileName());
+        JSONArray a = Store.profiles();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            boolean act = o.optString("id").equals(Store.profile());
+            r.items.add(Item.action("profile:" + o.optString("id"), o.optString("name") + (act ? " ✓" : ""), o.optBoolean("kid") ? "Børneprofil" : "Profil", o.optBoolean("kid") ? "☺" : "●"));
+        }
+        if (!Store.kid()) {
+            r.items.add(Item.action("new_profile", "Ny profil", "Egen historik & favoritter", "+"));
+            r.items.add(Item.action("new_kid", "Ny børneprofil", "Kun tegnefilm & børne-tv", "+"));
+            for (int i = 1; i < a.length(); i++)
+                r.items.add(Item.action("delprofile:" + a.optJSONObject(i).optString("id"), "Slet " + a.optJSONObject(i).optString("name"), "Fjern profilen", "×"));
+        }
+        return r;
+    }
+
+    void pickProfile() {
+        JSONArray a = Store.profiles();
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) names.add(a.optJSONObject(i).optString("name").toUpperCase(Locale.ROOT));
+        Item it = info("Hvem ser med?", "Vælg profil", "Hver profil har sin egen historik, favoritter og VHS-lån.");
+        it.id = "profiles";
+        v.openOverlay(it, names, "");
+        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optString("id").equals(Store.profile())) v.ovFocus = i;
+    }
+
+    void switchProfile(String id) {
+        if (id.equals(Store.profile())) { v.toast("Du er allerede på " + Store.profileName()); return; }
+        if (Store.kid() && !Store.isKid(id) && !Store.pin().isEmpty()) {
+            input("Børnelås · indtast PIN", "4 cifre", "", pin -> {
+                if (pin.equals(Store.pin())) { Store.setProfile(id); applyProfile("Skiftet til " + Store.profileName()); }
+                else v.toast("Forkert PIN");
+            });
+            return;
+        }
+        Store.setProfile(id);
+        applyProfile("Skiftet til " + Store.profileName());
+    }
+
+    void applyProfile(String msg) {
+        Arrays.fill(loaded, false);
+        for (List<Row> l : data) l.clear();
+        v.setVisible(Store.kid() ? KIDS : ADULT);
+        v.setTab(Store.kid() ? T_NOW : v.tab);
+        load(v.tab);
+        if (!Store.kid() && v.tab != T_LIVE) load(T_LIVE);
+        v.toast(msg);
+    }
+
+    String videoPerm() { return Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO" : "android.permission.READ_EXTERNAL_STORAGE"; }
+
+    boolean hasVideoPerm() { return Build.VERSION.SDK_INT < 23 || checkSelfPermission(videoPerm()) == PackageManager.PERMISSION_GRANTED; }
+
+    @Override public void onRequestPermissionsResult(int rc, String[] p, int[] g) {
+        super.onRequestPermissionsResult(rc, p, g);
+        if (rc == 7) { load(T_FILM); v.toast(hasVideoPerm() ? "Adgang givet · dine videoer vises under FILM" : "Ingen adgang til videoer"); }
+    }
+
+    Row localRow() {
+        String title = "Mine videoer · USB & lokal";
+        if (!hasVideoPerm()) {
+            Row r = new Row(title);
+            r.items.add(Item.action("perm_video", "Vis mine videoer", "Kræver adgang til videoer", "▣"));
+            return r;
+        }
+        return async(T_FILM, title, false, this::localVideos, "Ingen videoer fundet på TV'et eller USB");
+    }
+
+    List<Item> localVideos() {
+        List<Item> l = new ArrayList<>();
+        Uri base = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+        String[] proj = {"_id", "title", "_display_name", "duration", "_size"};
+        try (Cursor c = getContentResolver().query(base, proj, null, null, "date_added DESC")) {
+            while (c != null && c.moveToNext() && l.size() < 200) {
+                Item it = new Item();
+                it.kind = "local";
+                long id = c.getLong(0);
+                it.id = String.valueOf(id);
+                it.title = c.getString(1) == null || c.getString(1).isEmpty() ? c.getString(2) : c.getString(1);
+                it.duration = c.getLong(3);
+                it.url = ContentUris.withAppendedId(base, id).toString();
+                it.img = it.url;
+                it.group = "Mine videoer";
+                it.sub = (it.duration > 0 ? RetroView.time(it.duration) + " · " : "") + (c.getLong(4) / 1_048_576L) + " MB";
+                l.add(it);
+            }
+        }
+        return l;
+    }
+
+    void openYoutube(String url) {
+        Uri u = Uri.parse(url);
+        for (String pkg : new String[]{"com.google.android.youtube.tv", "com.google.android.youtube", null}) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, u);
+                if (pkg != null) i.setPackage(pkg);
+                startActivity(i);
+                return;
+            } catch (Exception ignored) { }
+        }
+        v.toast("YouTube-appen findes ikke på dette TV");
+    }
+
+    void openGuide() {
+        GuideActivity.live = channels;
+        startActivity(new Intent(this, GuideActivity.class));
+    }
+
+    void loadEpg(boolean announce) {
+        String url = !Store.epg().isEmpty() ? Store.epg() : M3U.headerEpg;
+        if (url.isEmpty() || channels.isEmpty()) { if (announce) v.toast("Guiden indlæses når kanalerne er hentet"); return; }
+        if (announce) v.toast("Indlæser TV-guide…");
+        Epg.status = "indlæses…";
+        final List<Item> ch = channels;
+        Net.IO.execute(() -> {
+            try {
+                int n = Epg.load(url, ch);
+                h.post(() -> { if (announce || n > 0) v.toast("TV-guide: " + n + " kanaler med programmer"); v.invalidate(); });
+            } catch (Throwable e) {
+                Epg.status = "fejl: " + e.getMessage();
+                h.post(() -> { if (announce) v.toast("TV-guiden kunne ikke hentes"); });
+            }
+        });
+    }
+
+    void remoteText(String mode, String val) {
+        switch (mode) {
+            case "search":
+                if (Store.kid()) return;
+                v.setTab(T_VHS);
+                searchRow = async(T_VHS, "Søgeresultater · " + val, true,
+                        arch("title:(" + val.replace("\"", "") + ") AND collection:(feature_films OR SciFi_Horror OR Film_Noir OR Comedy_Films OR classic_cartoons)", "downloads desc", 40, "Søgning", true),
+                        "Ingen bånd matcher \"" + val + "\"");
+                load(T_VHS);
+                v.focusRow(T_VHS, 2);
+                break;
+            case "m3u":
+                if (Store.kid()) return;
+                Store.setM3u(val); load(T_LIVE); v.toast("Playliste fra telefonen gemt");
+                break;
+            case "epg":
+                if (Store.kid()) return;
+                Store.setEpg(val); loadEpg(true);
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------------ info panel
+    boolean online() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkInfo ni = cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected();
+        } catch (Exception e) { return true; }
+    }
+
+    @Override public Info info(int tab, Item it) {
+        long now = System.currentTimeMillis();
+        if (it != null && "rvch".equals(it.kind)) {
+            Info i = new Info("NU & NÆSTE", "RV" + it.num);
+            List<Schedule.Slot> l = Schedule.peek(Schedule.index(it.id), now, 3);
+            if (l.isEmpty()) return i.add(Schedule.dayStart(now) < 0 ? "Godnat — udsendelsen er slut for i dag" : "Programmet planlægges…").add("Vi sender igen kl. 06:00").add("Om natten: testbillede og tone");
+            String[] lab = {"NU ", "NÆSTE ", "DEREFTER "};
+            for (int k = 0; k < l.size(); k++) {
+                i.add(lab[k] + hm(l.get(k).start) + "–" + hm(l.get(k).end));
+                i.add(l.get(k).it.title);
+            }
+            return i;
+        }
+        if (it != null && "live".equals(it.kind)) {
+            Epg.Prog pn = Epg.now(it, now), nx = Epg.next(it, now);
+            Info i = new Info(pn != null ? "NU & NÆSTE" : "KANAL", String.format(Locale.US, "%02d", it.num));
+            if (pn != null) {
+                i.add("NU " + hm(pn.start) + "–" + hm(pn.end) + " · " + pn.title);
+                if (nx != null) i.add("NÆSTE " + hm(nx.start) + " · " + nx.title);
+                return i.add(it.title).add("Gruppe: " + it.group).add("▲▼ i afspilleren skifter kanal");
+            }
+            return i.add(it.title).add("Gruppe: " + it.group).add("Kilde: " + host(it.url))
+                    .add("Programinfo: ingen guide for kanalen").add("I afspilleren: ▲▼ skifter kanal");
+        }
+        if (it != null && "arch".equals(it.kind) && "Ugens film".equals(it.group)) {
+            String note = staffNote();
+            int cut = note.lastIndexOf('–');
+            return new Info("UGENS FILM", "UGE " + week()).add(it.title).add(cut > 0 ? note.substring(0, cut).trim() : note)
+                    .add(cut > 0 ? note.substring(cut).trim() : "").add(Store.rentLeft(it) > 0 ? "Udlejet til dig" : "Ledig · gratis leje i 48 timer");
+        }
+        if (it != null && "local".equals(it.kind)) {
+            return new Info("MINE VIDEOER", null).add(it.title).add(it.sub).add("Kilde: TV'ets lager eller USB").add("OK: afspil · fortsæt hvor du slap");
+        }
+        if (it != null && "plex".equals(it.kind)) {
+            Info i = new Info("PLEX", Store.plexName()).add(it.title).add(it.sub);
+            if (it.duration > 0) i.add("Længde: " + RetroView.time(it.duration));
+            if (it.offset > 0) i.add("Fortsæt fra " + RetroView.time(it.offset));
+            return i.add("Bibliotek: " + it.group);
+        }
+        if (it != null && "arch".equals(it.kind) && it.vhs) {
+            long left = Store.rentLeft(it);
+            return new Info("VHS-BUTIKKEN", null)
+                    .add(left > 0 ? "Dette bånd: udlejet · " + Math.max(1, left / 3_600_000L) + " t tilbage" : "Dette bånd: ledigt på hylden")
+                    .add("Udlejet nu: " + Store.rentals().size() + " bånd").add("Lejeperiode: 48 timer · gratis")
+                    .add("Kilde: Internet Archive · public domain").add("Husk at spole tilbage ;)");
+        }
+        switch (tab) {
+            case T_KIDS:
+                return new Info("BØRNE-TV", null).add("Profil: " + Store.profileName()).add("Tegnefilm og børne-tv fra arkivet").add("God fornøjelse!");
+            case T_NOW:
+                if (Store.kid()) return new Info("HEJ " + Store.profileName().toUpperCase(Locale.ROOT), null).add("Tegnefilm på RV3 hele dagen").add("Se mere under BØRNE-TV");
+                return new Info("TELETEKST", "100")
+                        .add("Side 101 · Live TV: " + liveState)
+                        .add("Side 200 · Plex: " + (Plex.configured() ? Store.plexName().isEmpty() ? "forbundet" : Store.plexName() : "ikke forbundet"))
+                        .add("Side 300 · VHS: " + Store.rentals().size() + " bånd udlejet")
+                        .add("Side 400 · Fortsæt: " + Store.resumeList().size() + " titler i gang")
+                        .add("Side 500 · Netværk: " + (online() ? "online" : "OFFLINE"))
+                        .add("Side 600 · Profil: " + Store.profileName() + " · TV-guide: " + Epg.status);
+            case T_LIVE:
+                return new Info("LIVE TV", null).add("Kanaler: " + liveState).add("Kilde: " + host(Store.m3u()))
+                        .add("Skift kilde under 'Kilde' herunder").add("Grøn knap: hop hertil fra alle sider");
+            case T_SET:
+                return new Info("INDSTILLINGER", null).add("M3U: " + host(Store.m3u()))
+                        .add("Plex: " + (Plex.configured() ? Store.plexName() + " · " + host(Store.plexBase()) : "ikke forbundet"))
+                        .add("CRT-scanlinjer: " + (Store.crt() ? "til" : "fra")).add("Netværk: " + (online() ? "online" : "OFFLINE"))
+                        .add("RetroVision Danmark 1.0");
+            case T_FAV:
+                return new Info("FAVORITTER", String.valueOf(Store.favs().size())).add("MENU på en titel → ♥ for at gemme").add("Rød knap: hop hertil fra alle sider");
+        }
+        if (it != null && "arch".equals(it.kind)) {
+            Info i = new Info("OM TITLEN", null).add(it.title);
+            if (!it.sub.isEmpty()) i.add(it.sub);
+            return i.add("Kilde: Internet Archive · public domain").add("ID: " + it.id).add("OK: afspil · MENU: detaljer");
+        }
+        return new Info(TABS[tab], null).add(it == null ? "Indlæser…" : it.title).add(it == null ? "" : it.sub);
+    }
+}

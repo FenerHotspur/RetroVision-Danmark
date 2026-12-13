@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'dk.sefblood.retrovision'
+    compileSdk((project.findProperty('csdk') ?: '34') as int)
+    if (project.findProperty('btools')) buildToolsVersion project.findProperty('btools')
+    defaultConfig {
+        applicationId 'dk.sefblood.retrovision'
+        minSdk 24
+        targetSdk 34
+        versionCode 3
+        versionName '1.2'
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.debug
+        }
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

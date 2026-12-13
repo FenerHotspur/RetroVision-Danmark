@@ -1,0 +1,162 @@
+package dk.sefblood.retrovision;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.UUID;
+
+/** All persistent state: sources, favourites, resume points, VHS rentals, channel history. */
+public final class Store {
+    public static final String DEF_M3U = "https://iptv-org.github.io/iptv/countries/dk.m3u";
+    public static final long RENT_MS = 48L * 3600_000L;
+    static SharedPreferences sp;
+
+    public static void init(Context c) { if (sp == null) sp = c.getApplicationContext().getSharedPreferences("rv", 0); }
+
+    static JSONObject obj(String k) { try { return new JSONObject(sp.getString(k, "{}")); } catch (Exception e) { return new JSONObject(); } }
+    static JSONArray arr(String k) { try { return new JSONArray(sp.getString(k, "[]")); } catch (Exception e) { return new JSONArray(); } }
+    static void put(String k, Object v) { sp.edit().putString(k, v.toString()).apply(); }
+    static String s(String k, String d) { return sp.getString(k, d); }
+
+    /** Per-profile key: the main profile keeps the original keys so 1.0 data carries over. */
+    static String pfx(String k) { String p = profile(); return "p0".equals(p) ? k : k + "_" + p; }
+
+    // ---- profiles
+    public static JSONArray profiles() {
+        JSONArray a = arr("profiles");
+        if (a.length() == 0) {
+            try { a.put(new JSONObject().put("id", "p0").put("name", "Hovedprofil").put("kid", false)); } catch (Exception ignored) { }
+        }
+        return a;
+    }
+    public static String profile() { return s("prof", "p0"); }
+    public static void setProfile(String id) { put("prof", id); }
+    static JSONObject profileObj(String id) {
+        JSONArray a = profiles();
+        for (int i = 0; i < a.length(); i++) if (id.equals(a.optJSONObject(i).optString("id"))) return a.optJSONObject(i);
+        return null;
+    }
+    public static boolean kid() { JSONObject o = profileObj(profile()); return o != null && o.optBoolean("kid"); }
+    public static boolean isKid(String id) { JSONObject o = profileObj(id); return o != null && o.optBoolean("kid"); }
+    public static String profileName() { JSONObject o = profileObj(profile()); return o == null ? "Hovedprofil" : o.optString("name"); }
+    public static String addProfile(String name, boolean kid) {
+        JSONArray a = profiles();
+        String id = "p" + System.currentTimeMillis();
+        try { a.put(new JSONObject().put("id", id).put("name", name).put("kid", kid)); } catch (Exception ignored) { }
+        put("profiles", a);
+        return id;
+    }
+    public static void removeProfile(String id) {
+        if ("p0".equals(id)) return;
+        JSONArray a = profiles(), n = new JSONArray();
+        for (int i = 0; i < a.length(); i++) if (!id.equals(a.optJSONObject(i).optString("id"))) n.put(a.optJSONObject(i));
+        put("profiles", n);
+        if (id.equals(profile())) setProfile("p0");
+    }
+    public static String pin() { return s("pin", ""); }
+    public static void setPin(String v) { put("pin", v.trim()); }
+    public static String epg() { return s("epg", ""); }
+    public static void setEpg(String v) { put("epg", v.trim()); }
+
+    public static String m3u() { return s("m3u", DEF_M3U); }
+    public static void setM3u(String v) { put("m3u", v.trim()); }
+    public static String plexBase() { return s("pbase", ""); }
+    public static void setPlexBase(String v) { String b = v.trim(); while (b.endsWith("/")) b = b.substring(0, b.length() - 1); put("pbase", b); }
+    public static String plexToken() { return s("ptok", ""); }
+    public static void setPlexToken(String v) { put("ptok", v.trim()); }
+    public static String plexName() { return s("pname", ""); }
+    public static void setPlexName(String v) { put("pname", v); }
+    public static boolean crt() { return sp.getBoolean("crt", true); }
+    public static void setCrt(boolean b) { sp.edit().putBoolean("crt", b).apply(); }
+    public static String clientId() {
+        String id = s("cid", "");
+        if (id.isEmpty()) { id = "rv-" + UUID.randomUUID(); put("cid", id); }
+        return id;
+    }
+
+    // ---- favourites
+    public static boolean isFav(Item it) { return obj(pfx("fav")).has(it.key()); }
+    public static boolean toggleFav(Item it) {
+        JSONObject o = obj(pfx("fav"));
+        boolean now;
+        if (o.has(it.key())) { o.remove(it.key()); now = false; }
+        else { try { JSONObject j = it.toJson(); j.put("ts", System.currentTimeMillis()); o.put(it.key(), j); } catch (Exception ignored) { } now = true; }
+        put(pfx("fav"), o);
+        return now;
+    }
+    public static List<Item> favs() { return sorted(obj(pfx("fav")), "ts", null); }
+
+    static List<Item> sorted(JSONObject o, String tsKey, String inner) {
+        List<JSONObject> l = new ArrayList<>();
+        for (Iterator<String> i = o.keys(); i.hasNext(); ) { JSONObject j = o.optJSONObject(i.next()); if (j != null) l.add(j); }
+        Collections.sort(l, (a, b) -> Long.compare(b.optLong(tsKey), a.optLong(tsKey)));
+        List<Item> out = new ArrayList<>();
+        for (JSONObject j : l) out.add(Item.fromJson(inner == null ? j : j.optJSONObject(inner) == null ? new JSONObject() : j.optJSONObject(inner)));
+        return out;
+    }
+
+    // ---- resume
+    public static void setResume(Item it, long pos, long dur) {
+        JSONObject o = obj(pfx("res"));
+        try { o.put(it.key(), new JSONObject().put("it", it.toJson()).put("p", pos).put("d", dur).put("t", System.currentTimeMillis())); } catch (Exception ignored) { }
+        while (o.length() > 40) { // drop the oldest
+            String oldest = null; long ot = Long.MAX_VALUE;
+            for (Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); long t = o.optJSONObject(k).optLong("t"); if (t < ot) { ot = t; oldest = k; } }
+            o.remove(oldest);
+        }
+        put(pfx("res"), o);
+    }
+    public static long resumePos(Item it) { JSONObject j = obj(pfx("res")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("p"); }
+    public static long resumeDur(Item it) { JSONObject j = obj(pfx("res")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("d"); }
+    public static void clearResume(Item it) { JSONObject o = obj(pfx("res")); o.remove(it.key()); put(pfx("res"), o); }
+    public static void clearAllResume() { put(pfx("res"), "{}"); }
+    public static List<Item> resumeList() { return sorted(obj(pfx("res")), "t", "it"); }
+
+    // ---- VHS rentals
+    public static void rent(Item it) {
+        JSONObject o = obj(pfx("rent"));
+        try { o.put(it.key(), new JSONObject().put("it", it.toJson()).put("exp", System.currentTimeMillis() + RENT_MS).put("t", System.currentTimeMillis())); } catch (Exception ignored) { }
+        put(pfx("rent"), o);
+    }
+    public static long rentLeft(Item it) {
+        JSONObject j = obj(pfx("rent")).optJSONObject(it.key());
+        return j == null ? 0 : Math.max(0, j.optLong("exp") - System.currentTimeMillis());
+    }
+    public static void returnTape(Item it) { JSONObject o = obj(pfx("rent")); o.remove(it.key()); put(pfx("rent"), o); }
+    public static void clearRentals() { put(pfx("rent"), "{}"); }
+    static final List<String> expired = new ArrayList<>();
+    public static List<String> takeExpired() { List<String> l = new ArrayList<>(expired); expired.clear(); return l; }
+
+    public static List<Item> rentals() {
+        JSONObject o = obj(pfx("rent"));
+        long now = System.currentTimeMillis();
+        List<String> dead = new ArrayList<>();
+        for (Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); if (o.optJSONObject(k).optLong("exp") < now) dead.add(k); }
+        for (String k : dead) { JSONObject j = o.optJSONObject(k).optJSONObject("it"); if (j != null) expired.add(j.optString("t")); o.remove(k); }
+        if (!dead.isEmpty()) put(pfx("rent"), o);
+        return sorted(o, "t", "it");
+    }
+
+    // ---- live channel history
+    public static void pushLive(Item it) {
+        JSONArray a = arr(pfx("lh")), n = new JSONArray();
+        n.put(it.toJson());
+        for (int i = 0; i < a.length() && n.length() < 12; i++) {
+            JSONObject j = a.optJSONObject(i);
+            if (j != null && !it.id.equals(j.optString("id"))) n.put(j);
+        }
+        put(pfx("lh"), n);
+    }
+    public static List<Item> liveHistory() {
+        JSONArray a = arr(pfx("lh")); List<Item> l = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) l.add(Item.fromJson(a.optJSONObject(i)));
+        return l;
+    }
+}
