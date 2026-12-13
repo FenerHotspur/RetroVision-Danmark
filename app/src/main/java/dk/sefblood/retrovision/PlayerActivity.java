@@ -26,6 +26,9 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.VideoView;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 
 import org.json.JSONArray;
 
@@ -49,6 +52,12 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     long startAt, loadStarted, token;
     boolean rv, px, offAir, interlude;
     long tcAt;
+    // 1.6 endless TV
+    boolean inf, ytOn, trans, infPaused;
+    Endless.Seg seg, nextSeg;
+    long segStart, segEnd, lowerAt, transAt;
+    int fails;
+    WebView yt;
     boolean pxOn() { return px; }
     Schedule.Slot slot;
     final List<String[]> subSrc = new ArrayList<>();
@@ -91,6 +100,16 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             prepared = true;
             osd.loading = false; osd.buffering = false;
             if (adMode) { vv.start(); paused = false; osd.invalidate(); return; }
+            if (inf) {
+                if (seg == null || seg.yt) return;
+                int dur = vv.getDuration();
+                long at = seg.seek - tcAt;
+                if (dur > 0 && at > dur - 30_000) at = (long) (dur * 0.3);
+                if (at > 3000) vv.seekTo((int) at);
+                vv.start(); paused = false;
+                segStarted(seg.len);
+                return;
+            }
             if (px && slot != null) {
                 long off = System.currentTimeMillis() - slot.start + slot.seek - tcAt;
                 int dur = vv.getDuration();
@@ -108,6 +127,11 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         });
         vv.setOnErrorListener((mp, what, extra) -> {
             if (adMode) { adMode = false; try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; osd.invalidate(); return true; }
+            if (inf) {
+                if (seg != null && !seg.yt && !triedTranscode) { triedTranscode = true; tcAt = seg.seek; open(Plex.transcodeUrl(seg.it) + "&offset=" + seg.seek / 1000); return true; }
+                skipSeg();
+                return true;
+            }
             if (px && slot != null && !triedTranscode) {
                 triedTranscode = true; osd.flash("Skifter til Plex-omkodning…");
                 tcAt = Math.max(0, System.currentTimeMillis() - slot.start + slot.seek);
@@ -126,6 +150,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         });
         vv.setOnCompletionListener(mp -> {
             if (rv && adMode) { adMode = false; prepared = false; nextBreakItem(); return; }
+            if (inf) { transition(); return; }
             if (rv) { interlude(); return; }
             if (px) { osd.zap(); Sfx.noise(260); tunePx(); return; }
             if (live) { fail("Udsendelsen stoppede"); return; }
@@ -138,7 +163,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     void loop() {
         h.postDelayed(() -> {
-            if (!prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) fail("Ingen forbindelse til kilden (tidsudløb)");
+            if (inf && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 20_000) { loadStarted = 0; skipSeg(); }
+            else if (!inf && !prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) fail("Ingen forbindelse til kilden (tidsudløb)");
+            if (inf && prepared && !trans && segEnd > 0 && System.currentTimeMillis() >= segEnd) transition();
             long t = SystemClock.uptimeMillis();
             if (lastTick > 0 && prepared && !paused) acc += t - lastTick;
             lastTick = t;
@@ -162,19 +189,24 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         rv = "rvch".equals(cur.kind);
         px = "pxch".equals(cur.kind);
         tcAt = 0;
+        boolean wasInf = inf;
+        inf = "inf".equals(cur.kind) || "ytch".equals(cur.kind);
+        if (!inf && wasInf) hideYt();
+        trans = false; segEnd = 0; nextSeg = null; fails = 0;
         prepared = false; triedTranscode = false; paused = false; offAir = false; interlude = false; slot = null;
         Sfx.toneOff();
         subSrc.clear(); subSel = -1; cues = null;
         osd.reset();
         token++;
         startAt = 0;
-        if (live || rv || px) { osd.zap(); Sfx.noise(320); }
+        if (live || rv || px || inf) { osd.zap(); Sfx.noise(320); }
         if (live) Store.pushLive(cur);
         loadStarted = SystemClock.uptimeMillis();
         if (rv) { tuneRv(); return; }
         if (px) { tunePx(); return; }
-        startAt = Store.resumePos(cur);
-        if (startAt == 0 && "plex".equals(cur.kind)) startAt = cur.offset;
+        if (inf) { nextInf(); return; }
+        startAt = Store.resumeOn() ? Store.resumePos(cur) : 0;
+        if (startAt == 0 && "plex".equals(cur.kind) && Store.resumeOn()) startAt = cur.offset;
         final long tk = token;
         if ("arch".equals(cur.kind)) {
             Net.IO.execute(() -> {
@@ -241,6 +273,112 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 h.post(() -> { if (tk == token) fail(e.getMessage() == null ? "Kanalen kunne ikke stilles ind" : e.getMessage()); });
             }
         });
+    }
+
+    // ------------------------------------------------------------------ endless TV
+    String infMode() { return "ytch".equals(cur.kind) ? cur.id : "all"; }
+
+    /** Fetch (or take the pre-picked) next segment and play it. */
+    void nextInf() {
+        final long tk = ++token;
+        prepared = false; triedTranscode = false; tcAt = 0; segEnd = 0;
+        osd.loading = true;
+        final Endless.Seg ready = nextSeg;
+        nextSeg = null;
+        Net.IO.execute(() -> {
+            try {
+                Endless.Seg s = ready != null ? ready : Endless.next(this, infMode());
+                h.post(() -> { if (tk == token && !isFinishing()) playSeg(s); });
+            } catch (Exception e) {
+                h.post(() -> { if (tk == token) fail(e.getMessage() == null ? "Intet at sende" : e.getMessage()); });
+            }
+        });
+    }
+
+    void playSeg(Endless.Seg s) {
+        seg = s;
+        subSrc.clear(); subSel = -1; cues = null;
+        loadStarted = SystemClock.uptimeMillis();
+        if (s.yt) playYt(s);
+        else { hideYt(); vv.setVisibility(View.VISIBLE); open(Plex.playUrl(s.it)); }
+        final long tk = token;
+        Net.IO.execute(() -> {                         // pick the next one now, so the change is instant
+            try { Endless.Seg n = Endless.next(this, infMode()); h.post(() -> { if (tk == token) nextSeg = n; }); } catch (Exception ignored) { }
+        });
+    }
+
+    void segStarted(long len) {
+        prepared = true; osd.loading = false; osd.buffering = false; osd.error = false;
+        fails = 0;
+        segStart = System.currentTimeMillis();
+        segEnd = segStart + len;
+        lowerAt = SystemClock.uptimeMillis();
+        osd.shownAt = 0;
+        osd.invalidate();
+    }
+
+    /** Between segments: a burst of static and the station ident, then straight on. */
+    void transition() {
+        if (trans) return;
+        trans = true; prepared = false; segEnd = 0;
+        token++;
+        try { vv.stopPlayback(); } catch (Exception ignored) { }
+        if (ytOn && yt != null) yt.evaluateJavascript("try{P.stopVideo()}catch(e){}", null);
+        transAt = SystemClock.uptimeMillis();
+        osd.zap(); Sfx.noise(300);
+        osd.invalidate();
+        final long tk = token;
+        h.postDelayed(() -> { if (tk == token && !isFinishing()) { trans = false; nextInf(); } }, 1900);
+    }
+
+    void skipSeg() {
+        if (++fails > 6) { fail("Flere titler i træk kunne ikke afspilles · OK: prøv igen"); fails = 0; return; }
+        transition();
+    }
+
+    void playYt(Endless.Seg s) {
+        try { vv.stopPlayback(); } catch (Exception ignored) { }
+        if (yt == null) {
+            yt = new WebView(this);
+            WebSettings ws = yt.getSettings();
+            ws.setJavaScriptEnabled(true);
+            ws.setDomStorageEnabled(true);
+            ws.setMediaPlaybackRequiresUserGesture(false);
+            yt.setBackgroundColor(Color.BLACK);
+            yt.setFocusable(false);
+            yt.setFocusableInTouchMode(false);
+            yt.addJavascriptInterface(new YtBridge(), "RV");
+            root.addView(yt, 1, new FrameLayout.LayoutParams(-1, -1));
+        }
+        ytOn = true;
+        yt.setVisibility(View.VISIBLE);
+        String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;left:0;top:0;width:100%;height:100%}</style></head><body><div id=p></div><script>"
+                + "var f=" + s.frac + ",P,go=0;function onYouTubeIframeAPIReady(){P=new YT.Player('p',{videoId:'" + s.it.id.replaceAll("[^A-Za-z0-9_-]", "") + "',width:'100%',height:'100%',"
+                + "playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,rel:0,iv_load_policy:3,playsinline:1,cc_load_policy:0,origin:'https://dk.sefblood.retrovision'},"
+                + "events:{onReady:function(e){var d=e.target.getDuration();if(f>0&&d>240)e.target.seekTo(Math.floor(d*f),true);e.target.playVideo();},"
+                + "onStateChange:function(e){if(e.data==1&&!go){go=1;RV.playing(P.getDuration(),P.getCurrentTime());}if(e.data==0)RV.ended();},"
+                + "onError:function(e){RV.error(e.data);}}});}</script><script src='https://www.youtube.com/iframe_api'></script></body></html>";
+        yt.loadDataWithBaseURL("https://dk.sefblood.retrovision/", html, "text/html", "utf-8", null);
+    }
+
+    void hideYt() {
+        if (yt == null || !ytOn) return;
+        ytOn = false;
+        yt.loadUrl("about:blank");
+        yt.setVisibility(View.GONE);
+    }
+
+    /** Messages from YouTube's embedded player. */
+    class YtBridge {
+        @JavascriptInterface public void playing(double dur, double at) {
+            h.post(() -> {
+                if (!inf || seg == null || !seg.yt || trans) return;
+                long left = (long) ((dur - at) * 1000) - 3000;
+                segStarted(left > 60_000 ? Math.min(seg.len, left) : Math.max(30_000, left));
+            });
+        }
+        @JavascriptInterface public void ended() { h.post(() -> { if (inf && ytOn && !trans) transition(); }); }
+        @JavascriptInterface public void error(int code) { h.post(() -> { if (inf && ytOn && !trans) skipSeg(); }); }
     }
 
     void closedown() {
@@ -344,7 +482,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     }
 
     void zap(int d) {
-        if (!(live || rv || px) || list.size() < 2) return;
+        if (!(live || rv || px || inf) || list.size() < 2) return;
         idx = (idx + d + list.size()) % list.size();
         start();
     }
@@ -360,7 +498,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (e.getAction() != KeyEvent.ACTION_DOWN) return k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU || super.dispatchKeyEvent(e);
-        if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 && (live || rv || px) && !menu) {
+        if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 && (live || rv || px || inf) && !menu) {
             if (digitBuf.length() < 3) digitBuf += (char) ('0' + k - KeyEvent.KEYCODE_0);
             digitAt = SystemClock.uptimeMillis();
             osd.show();
@@ -392,15 +530,16 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 if (osd.error) { start(); return true; }
                 if (offAir || interlude) { osd.show(); return true; }
                 if (!prepared) return true;
-                if ((live || rv || px) && !paused && k != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { osd.show(); return true; }
+                if ((live || rv || px || inf) && !paused && k != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { osd.show(); return true; }
+                if (inf && seg != null && seg.yt) { osd.show(); return true; }
                 togglePause();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY: if (paused) togglePause(); return true;
             case KeyEvent.KEYCODE_MEDIA_PAUSE: if (!paused) togglePause(); return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND: seek(-15_000); return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: seek(30_000); return true;
-            case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_CHANNEL_UP: if (live || rv || px) zap(1); else osd.show(); return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_CHANNEL_DOWN: if (live || rv || px) zap(-1); else osd.show(); return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND: if (inf) { osd.show(); return true; } seek(-15_000); return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: if (inf) { if (!trans) transition(); return true; } seek(30_000); return true;
+            case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_CHANNEL_UP: if (live || rv || px || inf) zap(1); else osd.show(); return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_CHANNEL_DOWN: if (live || rv || px || inf) zap(-1); else osd.show(); return true;
             case KeyEvent.KEYCODE_MENU: case KeyEvent.KEYCODE_INFO: case KeyEvent.KEYCODE_CAPTIONS: menu = true; menuRow = 0; osd.show(); return true;
             case KeyEvent.KEYCODE_MEDIA_NEXT: zap(1); return true;
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS: zap(-1); return true;
@@ -424,7 +563,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     }
 
     void save(boolean done) {
-        if (live || rv || cur == null || !prepared) return;
+        if (live || rv || px || inf || cur == null || !prepared) return;
         long pos = vv.getCurrentPosition(), dur = vv.getDuration();
         if (dur <= 0) return;
         if (done || pos > dur - 90_000) Store.clearResume(cur);
@@ -439,6 +578,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         super.onResume();
         Remote.setTop(this);
         if (offAir) Sfx.toneOn();
+        if (inf && infPaused) { infPaused = false; nextInf(); }
     }
 
     @Override protected void onPause() {
@@ -446,6 +586,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         flush();
         Sfx.toneOff();
         save(false);
+        if (inf) { infPaused = true; token++; trans = false; segEnd = 0; hideYt(); try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; return; }
         if (prepared && !paused) { try { vv.pause(); } catch (Exception ignored) { } paused = true; }
     }
 
@@ -454,6 +595,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         h.removeCallbacksAndMessages(null);
         Sfx.toneOff();
         try { vv.stopPlayback(); } catch (Exception ignored) { }
+        if (yt != null) { try { yt.destroy(); } catch (Exception ignored) { } yt = null; }
     }
 
     /** On-screen display: info bar, progress, channel number, buffering, and an honest "no signal" screen. */
@@ -499,6 +641,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             c.save();
             if (offAir) drawTestCard(c, W, H);
             else if (interlude && !adMode) { p.setColor(0xFF0A0F18); c.drawRect(0, 0, W, H, p); }
+            boolean infIdent = inf && !error && (trans || !prepared);
             if (error || now < staticUntil) {
                 for (int i = 0; i < px.length; i++) { int g = rnd.nextInt(200); px[i] = 0xFF000000 | g << 16 | g << 8 | g; }
                 noise.setPixels(px, 0, 192, 0, 0, 192, 108);
@@ -509,7 +652,10 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (mode43 || Store.crt()) { c.drawRect(0, 0, W, H, scan); if (vig != null) c.drawRect(0, 0, W, H, vig); }
             c.scale(k, k);
             float w = W / k;
-            if (offAir) {
+            if (infIdent) {
+                drawInfIdent(c, w, now);
+                anim = true;
+            } else if (offAir) {
                 rf.set(w / 2 - 470, 700, w / 2 + 470, 960);
                 p.setColor(0xF0080C14); c.drawRoundRect(rf, 20, 20, p);
                 text(c, "RETROVISION DANMARK", w / 2, 765, serif, 44, 0xFFF3E6C8, Paint.Align.CENTER);
@@ -543,6 +689,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 text(c, cur.title, w / 2, 530, condB, 30, 0xFFE8B04A, Paint.Align.CENTER);
                 text(c, errText, w / 2, 580, cond, 26, 0xFFB9BFC9, Paint.Align.CENTER);
                 text(c, live && list.size() > 1 ? "[OK] PRØV IGEN  ·  [▲ ▼] SKIFT KANAL  ·  [TILBAGE] LUK" : "[OK] PRØV IGEN  ·  [TILBAGE] LUK", w / 2, 650, condB, 24, 0xFFE6E0D2, Paint.Align.CENTER);
+            } else if (buffering && inf && now >= staticUntil) {
+                text(c, "◌", w - 90, 120, condB, 40, 0x99F3E6C8, Paint.Align.RIGHT);
+                anim = true;
             } else if ((loading || buffering) && now >= staticUntil) {
                 float t = (now % 1200) / 1200f;
                 for (int i = 0; i < 7; i++) {
@@ -567,7 +716,25 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                     sy -= 64;
                 }
             }
-            if (info && !error && !offAir && !interlude) {
+            if (inf && prepared && !trans && !error) {
+                if (Store.flag("bug", true)) drawBug(c, w);
+                if (now - lowerAt < 7500) { drawLower(c, w, now - lowerAt); anim = true; }
+            }
+            if (info && inf && prepared && !trans && !error && seg != null) {
+                p.setShader(new LinearGradient(0, 760, 0, 1080, 0x00000000, 0xE6000000, Shader.TileMode.CLAMP));
+                c.drawRect(0, 760, w, 1080, p); p.setShader(null);
+                text(c, "ytch".equals(cur.kind) ? "● " + cur.title.toUpperCase(Locale.ROOT) + " · KANAL " + cur.num : "∞ RETROVISION · ENDELØS TV · KANAL " + cur.num, 80, 90, condB, 28, 0xFFE8B04A, Paint.Align.LEFT);
+                text(c, seg.it.title, 80, 930, serif, 56, 0xFFF3E6C8, Paint.Align.LEFT);
+                text(c, segLine(seg), 82, 975, cond, 28, 0xFFB9BFC9, Paint.Align.LEFT);
+                long tn = System.currentTimeMillis();
+                if (segEnd > segStart) {
+                    rf.set(80, 1010, w - 80, 1020); p.setColor(0x55FFFFFF); c.drawRoundRect(rf, 5, 5, p);
+                    rf.set(80, 1010, 80 + (w - 160) * Math.min(1f, (tn - segStart) / (float) (segEnd - segStart)), 1020); p.setColor(0xFFE5483B); c.drawRoundRect(rf, 5, 5, p);
+                }
+                text(c, "[▶] NÆSTE  ·  [▲ ▼] SKIFT KANAL  ·  [TILBAGE] LUK", w - 80, 990, cond, 22, 0xFF8C94A3, Paint.Align.RIGHT);
+                if (nextSeg != null) text(c, "Om lidt: " + nextSeg.it.title, w - 80, 950, cond, 24, 0xFFB9BFC9, Paint.Align.RIGHT);
+                anim = true;
+            } else if (info && !error && !offAir && !interlude && !inf) {
                 p.setShader(new LinearGradient(0, 760, 0, 1080, 0x00000000, 0xE6000000, Shader.TileMode.CLAMP));
                 c.drawRect(0, 760, w, 1080, p); p.setShader(null);
                 p.setShader(new LinearGradient(0, 0, 0, 200, 0xCC000000, 0x00000000, Shader.TileMode.CLAMP));
@@ -638,6 +805,69 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             c.restore();
             if (shutAt > 0) { postInvalidateOnAnimation(); return; }
             if (anim) postInvalidateDelayed(error || now < staticUntil ? 66 : 120);
+        }
+
+        String segLine(Endless.Seg s) {
+            if (s.yt) return "YOUTUBE · " + s.it.sub;
+            String lib = s.it.group.isEmpty() ? "PLEX" : "PLEX · " + s.it.group.toUpperCase(Locale.ROOT);
+            return lib + (s.it.sub.isEmpty() ? "" : "  ·  " + s.it.sub);
+        }
+
+        /** Endless TV station ident: test-card bars, the RetroVision mark and what is coming up. */
+        void drawInfIdent(Canvas c, float w, long now) {
+            p.setShader(null); p.setColor(0xFF06090F); c.drawRect(0, 0, w, 1080, p);
+            int[] bars = {0xFFC0C0C0, 0xFFC0C000, 0xFF00C0C0, 0xFF00C000, 0xFFC000C0, 0xFFC00000, 0xFF0000C0};
+            float t = (now % 3000) / 3000f, bw = 56;
+            for (int i = 0; i < 7; i++) {
+                float a = (float) (0.55 + 0.45 * Math.sin((t + i / 7f) * Math.PI * 2));
+                p.setColor(bars[i]); p.setAlpha((int) (255 * a));
+                c.drawRect(w / 2 - 196 + i * bw, 290, w / 2 - 196 + (i + 1) * bw - 5, 410, p);
+            }
+            p.setAlpha(255);
+            text(c, "RETROVISION", w / 2, 540, serif, 104, 0xFFF3E6C8, Paint.Align.CENTER);
+            boolean ytc = "ytch".equals(cur.kind);
+            text(c, ytc ? cur.title.toUpperCase(Locale.ROOT) : "∞   E N D E L Ø S   T V", w / 2, 600, condB, 36, 0xFFE8B04A, Paint.Align.CENTER);
+            Endless.Seg n = trans ? nextSeg : seg;
+            if (n != null) {
+                text(c, trans ? "Om et øjeblik" : "Næste", w / 2, 700, cond, 30, 0xFFB9BFC9, Paint.Align.CENTER);
+                tp.setTypeface(serif); tp.setTextSize(48);
+                String tt = n.it.title;
+                while (tt.length() > 4 && tp.measureText(tt) > w - 300) tt = tt.substring(0, tt.length() - 2);
+                if (!tt.equals(n.it.title)) tt += "…";
+                text(c, tt, w / 2, 765, serif, 48, 0xFFF3E6C8, Paint.Align.CENTER);
+                text(c, segLine(n), w / 2, 815, cond, 26, 0xFF8C94A3, Paint.Align.CENTER);
+            }
+            text(c, new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date()), w / 2, 950, condB, 44, 0xFF4CE07A, Paint.Align.CENTER);
+        }
+
+        /** VHS-style programme identification, bottom left, for the first seconds of every segment. */
+        void drawLower(Canvas c, float w, long t) {
+            float a = t < 400 ? t / 400f : t > 6900 ? Math.max(0, (7500 - t) / 600f) : 1f;
+            int al = (int) (255 * a);
+            float x = 70, y = 820;
+            tp.setTypeface(serif); tp.setTextSize(46);
+            float tw = Math.max(520, Math.min(w - 200, tp.measureText(seg.it.title) + 140));
+            rf.set(x, y, x + tw, y + 150);
+            p.setShader(null); p.setColor(0xE0080C14); p.setAlpha((int) (0xE0 * a)); c.drawRoundRect(rf, 14, 14, p);
+            p.setColor(seg.yt ? 0xFFE5483B : 0xFFE8B04A); p.setAlpha(al); c.drawRect(x, y, x + 10, y + 150, p);
+            String tag = seg.yt ? "DANISH TV" : "∞ RV";
+            text(c, tag, x + 34, y + 44, condB, 24, (seg.yt ? 0x00E5483B : 0x00E8B04A) | (al << 24), Paint.Align.LEFT);
+            text(c, "▶ " + new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date()), x + tw - 24, y + 44, condB, 24, 0x00B9BFC9 | (al << 24), Paint.Align.RIGHT);
+            String tt = seg.it.title;
+            tp.setTypeface(serif); tp.setTextSize(46);
+            while (tt.length() > 4 && tp.measureText(tt) > tw - 60) tt = tt.substring(0, tt.length() - 2);
+            text(c, tt.equals(seg.it.title) ? tt : tt + "…", x + 34, y + 98, serif, 46, 0x00F3E6C8 | (al << 24), Paint.Align.LEFT);
+            tp.setTypeface(cond); tp.setTextSize(24);
+            String sl = segLine(seg);
+            while (sl.length() > 4 && tp.measureText(sl) > tw - 60) sl = sl.substring(0, sl.length() - 2);
+            text(c, sl, x + 34, y + 134, cond, 24, 0x00B9BFC9 | (al << 24), Paint.Align.LEFT);
+        }
+
+        /** The channel's corner logo, as stations used to burn into the picture. */
+        void drawBug(Canvas c, float w) {
+            boolean ytc = "ytch".equals(cur.kind) || (seg != null && seg.yt);
+            text(c, ytc ? "DK·TV" : "RV", w - 150, 92, serif, 40, 0x66F3E6C8, Paint.Align.RIGHT);
+            text(c, ytc ? "" : "∞", w - 84, 96, condB, 50, 0x66E8B04A, Paint.Align.RIGHT);
         }
 
         /** RetroVision station ident between programmes. */

@@ -77,6 +77,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         if (!Store.kid()) load(T_LIVE);
         Remote.start(this::remoteText);
         if (Store.profiles().length() > 1) h.postDelayed(this::pickProfile, 950);
+        else if (b == null && Store.flag("auto_endless", false) && !Store.kid() && getIntent().getStringExtra("play") == null)
+            h.postDelayed(() -> play(endlessList(), 0), 1400);         // "turn it on and lean back"
         handlePlayIntent(getIntent());
     }
 
@@ -240,6 +242,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 return;
             }
             if (!Store.kid() && openLive(n)) return;
+            if (!Store.kid() && n == 499) { play(endlessList(), 0); return; }
             if (!Store.kid()) {
                 List<Item> px = PlexTV.known();
                 for (int k = 0; k < px.size(); k++) if (px.get(k).num == n) { play(px, k); return; }
@@ -272,7 +275,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         if (items != null) for (java.util.Iterator<String> it = items.keys(); it.hasNext(); ) {
             JSONObject e = items.optJSONObject(it.next());
             long ms = e.optLong("ms");
-            boolean ch = "rvch".equals(e.optString("k")) || "live".equals(e.optString("k")) || "pxch".equals(e.optString("k"));
+            boolean ch = "rvch".equals(e.optString("k")) || "live".equals(e.optString("k")) || "pxch".equals(e.optString("k")) || "inf".equals(e.optString("k")) || "ytch".equals(e.optString("k"));
             if (ch && ms > bestc) { bestc = ms; bestCh = e.optString("t"); }
             if (!ch) { films++; if (ms > best) { best = ms; bestT = e.optString("t"); } }
         }
@@ -381,7 +384,9 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 break;
             case T_LIVE:
                 l.add(async(t, "RetroVision-kanaler", false, this::rvChannels, "Kanalerne kunne ikke planlægges"));
+                if (!Store.kid()) l.add(endlessRow());
                 if (Plex.configured() && !Store.kid()) l.add(async(t, "Plex TV · dine film og serier døgnet rundt", false, PlexTV::channels, "Ingen film- eller TV-biblioteker på din Plex"));
+                if (!Store.kid() && Store.flag("dktv", true)) l.add(async(t, "DANISH TV · danske YouTube-kanaler døgnet rundt", false, DanishTV::channels, "DANISH TV kunne ikke hentes fra YouTube lige nu"));
                 l.add(asyncRows(t, "Kanaler", this::liveRows));
                 Row src = new Row("Guide & kilde");
                 src.items.add(Item.action("guide", "TV-guide", "Programoversigt", "▦"));
@@ -487,8 +492,18 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.5", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.6", "i"));
                 l.add(s);
+                Row en = new Row("Endeløs TV & DANISH TV");
+                en.items.add(Item.action("tg:auto_endless", "Tænd i Endeløs TV: " + (Store.flag("auto_endless", false) ? "TIL" : "FRA"), "Appen starter direkte på kanal 499", "∞"));
+                en.items.add(Item.action("tg:yt_mix", "DANISH TV i Endeløs TV: " + (Store.flag("yt_mix", true) ? "TIL" : "FRA"), "Bland YouTube-videoer ind", "▶"));
+                en.items.add(Item.action("tg:dktv", "DANISH TV-kanaler: " + (Store.flag("dktv", true) ? "VIS" : "SKJUL"), "Under LIVE TV", "DK"));
+                en.items.add(Item.action("tg:bug", "Kanallogo i hjørnet: " + (Store.flag("bug", true) ? "TIL" : "FRA"), "Som på gammelt TV", "RV"));
+                en.items.add(Item.action("tg:resume", "Fortsæt hvor du slap: " + (Store.resumeOn() ? "TIL" : "FRA"), "Film, Plex og arkiv", "⏯"));
+                en.items.add(Item.action("yt_add", "Tilføj YouTube-kanal", Store.ytUser().size() + " egne kanaler", "+"));
+                if (!Store.ytUser().isEmpty()) en.items.add(Item.action("yt_clear", "Fjern egne YouTube-kanaler", "Behold de indbyggede", "⌫"));
+                en.items.add(Item.action("endless_reset", "Nulstil Endeløs TV", "Glem historik og scan Plex igen", "↻"));
+                l.add(en);
                 l.add(profileRow());
                 Row r2 = new Row("Fjernbetjening & guide");
                 r2.items.add(Item.action("remote_info", "Telefon-fjernbetjening", Remote.url().isEmpty() ? "Starter…" : Remote.url(), "☎"));
@@ -591,6 +606,15 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 play(list, idx);
                 break;
             }
+            case "inf": case "ytch": {
+                Row r = v.curRow();
+                List<Item> list = new ArrayList<>();
+                int idx = 0;
+                if (r != null) for (Item x : r.items) { if ("inf".equals(x.kind) || "ytch".equals(x.kind)) { if (x == it) idx = list.size(); list.add(x); } }
+                if (list.isEmpty()) list.add(it);
+                play(list, idx);
+                break;
+            }
             case "pxch": {
                 Row r = v.curRow();
                 List<Item> list = new ArrayList<>();
@@ -652,6 +676,10 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         } else if ("rvch".equals(it.kind)) {
             b.add("SE KANAL"); b.add("TV-GUIDE"); b.add("LUK");
             v.openOverlay(it, b, rvNote(it));
+            return;
+        } else if ("inf".equals(it.kind) || "ytch".equals(it.kind)) {
+            b.add("SE KANAL"); b.add("LUK");
+            v.openOverlay(it, b, "inf".equals(it.kind) ? "Tilfældige film og afsnit fra din Plex" + (Store.flag("yt_mix", true) ? " + DANISH TV" : "") + ", fra et tilfældigt sted · [▶] springer videre" : "Offentlige videoer fra officielle danske YouTube-kanaler · afspilles med YouTubes egen afspiller");
             return;
         } else if ("pxch".equals(it.kind)) {
             b.add("SE KANAL"); b.add("TV-GUIDE"); b.add("LUK");
@@ -730,6 +758,32 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             }
             case "sleep": { int m = Alerts.cycleSleep(); v.toast(m == 0 ? "Sov-timer slået fra" : "TV'et slukker om " + m + " min"); load(v.tab); break; }
             case "toggle_prev": Store.setPreview(!Store.preview()); if (!Store.preview()) stopPreview(); load(T_SET); break;
+            case "tg:auto_endless": case "tg:yt_mix": case "tg:dktv": case "tg:bug": case "tg:resume": {
+                String k = a.substring(3);
+                boolean def = !"auto_endless".equals(k);
+                Store.setFlag(k, !Store.flag(k, def));
+                loaded[T_LIVE] = false;
+                load(T_SET);
+                break;
+            }
+            case "yt_add":
+                input("Tilføj YouTube-kanal", "Kanal-ID (UC…) eller youtube.com/channel/UC…", "", val -> {
+                    String id = DanishTV.parseId(val);
+                    if (id == null) { v.toast("Det ligner ikke et kanal-ID · find det under Del → Kopiér kanal-ID på YouTube"); return; }
+                    Net.IO.execute(() -> {
+                        String msg;
+                        try {
+                            List<Item> f = DanishTV.feed(id, "Mine kanaler");
+                            Store.addYt(id);
+                            msg = "Tilføjet: " + DanishTV.names.get(id) + " · " + f.size() + " videoer";
+                        } catch (Exception e) { msg = "Kanalen svarer ikke · tjek ID'et"; }
+                        final String m = msg;
+                        h.post(() -> { v.toast(m); loaded[T_LIVE] = false; load(T_SET); });
+                    });
+                });
+                break;
+            case "yt_clear": Store.clearYtUser(); loaded[T_LIVE] = false; v.toast("Egne YouTube-kanaler fjernet"); load(T_SET); break;
+            case "endless_reset": Store.clearRecent(); Endless.forget(this); v.toast("Endeløs TV nulstillet · Plex scannes ved næste start"); break;
             case "tvhome": TvHome.lastRun = 0; Net.IO.execute(() -> { try { TvHome.update(this, rvChannels(), Store.resumeList()); } catch (Exception ignored) { } h.post(() -> { v.toast("Android TV-hjem: " + TvHome.status); load(T_SET); }); }); break;
             case "kid_limit": {
                 int[] steps = {0, 30, 60, 90, 120};
@@ -1006,6 +1060,21 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         if (rc == 7) { load(T_FILM); v.toast(hasVideoPerm() ? "Adgang givet · dine videoer vises under FILM" : "Ingen adgang til videoer"); }
     }
 
+    /** Channel 499: endless TV from Plex and/or DANISH TV. */
+    Row endlessRow() {
+        Row r = new Row("RetroVision ∞ · tænd og læn dig tilbage");
+        r.items.addAll(endlessList());
+        return r;
+    }
+
+    List<Item> endlessList() {
+        List<Item> l = new ArrayList<>();
+        Item e = Endless.channel();
+        if (!Plex.configured()) e.sub = Store.flag("yt_mix", true) ? "DANISH TV døgnet rundt · log ind på Plex for film" : "Log ind på Plex for at sende";
+        l.add(e);
+        return l;
+    }
+
     Row localRow() {
         String title = "Mine videoer · USB & lokal";
         if (!hasVideoPerm()) {
@@ -1115,6 +1184,14 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 i.add(lab[k] + hm(l.get(k).start) + "–" + hm(l.get(k).end));
                 i.add(l.get(k).it.title);
             }
+            return i;
+        }
+        if (it != null && ("inf".equals(it.kind) || "ytch".equals(it.kind))) {
+            Info i = new Info("inf".equals(it.kind) ? "ENDELØS TV" : "DANISH TV", String.valueOf(it.num));
+            if ("inf".equals(it.kind)) {
+                i.add("Tilfældig film eller afsnit — midt i det hele").add("Kilder: " + (Plex.configured() ? "Plex · " + Store.plexName() : "ingen Plex") + (Store.flag("yt_mix", true) ? " + DANISH TV" : ""));
+                i.add("Husker de seneste " + Math.min(300, Store.recent().size()) + " titler").add("[▶] i afspilleren: næste");
+            } else i.add(it.sub).add("YouTube · offentlige videoer").add("[▶] i afspilleren: næste");
             return i;
         }
         if (it != null && "pxch".equals(it.kind)) {

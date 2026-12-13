@@ -147,6 +147,43 @@ public final class Store {
 
     // ---- 1.3: preview, kids time, reminders, weekly stats
     public static boolean preview() { return sp.getBoolean("prev", true); }
+
+    // ---- 1.6: endless TV
+    public static boolean flag(String k, boolean def) { return sp.getBoolean(k, def); }
+    public static void setFlag(String k, boolean v) { sp.edit().putBoolean(k, v).apply(); }
+    /** Resume playback where you left off (films, Plex, archive). */
+    public static boolean resumeOn() { return flag("resume", true); }
+
+    /** The last things endless TV showed, newest first, so it does not repeat itself. */
+    public static List<String> recent() {
+        JSONArray a = arr("ehist");
+        List<String> l = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) l.add(a.optString(i));
+        return l;
+    }
+    public static void pushRecent(String key) {
+        JSONArray a = arr("ehist"), n = new JSONArray();
+        n.put(key);
+        for (int i = 0; i < a.length() && n.length() < 300; i++) if (!key.equals(a.optString(i))) n.put(a.optString(i));
+        put("ehist", n);
+    }
+    public static void clearRecent() { put("ehist", "[]"); }
+
+    /** YouTube channels the user added to DANISH TV: {id, theme}. */
+    public static List<String[]> ytUser() {
+        JSONArray a = arr("ytuser");
+        List<String[]> l = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null) l.add(new String[]{o.optString("id"), o.optString("theme", "Mine kanaler"), o.optString("name")}); }
+        return l;
+    }
+    public static boolean addYt(String id) {
+        JSONArray a = arr("ytuser");
+        for (int i = 0; i < a.length(); i++) if (id.equals(a.optJSONObject(i).optString("id"))) return false;
+        try { a.put(new JSONObject().put("id", id).put("theme", "Mine kanaler")); } catch (Exception ignored) { }
+        put("ytuser", a);
+        return true;
+    }
+    public static void clearYtUser() { put("ytuser", "[]"); }
     public static void setPreview(boolean b) { sp.edit().putBoolean("prev", b).apply(); }
 
     public static int kidLimit() { return sp.getInt("klim", 0); }

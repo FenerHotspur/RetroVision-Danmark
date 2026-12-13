@@ -464,6 +464,9 @@ public class RetroView extends View {
                 return "PLEX · " + it.group.toUpperCase(DA);
             case "rvch": return "● RETROVISION · KANAL RV" + it.num;
             case "pxch": return "● PLEX TV · KANAL " + it.num;
+            case "inf": return "∞ RETROVISION · ENDELØS TV · KANAL 499";
+            case "ytch": return "● DANISH TV · KANAL " + it.num;
+            case "yt": return "DANISH TV · YOUTUBE";
             case "local": return "MINE VIDEOER · USB & LOKAL";
             case "arch":
                 if (it.vhs) return Store.rentLeft(it) > 0 ? "VHS · UDLEJET TIL DIG" : "VHS · LEDIG PÅ HYLDEN";
@@ -497,7 +500,7 @@ public class RetroView extends View {
             text(c, TABS[tab], sx + 50, sy + sh - 70, serif, 60, CREAM, Paint.Align.LEFT);
             return;
         }
-        String chip = "rvch".equals(it.kind) ? "RV · PAL" : "pxch".equals(it.kind) ? "PLEX TV" : "local".equals(it.kind) ? "LOKAL" : "live".equals(it.kind) ? "HLS/M3U" : "plex".equals(it.kind) && !it.vhs ? "PLEX" : it.vhs ? "VHS · PAL" : "arch".equals(it.kind) ? "PAL-B/G" : "RV OS";
+        String chip = "rvch".equals(it.kind) ? "RV · PAL" : "pxch".equals(it.kind) ? "PLEX TV" : "inf".equals(it.kind) ? "∞ TV" : "ytch".equals(it.kind) ? "DK · TV" : "local".equals(it.kind) ? "LOKAL" : "live".equals(it.kind) ? "HLS/M3U" : "plex".equals(it.kind) && !it.vhs ? "PLEX" : it.vhs ? "VHS · PAL" : "arch".equals(it.kind) ? "PAL-B/G" : "RV OS";
         tp.setTypeface(condB); tp.setTextSize(22);
         float cw = tp.measureText(chip) + 28;
         rf.set(sx + sw - cw - 24, sy + 22, sx + sw - 24, sy + 58);
@@ -614,7 +617,7 @@ public class RetroView extends View {
         p.setShader(null); p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(foc ? 4 : 1.5f); p.setColor(foc ? GOLD : 0xFF2A3445);
         c.drawRoundRect(rf, vhs ? 6 : 14, vhs ? 6 : 14, p); p.setStyle(Paint.Style.FILL);
-        if ("live".equals(it.kind) || "rvch".equals(it.kind) || "pxch".equals(it.kind)) {
+        if ("live".equals(it.kind) || "rvch".equals(it.kind) || "pxch".equals(it.kind) || "inf".equals(it.kind) || "ytch".equals(it.kind)) {
             boolean rv = "rvch".equals(it.kind);
             rf.set(x + 10, y + 10, x + (rv ? 82 : 70), y + 42); p.setColor(rv ? 0xE0B8432F : 0xCC000000); c.drawRoundRect(rf, 6, 6, p);
             text(c, rv ? "RV" + it.num : String.format(Locale.US, "%02d", it.num), rf.centerX(), y + 35, condB, 24, CREAM, Paint.Align.CENTER);
