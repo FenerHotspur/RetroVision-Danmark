@@ -107,7 +107,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override public void onFocusChange(Item it) {
         stopPreview();
         if (!Store.preview() || it == null || v.overlayOpen() || isFinishing()) return;
-        if (!"rvch".equals(it.kind) && !"live".equals(it.kind)) return;
+        if (!"rvch".equals(it.kind) && !"live".equals(it.kind) && !"pxch".equals(it.kind)) return;
         final long tk = pvTok;
         pvStart = () -> startPreview(it, tk);
         h.postDelayed(pvStart, 1500);
@@ -125,6 +125,11 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                     else if ("plex".equals(s.it.kind)) url = Plex.playUrl(s.it);
                     else url = s.it.url;
                     seek = System.currentTimeMillis() - s.start;
+                } else if ("pxch".equals(it.kind)) {
+                    Schedule.Slot s = PlexTV.at(it.id, System.currentTimeMillis());
+                    if (s == null) return;
+                    url = Plex.playUrl(s.it);
+                    seek = System.currentTimeMillis() - s.start + s.seek;
                 } else url = it.url;
                 final String u = url;
                 final long sk = seek;
@@ -235,6 +240,10 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 return;
             }
             if (!Store.kid() && openLive(n)) return;
+            if (!Store.kid()) {
+                List<Item> px = PlexTV.known();
+                for (int k = 0; k < px.size(); k++) if (px.get(k).num == n) { play(px, k); return; }
+            }
             v.toast("Kanal " + n + " findes ikke");
         };
         h.postDelayed(digitRun, 1500);
@@ -263,7 +272,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         if (items != null) for (java.util.Iterator<String> it = items.keys(); it.hasNext(); ) {
             JSONObject e = items.optJSONObject(it.next());
             long ms = e.optLong("ms");
-            boolean ch = "rvch".equals(e.optString("k")) || "live".equals(e.optString("k"));
+            boolean ch = "rvch".equals(e.optString("k")) || "live".equals(e.optString("k")) || "pxch".equals(e.optString("k"));
             if (ch && ms > bestc) { bestc = ms; bestCh = e.optString("t"); }
             if (!ch) { films++; if (ms > best) { best = ms; bestT = e.optString("t"); } }
         }
@@ -372,6 +381,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 break;
             case T_LIVE:
                 l.add(async(t, "RetroVision-kanaler", false, this::rvChannels, "Kanalerne kunne ikke planlægges"));
+                if (Plex.configured() && !Store.kid()) l.add(async(t, "Plex TV · dine film og serier døgnet rundt", false, PlexTV::channels, "Ingen film- eller TV-biblioteker på din Plex"));
                 l.add(asyncRows(t, "Kanaler", this::liveRows));
                 Row src = new Row("Guide & kilde");
                 src.items.add(Item.action("guide", "TV-guide", "Programoversigt", "▦"));
@@ -477,7 +487,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.4", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.5", "i"));
                 l.add(s);
                 l.add(profileRow());
                 Row r2 = new Row("Fjernbetjening & guide");
@@ -581,6 +591,15 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 play(list, idx);
                 break;
             }
+            case "pxch": {
+                Row r = v.curRow();
+                List<Item> list = new ArrayList<>();
+                int idx = 0;
+                if (r != null) for (Item x : r.items) { if ("pxch".equals(x.kind)) { if (x == it) idx = list.size(); list.add(x); } }
+                if (list.isEmpty()) list.add(it);
+                play(list, idx);
+                break;
+            }
             case "live": {
                 Row r = v.curRow();
                 List<Item> list = new ArrayList<>();
@@ -633,6 +652,11 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         } else if ("rvch".equals(it.kind)) {
             b.add("SE KANAL"); b.add("TV-GUIDE"); b.add("LUK");
             v.openOverlay(it, b, rvNote(it));
+            return;
+        } else if ("pxch".equals(it.kind)) {
+            b.add("SE KANAL"); b.add("TV-GUIDE"); b.add("LUK");
+            List<Schedule.Slot> nx = PlexTV.peek(it.id, System.currentTimeMillis(), 2);
+            v.openOverlay(it, b, nx.isEmpty() ? "Kanal " + it.num + " · Plex · døgnet rundt" : "Nu: " + nx.get(0).it.title + (nx.size() > 1 ? "  ·  Kl. " + hm(nx.get(1).start) + ": " + nx.get(1).it.title : ""));
             return;
         } else if ("live".equals(it.kind)) {
             b.add("SE KANAL");
@@ -1091,6 +1115,14 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 i.add(lab[k] + hm(l.get(k).start) + "–" + hm(l.get(k).end));
                 i.add(l.get(k).it.title);
             }
+            return i;
+        }
+        if (it != null && "pxch".equals(it.kind)) {
+            Info i = new Info("NU & NÆSTE", String.valueOf(it.num));
+            List<Schedule.Slot> l = PlexTV.peek(it.id, now, 3);
+            if (l.isEmpty()) return i.add("Programmet planlægges…").add("Kilde: din Plex · " + Store.plexName());
+            String[] lab = {"NU ", "NÆSTE ", "DEREFTER "};
+            for (int k = 0; k < l.size(); k++) { i.add(lab[k] + hm(l.get(k).start) + "–" + hm(l.get(k).end)); i.add(l.get(k).it.title); }
             return i;
         }
         if (it != null && "live".equals(it.kind)) {

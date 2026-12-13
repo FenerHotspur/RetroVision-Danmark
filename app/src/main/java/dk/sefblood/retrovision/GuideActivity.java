@@ -28,7 +28,7 @@ public class GuideActivity extends Activity {
 
     static final long SPAN = 3 * 3_600_000L, STEP = 1_800_000L;
     final List<GRow> rows = new ArrayList<>();
-    final List<Item> rvList = new ArrayList<>();
+    final List<Item> rvList = new ArrayList<>(), pxList = new ArrayList<>();
     final Handler h = new Handler(Looper.getMainLooper());
     int r, pi;
     long winStart;
@@ -65,6 +65,21 @@ public class GuideActivity extends Activity {
                 if (g.progs.isEmpty()) { P p = new P(); p.title = "Ingen forbindelse til programarkivet"; p.start = from; p.end = to; g.progs.add(p); }
                 out.add(g);
             }
+            List<Item> pxs = new ArrayList<>();
+            if (!Store.kid() && Plex.configured()) {
+                List<Item> chs = PlexTV.known();
+                if (chs.isEmpty()) try { chs = PlexTV.channels(); } catch (Exception ignored) { }
+                for (Item ch : chs) {
+                    GRow g = new GRow();
+                    g.ch = ch;
+                    try {
+                        for (Schedule.Slot s : PlexTV.range(ch.id, from, to)) { P p = new P(); p.title = s.it.title; p.desc = s.it.sub.isEmpty() ? s.it.desc : s.it.sub + " · " + s.it.desc; p.start = s.start; p.end = s.end; g.progs.add(p); }
+                    } catch (Exception ignored) { }
+                    if (g.progs.isEmpty()) continue;
+                    pxs.add(ch);
+                    out.add(g);
+                }
+            }
             if (!Store.kid()) {
                 for (Item ch : live) {
                     String k = Epg.keyFor(ch);
@@ -78,6 +93,7 @@ public class GuideActivity extends Activity {
             h.post(() -> {
                 rows.clear(); rows.addAll(out);
                 rvList.clear(); rvList.addAll(rvs);
+                pxList.clear(); pxList.addAll(pxs);
                 status = rows.size() <= 3 && !Store.kid() ? "Tilføj en XMLTV-guide under LIVE TV → Guide & kilde for at se M3U-kanalernes programmer" : "";
                 r = 0;
                 pi = indexAt(System.currentTimeMillis());
@@ -138,6 +154,7 @@ public class GuideActivity extends Activity {
     void play() {
         Item ch = rows.get(r).ch;
         if ("rvch".equals(ch.kind)) { PlayerActivity.start(this, rvList, Math.max(0, rvList.indexOf(ch))); return; }
+        if ("pxch".equals(ch.kind)) { PlayerActivity.start(this, pxList, Math.max(0, pxList.indexOf(ch))); return; }
         List<Item> l = new ArrayList<>(live);
         int i = l.indexOf(ch);
         PlayerActivity.start(this, l, Math.max(0, i));

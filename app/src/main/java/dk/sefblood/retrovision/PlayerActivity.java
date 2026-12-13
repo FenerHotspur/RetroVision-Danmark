@@ -47,7 +47,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     boolean live, prepared, triedTranscode, paused;
     boolean mode43;
     long startAt, loadStarted, token;
-    boolean rv, offAir, interlude;
+    boolean rv, px, offAir, interlude;
+    long tcAt;
+    boolean pxOn() { return px; }
     Schedule.Slot slot;
     final List<String[]> subSrc = new ArrayList<>();
     int subSel = -1;
@@ -89,7 +91,12 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             prepared = true;
             osd.loading = false; osd.buffering = false;
             if (adMode) { vv.start(); paused = false; osd.invalidate(); return; }
-            if (rv && slot != null) {
+            if (px && slot != null) {
+                long off = System.currentTimeMillis() - slot.start + slot.seek - tcAt;
+                int dur = vv.getDuration();
+                if (dur > 0 && off > dur - 5000) { tunePx(); return; }
+                if (off > 3000) vv.seekTo((int) off);
+            } else if (rv && slot != null) {
                 long off = System.currentTimeMillis() - slot.start;
                 int dur = vv.getDuration();
                 if (dur > 0 && off > dur - 5000) { interlude(); return; }
@@ -101,6 +108,12 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         });
         vv.setOnErrorListener((mp, what, extra) -> {
             if (adMode) { adMode = false; try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; osd.invalidate(); return true; }
+            if (px && slot != null && !triedTranscode) {
+                triedTranscode = true; osd.flash("Skifter til Plex-omkodning…");
+                tcAt = Math.max(0, System.currentTimeMillis() - slot.start + slot.seek);
+                open(Plex.transcodeUrl(slot.it) + "&offset=" + tcAt / 1000);
+                return true;
+            }
             if ("plex".equals(cur.kind) && !triedTranscode) { triedTranscode = true; osd.flash("Skifter til Plex-omkodning…"); open(Plex.transcodeUrl(cur)); return true; }
             fail("Kilden kunne ikke afspilles (" + what + "/" + extra + ")");
             return true;
@@ -114,6 +127,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         vv.setOnCompletionListener(mp -> {
             if (rv && adMode) { adMode = false; prepared = false; nextBreakItem(); return; }
             if (rv) { interlude(); return; }
+            if (px) { osd.zap(); Sfx.noise(260); tunePx(); return; }
             if (live) { fail("Udsendelsen stoppede"); return; }
             save(true);
             finish();
@@ -129,6 +143,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (lastTick > 0 && prepared && !paused) acc += t - lastTick;
             lastTick = t;
             if (acc >= 30_000) flush();
+            if (px && prepared && slot != null && System.currentTimeMillis() >= slot.end) {   // next title on the Plex channel
+                prepared = false; osd.zap(); Sfx.noise(260); tunePx();
+            }
             if (adMode && slot != null && slot.end - System.currentTimeMillis() < 8_000) {   // wrap up the break with the channel ident
                 adMode = false; prepared = false; ident = true;
                 try { vv.stopPlayback(); } catch (Exception ignored) { }
@@ -143,16 +160,19 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         cur = list.get(idx);
         live = "live".equals(cur.kind);
         rv = "rvch".equals(cur.kind);
+        px = "pxch".equals(cur.kind);
+        tcAt = 0;
         prepared = false; triedTranscode = false; paused = false; offAir = false; interlude = false; slot = null;
         Sfx.toneOff();
         subSrc.clear(); subSel = -1; cues = null;
         osd.reset();
         token++;
         startAt = 0;
-        if (live || rv) { osd.zap(); Sfx.noise(320); }
+        if (live || rv || px) { osd.zap(); Sfx.noise(320); }
         if (live) Store.pushLive(cur);
         loadStarted = SystemClock.uptimeMillis();
         if (rv) { tuneRv(); return; }
+        if (px) { tunePx(); return; }
         startAt = Store.resumePos(cur);
         if (startAt == 0 && "plex".equals(cur.kind)) startAt = cur.offset;
         final long tk = token;
@@ -195,6 +215,27 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                     slot = s;
                     subSrc.clear(); subSrc.addAll(subs); subSel = -1; cues = null; autoSub();
                     open(url);
+                });
+            } catch (Exception e) {
+                h.post(() -> { if (tk == token) fail(e.getMessage() == null ? "Kanalen kunne ikke stilles ind" : e.getMessage()); });
+            }
+        });
+    }
+
+    /** Plex channel: join whatever the channel's programme says is on now, mid-film. */
+    void tunePx() {
+        final long tk = ++token;
+        prepared = false; triedTranscode = false; tcAt = 0;
+        osd.loading = true;
+        Net.IO.execute(() -> {
+            try {
+                Schedule.Slot s = PlexTV.at(cur.id, System.currentTimeMillis());
+                if (s == null) throw new Exception("Kanalen har intet program lige nu");
+                h.post(() -> {
+                    if (tk != token) return;
+                    slot = s;
+                    subSrc.clear(); subSel = -1; cues = null;
+                    open(Plex.playUrl(s.it));
                 });
             } catch (Exception e) {
                 h.post(() -> { if (tk == token) fail(e.getMessage() == null ? "Kanalen kunne ikke stilles ind" : e.getMessage()); });
@@ -303,7 +344,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     }
 
     void zap(int d) {
-        if (!(live || rv) || list.size() < 2) return;
+        if (!(live || rv || px) || list.size() < 2) return;
         idx = (idx + d + list.size()) % list.size();
         start();
     }
@@ -319,7 +360,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (e.getAction() != KeyEvent.ACTION_DOWN) return k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU || super.dispatchKeyEvent(e);
-        if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 && (live || rv) && !menu) {
+        if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 && (live || rv || px) && !menu) {
             if (digitBuf.length() < 3) digitBuf += (char) ('0' + k - KeyEvent.KEYCODE_0);
             digitAt = SystemClock.uptimeMillis();
             osd.show();
@@ -351,15 +392,15 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 if (osd.error) { start(); return true; }
                 if (offAir || interlude) { osd.show(); return true; }
                 if (!prepared) return true;
-                if ((live || rv) && !paused && k != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { osd.show(); return true; }
+                if ((live || rv || px) && !paused && k != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { osd.show(); return true; }
                 togglePause();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY: if (paused) togglePause(); return true;
             case KeyEvent.KEYCODE_MEDIA_PAUSE: if (!paused) togglePause(); return true;
             case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND: seek(-15_000); return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: seek(30_000); return true;
-            case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_CHANNEL_UP: if (live || rv) zap(1); else osd.show(); return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_CHANNEL_DOWN: if (live || rv) zap(-1); else osd.show(); return true;
+            case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_CHANNEL_UP: if (live || rv || px) zap(1); else osd.show(); return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_CHANNEL_DOWN: if (live || rv || px) zap(-1); else osd.show(); return true;
             case KeyEvent.KEYCODE_MENU: case KeyEvent.KEYCODE_INFO: case KeyEvent.KEYCODE_CAPTIONS: menu = true; menuRow = 0; osd.show(); return true;
             case KeyEvent.KEYCODE_MEDIA_NEXT: zap(1); return true;
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS: zap(-1); return true;
@@ -531,16 +572,17 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 c.drawRect(0, 760, w, 1080, p); p.setShader(null);
                 p.setShader(new LinearGradient(0, 0, 0, 200, 0xCC000000, 0x00000000, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, w, 200, p); p.setShader(null);
-                String badge = rv ? "● RETROVISION · KANAL RV" + cur.num : live ? "● LIVE · KANAL " + String.format(Locale.US, "%02d", cur.num) : "plex".equals(cur.kind) ? "PLEX" : cur.vhs ? "VHS · PAL" : "RETRO-ARKIV";
+                String badge = pxOn() ? "● PLEX TV · KANAL " + cur.num : rv ? "● RETROVISION · KANAL RV" + cur.num : live ? "● LIVE · KANAL " + String.format(Locale.US, "%02d", cur.num) : "plex".equals(cur.kind) ? "PLEX" : cur.vhs ? "VHS · PAL" : "RETRO-ARKIV";
                 text(c, badge, 80, 90, condB, 28, live ? 0xFFFF8A7E : 0xFFE8B04A, Paint.Align.LEFT);
                 text(c, "RETROVISION DANMARK", w - 80, 90, serif, 30, 0xCCF3E6C8, Paint.Align.RIGHT);
                 java.text.SimpleDateFormat hmF = new java.text.SimpleDateFormat("HH:mm", Locale.US);
-                String title = rv && slot != null ? slot.it.title : cur.title;
-                String sub = rv && slot != null ? cur.title + "  ·  " + hmF.format(new java.util.Date(slot.start)) + "–" + hmF.format(new java.util.Date(slot.end)) : cur.sub;
+                String title = (rv || pxOn()) && slot != null ? slot.it.title : cur.title;
+                String sub = pxOn() && slot != null ? cur.title + "  ·  " + (slot.it.sub.isEmpty() ? "" : slot.it.sub + "  ·  ") + hmF.format(new java.util.Date(slot.start)) + "–" + hmF.format(new java.util.Date(slot.end))
+                        : rv && slot != null ? cur.title + "  ·  " + hmF.format(new java.util.Date(slot.start)) + "–" + hmF.format(new java.util.Date(slot.end)) : cur.sub;
                 if (live) { Epg.Prog pn = Epg.now(cur, System.currentTimeMillis()); if (pn != null) sub = "NU " + hmF.format(new java.util.Date(pn.start)) + "–" + hmF.format(new java.util.Date(pn.end)) + " · " + pn.title; }
                 text(c, title, 80, 930, serif, 56, 0xFFF3E6C8, Paint.Align.LEFT);
                 text(c, sub, 82, 975, cond, 28, 0xFFB9BFC9, Paint.Align.LEFT);
-                if (rv && slot != null) {
+                if ((rv || pxOn()) && slot != null) {
                     long tn = System.currentTimeMillis();
                     rf.set(80, 1010, w - 80, 1020); p.setColor(0x55FFFFFF); c.drawRoundRect(rf, 5, 5, p);
                     rf.set(80, 1010, 80 + (w - 160) * Math.min(1f, (tn - slot.start) / (float) (slot.end - slot.start)), 1020); p.setColor(0xFFE5483B); c.drawRoundRect(rf, 5, 5, p);
@@ -580,7 +622,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (!digitBuf.isEmpty()) {
                 text(c, digitBuf + (digitBuf.length() < 3 ? "–" : ""), w - 90, 200, condB, 110, 0xFF4CE07A, Paint.Align.RIGHT);
                 anim = true;
-            } else if ((live || rv) && now - zapAt < 3000 && !error) {
+            } else if ((live || rv || pxOn()) && now - zapAt < 3000 && !error) {
                 text(c, rv ? "RV" + cur.num : String.format(Locale.US, "%02d", cur.num), w - 90, 200, condB, 110, 0xFF4CE07A, Paint.Align.RIGHT);
                 anim = true;
             }

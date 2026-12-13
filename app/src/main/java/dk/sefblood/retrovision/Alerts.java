@@ -85,6 +85,10 @@ public final class Alerts {
                     if ("rvch".equals(ch.kind)) {
                         for (int i = 0; i < Schedule.IDS.length; i++) list.add(Schedule.channel(i));
                         idx = Schedule.index(ch.id);
+                    } else if ("pxch".equals(ch.kind)) {
+                        list.addAll(PlexTV.known());
+                        for (int i = 0; i < list.size(); i++) if (list.get(i).id.equals(ch.id)) idx = i;
+                        if (idx == 0 && (list.isEmpty() || !list.get(0).id.equals(ch.id))) { list.clear(); list.add(ch); }
                     } else {
                         list.addAll(GuideActivity.live);
                         for (int i = 0; i < list.size(); i++) if (list.get(i).id.equals(ch.id)) idx = i;

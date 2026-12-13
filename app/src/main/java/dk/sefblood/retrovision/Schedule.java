@@ -18,7 +18,7 @@ public final class Schedule {
     public static final int OPEN_H = 6, CLOSE_H = 1;
     static final Map<String, List<Slot>> days = Collections.synchronizedMap(new HashMap<>());
 
-    public static class Slot { public Item it; public long start, end; }
+    public static class Slot { public Item it; public long start, end, seek; }
 
     public static int index(String id) { for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(id)) return i; return 0; }
 
