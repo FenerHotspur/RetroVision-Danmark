@@ -10,10 +10,11 @@ import java.util.Random;
 
 /** RetroVision's own channels: a deterministic daily programme from archive titles, 06:00–01:00, closed at night. */
 public final class Schedule {
-    public static final String[] IDS = {"rv1", "rv2", "rv3"};
-    public static final String[] NAMES = {"RetroVision Bio", "RetroVision TV", "RetroVision Tegnefilm"};
+    public static final String[] IDS = {"rv1", "rv2", "rv3", "rv4"};
+    public static final String[] NAMES = {"RetroVision Bio", "RetroVision TV", "RetroVision Tegnefilm", "Min kanal"};
     static final String[] Q = {"collection:feature_films", "collection:classic_tv", "collection:classic_cartoons"};
-    static final long[] DEF = {85 * 60_000L, 28 * 60_000L, 8 * 60_000L};
+    static final long[] DEF = {85 * 60_000L, 28 * 60_000L, 8 * 60_000L, 85 * 60_000L};
+    static final Map<String, Integer> poolHash = Collections.synchronizedMap(new HashMap<>());
     public static final int OPEN_H = 6, CLOSE_H = 1;
     static final Map<String, List<Slot>> days = Collections.synchronizedMap(new HashMap<>());
 
@@ -24,7 +25,7 @@ public final class Schedule {
     public static Item channel(int i) {
         Item it = new Item();
         it.kind = "rvch"; it.id = IDS[i]; it.title = NAMES[i]; it.num = i + 1; it.group = "RetroVision";
-        it.sub = "Egen kanal · sender 06:00–01:00";
+        it.sub = i == 3 ? "Dine favoritter · døgnet rundt" : "Egen kanal · sender 06:00–01:00";
         return it;
     }
 
@@ -49,9 +50,19 @@ public final class Schedule {
 
     public static List<Slot> day(int ch, long start) throws Exception {
         String k = ch + ":" + start;
+        List<Item> pool;
+        if (ch == 3) {
+            pool = new ArrayList<>();
+            for (Item f : Store.favs()) if ("arch".equals(f.kind) || "local".equals(f.kind) || ("plex".equals(f.kind) && !"show".equals(f.plexType))) { Item c = f.copy(); c.vhs = false; pool.add(c); }
+            int hsh = pool.toString().length() * 31 + pool.size();
+            for (Item f : pool) hsh = hsh * 31 + f.key().hashCode();
+            Integer old = poolHash.put(k, hsh);
+            if (old != null && old != hsh) days.remove(k);
+            if (pool.isEmpty()) throw new Exception("Gem favoritter (film eller Plex) for at fylde din kanal");
+        } else pool = null;
         List<Slot> d = days.get(k);
         if (d != null) return d;
-        List<Item> pool = Archive.search(Q[ch], "downloads desc", 150, NAMES[ch], false);
+        if (pool == null) pool = Archive.search(Q[ch], "downloads desc", 150, NAMES[ch], false);
         if (pool.isEmpty()) throw new Exception("Programarkivet er tomt");
         List<Item> l = new ArrayList<>(pool);
         Collections.shuffle(l, new Random(start / 3_600_000L * 31 + ch));

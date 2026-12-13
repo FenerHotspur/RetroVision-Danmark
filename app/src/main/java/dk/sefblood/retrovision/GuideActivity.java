@@ -56,6 +56,7 @@ public class GuideActivity extends Activity {
             for (int i = 0; i < Schedule.IDS.length; i++) {
                 if (Store.kid() && i != 2) continue;
                 GRow g = new GRow();
+                if (i == 3 && Store.favs().isEmpty()) continue;
                 g.ch = Schedule.channel(i);
                 rvs.add(g.ch);
                 try {
@@ -120,7 +121,11 @@ public class GuideActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: {
                 long now = System.currentTimeMillis();
                 if (p != null && p.start <= now && now < p.end) play();
-                else if (p != null) { flash = "Starter kl. " + hm(p.start) + " · vælg den når den sendes"; flashAt = SystemClock.uptimeMillis(); }
+                else if (p != null && p.start > now) {
+                    boolean on = Store.toggleReminder(rows.get(r).ch, p.title, p.start);
+                    flash = on ? "⏰ Påmindelse sat · kl. " + hm(p.start) : "Påmindelse fjernet";
+                    flashAt = SystemClock.uptimeMillis();
+                }
                 break;
             }
             default: return super.dispatchKeyEvent(e);
@@ -210,7 +215,8 @@ public class GuideActivity extends Activity {
                     p.setColor(foc ? 0xFFE8B04A : on ? 0xFF22304A : 0xFF151D2C);
                     c.drawRoundRect(rf, 8, 8, p);
                     tp.setTypeface(condB); tp.setTextSize(23);
-                    text(c, ell(pr.title, b - a - 26), a + 14, y + 34, condB, 23, foc ? 0xFF15100A : 0xFFF3E6C8, Paint.Align.LEFT);
+                    boolean rem = pr.start > now && Store.hasReminder(g.ch.key(), pr.start);
+                    text(c, ell((rem ? "⏰ " : "") + pr.title, b - a - 26), a + 14, y + 34, condB, 23, foc ? 0xFF15100A : 0xFFF3E6C8, Paint.Align.LEFT);
                     tp.setTypeface(cond); tp.setTextSize(19);
                     if (b - a > 90) text(c, hm(pr.start), a + 14, y + 62, cond, 19, foc ? 0xFF3A2A10 : 0xFF8C94A3, Paint.Align.LEFT);
                 }
@@ -220,7 +226,7 @@ public class GuideActivity extends Activity {
                 p.setColor(0xFFE5483B); c.drawRect(nx - 1.5f, top + 16, nx + 1.5f, 1020, p);
             }
             p.setColor(0xF2070B12); c.drawRect(0, 1034, 1920, 1080, p);
-            String hint = !status.isEmpty() && !rows.isEmpty() ? status : "[▲ ▼] KANAL  ·  [◀ ▶] PROGRAM  ·  [OK] SE NU  ·  [TILBAGE] LUK";
+            String hint = !status.isEmpty() && !rows.isEmpty() ? status : "[▲ ▼] KANAL  ·  [◀ ▶] PROGRAM  ·  [OK] SE NU / SÆT PÅMINDELSE  ·  [TILBAGE] LUK";
             tp.setTypeface(cond); tp.setTextSize(21);
             text(c, ell(hint, 1800), 60, 1065, cond, 21, 0xFFB9BFC9, Paint.Align.LEFT);
             if (flash != null && SystemClock.uptimeMillis() - flashAt < 2500) {

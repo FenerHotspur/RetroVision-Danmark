@@ -37,7 +37,7 @@ import java.util.Map;
 import java.util.Random;
 
 /** Full-screen playback: archive films, live channels (with zapping) and Plex, with resume and a CRT OSD. */
-public class PlayerActivity extends Activity {
+public class PlayerActivity extends Activity implements Alerts.Shutdown {
     VideoView vv;
     Osd osd;
     FrameLayout root;
@@ -54,6 +54,9 @@ public class PlayerActivity extends Activity {
     List<Subs.Cue> cues;
     boolean menu;
     int menuRow;
+    boolean adMode, ident;
+    String digitBuf = "";
+    long digitAt, lastTick, acc;
 
     public static void start(Activity a, List<Item> l, int idx) {
         JSONArray arr = new JSONArray();
@@ -85,6 +88,7 @@ public class PlayerActivity extends Activity {
         vv.setOnPreparedListener(mp -> {
             prepared = true;
             osd.loading = false; osd.buffering = false;
+            if (adMode) { vv.start(); paused = false; osd.invalidate(); return; }
             if (rv && slot != null) {
                 long off = System.currentTimeMillis() - slot.start;
                 int dur = vv.getDuration();
@@ -96,6 +100,7 @@ public class PlayerActivity extends Activity {
             osd.show();
         });
         vv.setOnErrorListener((mp, what, extra) -> {
+            if (adMode) { adMode = false; try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; osd.invalidate(); return true; }
             if ("plex".equals(cur.kind) && !triedTranscode) { triedTranscode = true; osd.flash("Skifter til Plex-omkodning…"); open(Plex.transcodeUrl(cur)); return true; }
             fail("Kilden kunne ikke afspilles (" + what + "/" + extra + ")");
             return true;
@@ -107,6 +112,7 @@ public class PlayerActivity extends Activity {
             return false;
         });
         vv.setOnCompletionListener(mp -> {
+            if (rv && adMode) { adMode = false; prepared = false; nextBreakItem(); return; }
             if (rv) { interlude(); return; }
             if (live) { fail("Udsendelsen stoppede"); return; }
             save(true);
@@ -119,6 +125,15 @@ public class PlayerActivity extends Activity {
     void loop() {
         h.postDelayed(() -> {
             if (!prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) fail("Ingen forbindelse til kilden (tidsudløb)");
+            long t = SystemClock.uptimeMillis();
+            if (lastTick > 0 && prepared && !paused) acc += t - lastTick;
+            lastTick = t;
+            if (acc >= 30_000) flush();
+            if (adMode && slot != null && slot.end - System.currentTimeMillis() < 8_000) {   // wrap up the break with the channel ident
+                adMode = false; prepared = false; ident = true;
+                try { vv.stopPlayback(); } catch (Exception ignored) { }
+            }
+            if (!digitBuf.isEmpty() && t - digitAt > 1500) commitDigits();
             osd.invalidate();
             loop();
         }, cues != null ? 250 : 500);
@@ -170,12 +185,16 @@ public class PlayerActivity extends Activity {
                 int ch = Schedule.index(cur.id);
                 Schedule.Slot s = Schedule.at(ch, System.currentTimeMillis());
                 if (s == null) { h.post(() -> { if (tk == token) closedown(); }); return; }
-                Archive.Res r = Archive.resolve(s.it.id);
+                final String url;
+                final List<String[]> subs = new ArrayList<>();
+                if ("arch".equals(s.it.kind)) { Archive.Res r = Archive.resolve(s.it.id); url = r.url; subs.addAll(r.subs); }
+                else if ("plex".equals(s.it.kind)) url = Plex.playUrl(s.it);
+                else url = s.it.url;
                 h.post(() -> {
                     if (tk != token) return;
                     slot = s;
-                    subSrc.clear(); subSrc.addAll(r.subs); subSel = -1; cues = null; autoSub();
-                    open(r.url);
+                    subSrc.clear(); subSrc.addAll(subs); subSel = -1; cues = null; autoSub();
+                    open(url);
                 });
             } catch (Exception e) {
                 h.post(() -> { if (tk == token) fail(e.getMessage() == null ? "Kanalen kunne ikke stilles ind" : e.getMessage()); });
@@ -195,12 +214,57 @@ public class PlayerActivity extends Activity {
 
     /** Between programmes (or when a film ends before its slot): a classic pause card until the next one. */
     void interlude() {
-        interlude = true; prepared = false; osd.loading = false; osd.buffering = false;
+        interlude = true; adMode = false; ident = false; prepared = false; osd.loading = false; osd.buffering = false;
         try { vv.stopPlayback(); } catch (Exception ignored) { }
         final long tk = token;
         long wait = slot == null ? 0 : slot.end - System.currentTimeMillis();
-        h.postDelayed(() -> { if (tk == token && interlude && !isFinishing()) { interlude = false; osd.zap(); Sfx.noise(320); tuneRv(); } }, Math.max(500, wait + 500));
+        nextBreakItem();
+        h.postDelayed(() -> { if (tk == token && interlude && !isFinishing()) { interlude = false; adMode = false; ident = false; osd.zap(); Sfx.noise(320); tuneRv(); } }, Math.max(500, wait + 500));
         osd.show();
+    }
+
+    /** Fills the break: real vintage TV commercials from the archive, then the RetroVision ident just before the next programme. */
+    void nextBreakItem() {
+        long left = slot == null ? 0 : slot.end - System.currentTimeMillis();
+        if (left < 25_000) { ident = left > 2_500; osd.invalidate(); return; }
+        final long tk = token;
+        Net.IO.execute(() -> {
+            try {
+                List<Item> ads = Archive.search("collection:classic_tv_commercials", "downloads desc", 150, "Reklame", false);
+                if (ads.isEmpty()) return;
+                Archive.Res r = Archive.resolve(ads.get((int) (Math.random() * ads.size())).id);
+                h.post(() -> {
+                    if (tk != token || !interlude || isFinishing()) return;
+                    if (slot.end - System.currentTimeMillis() < 20_000) { ident = true; return; }
+                    adMode = true;
+                    open(r.url);
+                });
+            } catch (Exception ignored) { }   // no ads available: the pause card stays
+        });
+    }
+
+    void commitDigits() {
+        int n;
+        try { n = Integer.parseInt(digitBuf); } catch (Exception e) { n = -1; }
+        digitBuf = "";
+        for (int i = 0; i < list.size(); i++) if (list.get(i).num == n) { idx = i; start(); return; }
+        osd.flash("Kanal " + n + " findes ikke her");
+    }
+
+    void flush() {
+        if (acc <= 0) return;
+        Store.addWatch(cur, acc);
+        if (Store.kid()) Store.addKidUsed(acc);
+        acc = 0;
+        if (Store.kidOver()) finish();
+    }
+
+    @Override public void shutdown(Runnable after) {
+        try { vv.pause(); } catch (Exception ignored) { }
+        Sfx.toneOff();
+        osd.shutAt = SystemClock.uptimeMillis();
+        osd.invalidate();
+        h.postDelayed(after, 950);
     }
 
     void autoSub() {
@@ -255,12 +319,19 @@ public class PlayerActivity extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (e.getAction() != KeyEvent.ACTION_DOWN) return k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU || super.dispatchKeyEvent(e);
+        if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 && (live || rv) && !menu) {
+            if (digitBuf.length() < 3) digitBuf += (char) ('0' + k - KeyEvent.KEYCODE_0);
+            digitAt = SystemClock.uptimeMillis();
+            osd.show();
+            return true;
+        }
         if (menu) {
             switch (k) {
-                case KeyEvent.KEYCODE_DPAD_UP: menuRow = 0; break;
-                case KeyEvent.KEYCODE_DPAD_DOWN: menuRow = 1; break;
+                case KeyEvent.KEYCODE_DPAD_UP: menuRow = Math.max(0, menuRow - 1); break;
+                case KeyEvent.KEYCODE_DPAD_DOWN: menuRow = Math.min(2, menuRow + 1); break;
                 case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    if (menuRow == 0) { mode43 = !mode43; applyMode(); }
+                    if (menuRow == 2) { int m = Alerts.cycleSleep(); osd.flash(m == 0 ? "Sov-timer slået fra" : "TV'et slukker om " + m + " min"); }
+                    else if (menuRow == 0) { mode43 = !mode43; applyMode(); }
                     else if (!subSrc.isEmpty()) {
                         int n = subSel + (k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
                         if (n < -1) n = subSrc.size() - 1;
@@ -331,6 +402,7 @@ public class PlayerActivity extends Activity {
 
     @Override protected void onPause() {
         super.onPause();
+        flush();
         Sfx.toneOff();
         save(false);
         if (prepared && !paused) { try { vv.pause(); } catch (Exception ignored) { } paused = true; }
@@ -347,7 +419,7 @@ public class PlayerActivity extends Activity {
     class Osd extends View {
         boolean loading, buffering, error;
         String errText = "", flashText;
-        long shownAt, flashAt, zapAt, staticUntil;
+        long shownAt, flashAt, zapAt, staticUntil, shutAt;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), tp = new Paint(Paint.ANTI_ALIAS_FLAG), scan = new Paint();
         final Typeface serif = Typeface.create(Typeface.SERIF, Typeface.BOLD), cond = Typeface.create("sans-serif-condensed", Typeface.NORMAL), condB = Typeface.create("sans-serif-condensed", Typeface.BOLD);
         final Bitmap noise = Bitmap.createBitmap(192, 108, Bitmap.Config.ARGB_8888);
@@ -385,7 +457,7 @@ public class PlayerActivity extends Activity {
             float W = getWidth(), H = getHeight(), k = H / 1080f;
             c.save();
             if (offAir) drawTestCard(c, W, H);
-            else if (interlude) { p.setColor(0xFF0A0F18); c.drawRect(0, 0, W, H, p); }
+            else if (interlude && !adMode) { p.setColor(0xFF0A0F18); c.drawRect(0, 0, W, H, p); }
             if (error || now < staticUntil) {
                 for (int i = 0; i < px.length; i++) { int g = rnd.nextInt(200); px[i] = 0xFF000000 | g << 16 | g << 8 | g; }
                 noise.setPixels(px, 0, 192, 0, 0, 192, 108);
@@ -403,6 +475,13 @@ public class PlayerActivity extends Activity {
                 text(c, "Udsendelsen er slut for i dag · Godnat ☾", w / 2, 820, condB, 32, 0xFFE8B04A, Paint.Align.CENTER);
                 text(c, "Vi er tilbage kl. 06:00  ·  klokken er " + new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date()), w / 2, 868, cond, 28, 0xFFE6E0D2, Paint.Align.CENTER);
                 text(c, "[▲ ▼] SKIFT KANAL  ·  [TILBAGE] LUK", w / 2, 920, cond, 22, 0xFF8C94A3, Paint.Align.CENTER);
+                anim = true;
+            } else if (interlude && adMode) {
+                rf.set(70, 60, 330, 116); p.setColor(0xD0101826); c.drawRoundRect(rf, 12, 12, p);
+                text(c, "REKLAME", 200, 100, condB, 30, 0xFFE8B04A, Paint.Align.CENTER);
+                if (slot != null) text(c, cur.title + " fortsætter kl. " + new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date(slot.end)), w - 80, 100, cond, 26, 0xDDF3E6C8, Paint.Align.RIGHT);
+            } else if (interlude && ident) {
+                drawIdent(c, w, now);
                 anim = true;
             } else if (interlude) {
                 List<Schedule.Slot> nx = Schedule.peek(Schedule.index(cur.id), System.currentTimeMillis() + 1000, 2);
@@ -482,13 +561,13 @@ public class PlayerActivity extends Activity {
             }
             if (paused && !error) text(c, "❚❚  PAUSE", w / 2, 560, serif, 80, 0xEEF3E6C8, Paint.Align.CENTER);
             if (menu) {
-                rf.set(w - 700, 260, w - 80, 560);
+                rf.set(w - 700, 260, w - 80, 640);
                 p.setColor(0xF0101826); c.drawRoundRect(rf, 22, 22, p);
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0x88E8B04A); c.drawRoundRect(rf, 22, 22, p); p.setStyle(Paint.Style.FILL);
                 text(c, "INDSTILLINGER", w - 660, 320, condB, 30, 0xFFF3E6C8, Paint.Align.LEFT);
-                String[] lab = {"Billede", "Undertekster"};
-                String[] val = {mode43 ? "4:3 CRT" : "16:9", subSrc.isEmpty() ? "Ingen tilgængelige" : subSel < 0 ? "Fra" : subSrc.get(subSel)[0]};
-                for (int i = 0; i < 2; i++) {
+                String[] lab = {"Billede", "Undertekster", "Sov-timer"};
+                String[] val = {mode43 ? "4:3 CRT" : "16:9", subSrc.isEmpty() ? "Ingen tilgængelige" : subSel < 0 ? "Fra" : subSrc.get(subSel)[0], Alerts.sleepLabel()};
+                for (int i = 0; i < 3; i++) {
                     float yy = 390 + i * 80;
                     rf.set(w - 670, yy - 42, w - 110, yy + 22);
                     p.setColor(i == menuRow ? 0xFFE8B04A : 0xFF18212F); c.drawRoundRect(rf, 12, 12, p);
@@ -496,9 +575,12 @@ public class PlayerActivity extends Activity {
                     text(c, lab[i], w - 645, yy, condB, 28, tc, Paint.Align.LEFT);
                     text(c, "◀  " + val[i] + "  ▶", w - 135, yy, cond, 28, tc, Paint.Align.RIGHT);
                 }
-                text(c, "[▲ ▼] VÆLG  ·  [◀ ▶] SKIFT  ·  [OK] LUK", w - 390, 540, cond, 20, 0xFF8C94A3, Paint.Align.CENTER);
+                text(c, "[▲ ▼] VÆLG  ·  [◀ ▶] SKIFT  ·  [OK] LUK", w - 390, 620, cond, 20, 0xFF8C94A3, Paint.Align.CENTER);
             }
-            if ((live || rv) && now - zapAt < 3000 && !error) {
+            if (!digitBuf.isEmpty()) {
+                text(c, digitBuf + (digitBuf.length() < 3 ? "–" : ""), w - 90, 200, condB, 110, 0xFF4CE07A, Paint.Align.RIGHT);
+                anim = true;
+            } else if ((live || rv) && now - zapAt < 3000 && !error) {
                 text(c, rv ? "RV" + cur.num : String.format(Locale.US, "%02d", cur.num), w - 90, 200, condB, 110, 0xFF4CE07A, Paint.Align.RIGHT);
                 anim = true;
             }
@@ -510,8 +592,37 @@ public class PlayerActivity extends Activity {
                 text(c, flashText, w / 2, 191, condB, 30, 0xFFF3E6C8, Paint.Align.CENTER);
                 anim = true;
             }
+            if (shutAt > 0) drawOff(c, w, now);
             c.restore();
+            if (shutAt > 0) { postInvalidateOnAnimation(); return; }
             if (anim) postInvalidateDelayed(error || now < staticUntil ? 66 : 120);
+        }
+
+        /** RetroVision station ident between programmes. */
+        void drawIdent(Canvas c, float w, long now) {
+            p.setShader(null); p.setColor(0xFF06090F); c.drawRect(0, 0, w, 1080, p);
+            int[] bars = {0xFFC0C0C0, 0xFFC0C000, 0xFF00C0C0, 0xFF00C000, 0xFFC000C0, 0xFFC00000, 0xFF0000C0};
+            float t = (now % 4000) / 4000f, bw = 70;
+            for (int i = 0; i < 7; i++) {
+                float a = (float) (0.55 + 0.45 * Math.sin((t + i / 7f) * Math.PI * 2));
+                p.setColor(bars[i]); p.setAlpha((int) (255 * a));
+                c.drawRect(w / 2 - 245 + i * bw, 250, w / 2 - 245 + (i + 1) * bw - 6, 420, p);
+            }
+            p.setAlpha(255);
+            text(c, "RETROVISION", w / 2, 560, serif, 120, 0xFFF3E6C8, Paint.Align.CENTER);
+            text(c, "D A N M A R K", w / 2, 625, condB, 40, 0xFFE8B04A, Paint.Align.CENTER);
+            text(c, "RV" + cur.num + " · " + cur.title, w / 2, 720, cond, 32, 0xFFB9BFC9, Paint.Align.CENTER);
+            List<Schedule.Slot> nx = Schedule.peek(Schedule.index(cur.id), System.currentTimeMillis() + 15_000, 1);
+            if (!nx.isEmpty()) text(c, "Om lidt: " + nx.get(0).it.title, w / 2, 790, serif, 44, 0xFFF3E6C8, Paint.Align.CENTER);
+        }
+
+        /** Sleep timer: the picture collapses to a line and a dot, like an old set switching off. */
+        void drawOff(Canvas c, float w, long now) {
+            float k = Math.min(1f, (now - shutAt) / 900f);
+            p.setShader(null); p.setColor(0xFF000000);
+            float half = 540 * Math.min(1f, k / 0.5f);
+            c.drawRect(0, 0, w, half, p); c.drawRect(0, 1080 - half, w, 1080, p);
+            if (k > 0.5f) { float lw = w * (1 - (k - 0.5f) / 0.5f); c.drawRect(0, 537, w / 2 - lw / 2, 543, p); c.drawRect(w / 2 + lw / 2, 537, w, 543, p); }
         }
 
         void drawTestCard(Canvas c, float W, float H) {

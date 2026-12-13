@@ -33,6 +33,7 @@ public class RetroView extends View {
         void onTab(int tab);
         void onExit();
         Info info(int tab, Item it);
+        void onFocusChange(Item it);
     }
 
     public static class Info {
@@ -74,6 +75,11 @@ public class RetroView extends View {
     boolean ovBack, saver;
     long lastInput;
     Item rwItem; long rwAt;
+    Item previewItem, lastFocus;
+    boolean ovLocked;
+    String digitText = "";
+    long offAt;
+    final android.graphics.Path hole = new android.graphics.Path();
 
     Item ov; final List<String> ovBtns = new ArrayList<>(); int ovFocus; String ovNote = "";
     String toast; long toastUntil;
@@ -154,7 +160,12 @@ public class RetroView extends View {
         invalidate();
     }
 
-    public void closeOverlay() { ov = null; invalidate(); }
+    public void closeOverlay() { ov = null; ovLocked = false; invalidate(); }
+
+    /** Live preview: the hero screen is left open so the video playing behind this view shows through; overlays still draw on top. */
+    public void setPreview(Item it) { previewItem = it; invalidate(); }
+
+    public void shutdown() { offAt = SystemClock.uptimeMillis(); invalidate(); }
     public boolean overlayOpen() { return ov != null; }
 
     public void toast(String s) { toast = s; toastUntil = SystemClock.uptimeMillis() + 2800; invalidate(); postDelayed(this::invalidate, 2900); }
@@ -172,7 +183,7 @@ public class RetroView extends View {
                 case KeyEvent.KEYCODE_DPAD_RIGHT: ovFocus = Math.min(ovBtns.size() - 1, ovFocus + 1); break;
                 case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
                     if (!ovBtns.isEmpty()) host.onButton(ovBtns.get(ovFocus), ov); break;
-                case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_MENU: closeOverlay(); break;
+                case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_MENU: if (!ovLocked) closeOverlay(); break;
                 case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN: break;
                 default: return false;
             }
@@ -251,9 +262,21 @@ public class RetroView extends View {
     @Override protected void onDraw(Canvas c) {
         long now = SystemClock.uptimeMillis();
         boolean anim = false;
-        if (bg != null) c.drawBitmap(bg, 0, 0, null); else c.drawColor(BG);
         c.save();
         c.scale(getWidth() / (float) W, getHeight() / (float) H);
+        Item fNow = focused();
+        boolean pv = previewItem != null && previewItem == fNow && ov == null && !saver;
+        if (pv) {
+            hole.reset();
+            rf.set(76, 196, 1224, 624);
+            hole.addRoundRect(rf, 26, 26, android.graphics.Path.Direction.CW);
+            c.save();
+            if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutPath(hole); else c.clipPath(hole, android.graphics.Region.Op.DIFFERENCE);
+        }
+        rf.set(0, 0, W, H);
+        if (bg != null) c.drawBitmap(bg, null, rf, null); else { p.setShader(null); p.setColor(BG); c.drawRect(rf, p); }
+        if (pv) c.restore();
+        if (fNow != lastFocus) { lastFocus = fNow; final Item ff = fNow; post(() -> host.onFocusChange(ff)); }
         if (!saver && ov == null && rwItem == null && now - lastInput > SAVER_MS) saver = true;
         if (saver) {
             drawSaver(c, now);
@@ -264,7 +287,7 @@ public class RetroView extends View {
 
         drawTop(c);
         Item f = focused();
-        drawHero(c, f);
+        drawHero(c, f, pv);
         drawInfo(c, f);
         anim |= drawRows(c, now);
         drawFooter(c);
@@ -277,10 +300,12 @@ public class RetroView extends View {
             anim = true;
         }
         if (ov != null) drawOverlay(c);
+        if (!digitText.isEmpty()) text(c, digitText, 1204, 330, condB, 110, 0xFF4CE07A, Paint.Align.RIGHT);
         if (rwItem != null) { drawRewind(c, now); anim = true; }
         if (toast != null && now < toastUntil) drawToast(c);
         long boot = now - bootAt;
         if (boot < 900) { drawBoot(c, boot); anim = true; }
+        if (offAt > 0) { drawBoot(c, Math.max(0, 900 - (now - offAt))); anim = true; if (now - offAt > 900) { p.setColor(0xFF000000); c.drawRect(0, 0, W, H, p); } }
         c.restore();
         if (anim) postInvalidateOnAnimation();
     }
@@ -444,14 +469,15 @@ public class RetroView extends View {
         }
     }
 
-    void drawHero(Canvas c, Item it) {
+    void drawHero(Canvas c, Item it, boolean pv) {
         float x = 60, y = 180, w = 1180, h = 460;
+        if (pv) { c.save(); if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutPath(hole); else c.clipPath(hole, android.graphics.Region.Op.DIFFERENCE); }
         rf.set(x, y, x + w, y + h);
         p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF0E1522); c.drawRoundRect(rf, 34, 34, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(STROKE); c.drawRoundRect(rf, 34, 34, p);
         p.setStyle(Paint.Style.FILL);
         float sx = x + 16, sy = y + 16, sw = w - 32, sh = h - 32;
-        drawImage(c, it, sx, sy, sw, sh, 26, true);
+        if (pv) c.restore(); else drawImage(c, it, sx, sy, sw, sh, 26, true);
         rf.set(sx, sy, sx + sw, sy + sh);
         p.setShader(new LinearGradient(0, sy + sh * 0.3f, 0, sy + sh, 0x00000000, 0xF0050810, Shader.TileMode.CLAMP));
         c.drawRoundRect(rf, 26, 26, p);

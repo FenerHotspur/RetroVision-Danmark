@@ -121,6 +121,7 @@ public final class Store {
 
     // ---- VHS rentals
     public static void rent(Item it) {
+        countRental();
         JSONObject o = obj(pfx("rent"));
         try { o.put(it.key(), new JSONObject().put("it", it.toJson()).put("exp", System.currentTimeMillis() + RENT_MS).put("t", System.currentTimeMillis())); } catch (Exception ignored) { }
         put(pfx("rent"), o);
@@ -143,6 +144,60 @@ public final class Store {
         if (!dead.isEmpty()) put(pfx("rent"), o);
         return sorted(o, "t", "it");
     }
+
+    // ---- 1.3: preview, kids time, reminders, weekly stats
+    public static boolean preview() { return sp.getBoolean("prev", true); }
+    public static void setPreview(boolean b) { sp.edit().putBoolean("prev", b).apply(); }
+
+    public static int kidLimit() { return sp.getInt("klim", 0); }
+    public static void setKidLimit(int m) { sp.edit().putInt("klim", m).apply(); }
+    static String today() { return new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(new java.util.Date()); }
+    public static long kidUsed() { return today().equals(s("kday", "")) ? sp.getLong("kms", 0) : 0; }
+    public static void addKidUsed(long ms) { long u = kidUsed() + ms; sp.edit().putString("kday", today()).putLong("kms", u).apply(); }
+    public static boolean kidOver() { return kid() && kidLimit() > 0 && kidUsed() >= kidLimit() * 60_000L; }
+
+    public static JSONArray reminders() { return arr("rem"); }
+    public static boolean hasReminder(String chKey, long start) {
+        JSONArray a = arr("rem");
+        for (int i = 0; i < a.length(); i++) { JSONObject j = a.optJSONObject(i); if (j.optString("ck").equals(chKey) && j.optLong("st") == start) return true; }
+        return false;
+    }
+    public static boolean toggleReminder(Item ch, String title, long start) {
+        JSONArray a = arr("rem"), n = new JSONArray();
+        boolean removed = false;
+        for (int i = 0; i < a.length(); i++) { JSONObject j = a.optJSONObject(i); if (j.optString("ck").equals(ch.key()) && j.optLong("st") == start) removed = true; else n.put(j); }
+        if (!removed) try { n.put(new JSONObject().put("ck", ch.key()).put("ch", ch.toJson()).put("t", title).put("st", start)); } catch (Exception ignored) { }
+        put("rem", n);
+        return !removed;
+    }
+    /** Removes and returns reminders whose programme starts within the next minute (or started less than 10 minutes ago). */
+    public static List<JSONObject> takeDueReminders() {
+        JSONArray a = arr("rem"), n = new JSONArray();
+        List<JSONObject> due = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject j = a.optJSONObject(i);
+            long st = j.optLong("st");
+            if (st <= now + 60_000L) { if (st > now - 600_000L) due.add(j); } else n.put(j);
+        }
+        if (n.length() != a.length()) put("rem", n);
+        return due;
+    }
+
+    static String weekKey() { java.util.Calendar c = java.util.Calendar.getInstance(); return "wk" + c.get(java.util.Calendar.YEAR) + "_" + c.get(java.util.Calendar.WEEK_OF_YEAR); }
+    public static void addWatch(Item it, long ms) {
+        if (ms <= 0 || it == null) return;
+        JSONObject w = obj(pfx(weekKey()));
+        try {
+            w.put("total", w.optLong("total") + ms);
+            JSONObject items = w.optJSONObject("items"); if (items == null) { items = new JSONObject(); w.put("items", items); }
+            JSONObject e = items.optJSONObject(it.key()); if (e == null) { e = new JSONObject().put("t", it.title).put("k", it.kind); items.put(it.key(), e); }
+            e.put("ms", e.optLong("ms") + ms);
+        } catch (Exception ignored) { }
+        put(pfx(weekKey()), w);
+    }
+    public static void countRental() { JSONObject w = obj(pfx(weekKey())); try { w.put("rents", w.optInt("rents") + 1); } catch (Exception ignored) { } put(pfx(weekKey()), w); }
+    public static JSONObject week() { return obj(pfx(weekKey())); }
 
     // ---- live channel history
     public static void pushLive(Item it) {

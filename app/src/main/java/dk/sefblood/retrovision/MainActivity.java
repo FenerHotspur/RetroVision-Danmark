@@ -34,7 +34,7 @@ import java.util.function.Consumer;
 
 import static dk.sefblood.retrovision.RetroView.*;
 
-public class MainActivity extends Activity implements RetroView.Host {
+public class MainActivity extends Activity implements RetroView.Host, Alerts.Shutdown {
     RetroView v;
     final Handler h = new Handler(Looper.getMainLooper());
     @SuppressWarnings("unchecked")
@@ -44,6 +44,12 @@ public class MainActivity extends Activity implements RetroView.Host {
     String liveState = "indlæses…";
     Row searchRow;
     long pinSession;
+    android.view.TextureView pvView;
+    android.media.MediaPlayer pm;
+    android.view.Surface pvSurface;
+    long pvTok;
+    Runnable pvStart, digitRun;
+    String digits = "";
 
     static final String Q_FILM = "collection:feature_films";
 
@@ -52,13 +58,121 @@ public class MainActivity extends Activity implements RetroView.Host {
         Store.init(this);
         for (int i = 0; i < data.length; i++) data[i] = new ArrayList<>();
         v = new RetroView(this, this);
-        setContentView(v);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(0xFF000000);
+        pvView = new android.view.TextureView(this);
+        root.addView(pvView, new android.widget.FrameLayout.LayoutParams(1, 1));
+        root.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        root.addOnLayoutChangeListener((vw, l, tp, r, bt, ol, ot, or, ob) -> {
+            float kx = (r - l) / 1920f, ky = (bt - tp) / 1080f;
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(Math.round(1148 * kx), Math.round(428 * ky));
+            lp.leftMargin = Math.round(76 * kx); lp.topMargin = Math.round(196 * ky);
+            if (pvView.getWidth() != lp.width || pvView.getHeight() != lp.height) pvView.post(() -> pvView.setLayoutParams(lp));
+        });
+        setContentView(root);
         v.requestFocus();
+        Alerts.start();
         v.setVisible(Store.kid() ? KIDS : ADULT);
         load(T_NOW);
         if (!Store.kid()) load(T_LIVE);
         Remote.start(this::remoteText);
         if (Store.profiles().length() > 1) h.postDelayed(this::pickProfile, 950);
+        handlePlayIntent(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); handlePlayIntent(i); }
+
+    /** Opened from the Android TV home screen: play the chosen channel or title straight away. */
+    void handlePlayIntent(Intent i) {
+        if (i == null || i.getStringExtra("play") == null) return;
+        try {
+            Item it = Item.fromJson(new JSONObject(i.getStringExtra("play")));
+            i.removeExtra("play");
+            if ("rvch".equals(it.kind)) {
+                List<Item> l = new ArrayList<>();
+                for (int k = 0; k < Schedule.IDS.length; k++) l.add(Schedule.channel(k));
+                h.postDelayed(() -> play(l, Schedule.index(it.id)), 400);
+            } else h.postDelayed(() -> play(single(it), 0), 400);
+        } catch (Exception ignored) { }
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        stopPreview();
+    }
+
+    @Override public void shutdown(Runnable after) { stopPreview(); v.shutdown(); h.postDelayed(after, 950); }
+
+    // ------------------------------------------------------------------ live preview in the hero screen
+    @Override public void onFocusChange(Item it) {
+        stopPreview();
+        if (!Store.preview() || it == null || v.overlayOpen() || isFinishing()) return;
+        if (!"rvch".equals(it.kind) && !"live".equals(it.kind)) return;
+        final long tk = pvTok;
+        pvStart = () -> startPreview(it, tk);
+        h.postDelayed(pvStart, 1500);
+    }
+
+    void startPreview(Item it, long tk) {
+        Net.IO.execute(() -> {
+            try {
+                String url;
+                long seek = 0;
+                if ("rvch".equals(it.kind)) {
+                    Schedule.Slot s = Schedule.at(Schedule.index(it.id), System.currentTimeMillis());
+                    if (s == null) return;
+                    if ("arch".equals(s.it.kind)) url = Archive.resolve(s.it.id).url;
+                    else if ("plex".equals(s.it.kind)) url = Plex.playUrl(s.it);
+                    else url = s.it.url;
+                    seek = System.currentTimeMillis() - s.start;
+                } else url = it.url;
+                final String u = url;
+                final long sk = seek;
+                h.post(() -> playPreview(it, u, sk, tk));
+            } catch (Exception ignored) { }
+        });
+    }
+
+    void playPreview(Item it, String url, long seek, long tk) {
+        if (tk != pvTok || !pvView.isAvailable() || isFinishing()) return;
+        try {
+            pm = new android.media.MediaPlayer();
+            pvSurface = new android.view.Surface(pvView.getSurfaceTexture());
+            pm.setSurface(pvSurface);
+            pm.setVolume(0f, 0f);
+            Map<String, String> hd = new java.util.HashMap<>();
+            hd.put("User-Agent", Net.UA);
+            pm.setDataSource(this, Uri.parse(url), hd);
+            final android.media.MediaPlayer mp0 = pm;
+            pm.setOnPreparedListener(mp -> {
+                if (tk != pvTok || mp != pm) return;
+                if (seek > 3000 && mp.getDuration() > seek) mp.seekTo((int) seek);
+                mp.start();
+                fitPreview(mp.getVideoWidth(), mp.getVideoHeight());
+                v.setPreview(it);
+            });
+            pm.setOnVideoSizeChangedListener((mp, w, hh) -> fitPreview(w, hh));
+            pm.setOnErrorListener((mp, a, b) -> { if (mp == pm) stopPreview(); return true; });
+            pm.setOnCompletionListener(mp -> { if (mp == pm) stopPreview(); });
+            pm.prepareAsync();
+        } catch (Exception e) { stopPreview(); }
+    }
+
+    void fitPreview(int vw, int vh) {
+        int w = pvView.getWidth(), hh = pvView.getHeight();
+        if (vw <= 0 || vh <= 0 || w <= 0 || hh <= 0) return;
+        float s = Math.max(w / (float) vw, hh / (float) vh);
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.setScale(s * vw / w, s * vh / hh, w / 2f, hh / 2f);
+        pvView.setTransform(m);
+    }
+
+    void stopPreview() {
+        pvTok++;
+        if (pvStart != null) h.removeCallbacks(pvStart);
+        if (pm != null) { try { pm.stop(); } catch (Exception ignored) { } try { pm.release(); } catch (Exception ignored) { } pm = null; }
+        if (pvSurface != null) { pvSurface.release(); pvSurface = null; }
+        if (v.previewItem != null) v.setPreview(null);
     }
 
     @Override protected void onDestroy() {
@@ -69,6 +183,8 @@ public class MainActivity extends Activity implements RetroView.Host {
     @Override protected void onResume() {
         super.onResume();
         Remote.setTop(this);
+        checkKidLock();
+        Net.IO.execute(() -> { try { List<Item> rv = rvChannels(); List<Item> res = Store.resumeList(); TvHome.update(this, rv, res); } catch (Exception ignored) { } });
         int t = v.tab;
         if (loaded[T_NOW]) { if (t == T_NOW) load(T_NOW); else loaded[T_NOW] = false; }
         loaded[T_FAV] = false;
@@ -82,6 +198,8 @@ public class MainActivity extends Activity implements RetroView.Host {
         int k = e.getKeyCode();
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (!v.overlayOpen()) {
+                if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9) { digit((char) ('0' + k - KeyEvent.KEYCODE_0)); return true; }
+                if (k == KeyEvent.KEYCODE_TV_TELETEXT) { openTeletext(100); return true; }
                 switch (k) {
                     case KeyEvent.KEYCODE_PROG_RED: jump(T_FAV); return true;
                     case KeyEvent.KEYCODE_PROG_GREEN: jump(T_LIVE); return true;
@@ -94,6 +212,66 @@ public class MainActivity extends Activity implements RetroView.Host {
             return true;
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    /** Number keys: type a channel number like on an old set (RV1–RV4 or an M3U channel). */
+    void digit(char c) {
+        if (digits.length() >= 3) digits = "";
+        digits += c;
+        v.digitText = digits + (digits.length() < 3 ? "–" : "");
+        v.invalidate();
+        if (digitRun != null) h.removeCallbacks(digitRun);
+        digitRun = () -> {
+            int n = Integer.parseInt(digits);
+            digits = ""; v.digitText = ""; v.invalidate();
+            boolean liveFirst = v.tab == T_LIVE;
+            if (liveFirst && openLive(n)) return;
+            if (n >= 1 && n <= Schedule.IDS.length && (!Store.kid() || n == 3)) {
+                List<Item> l = new ArrayList<>();
+                for (int k = 0; k < Schedule.IDS.length; k++) if (!Store.kid() || k == 2) l.add(Schedule.channel(k));
+                int idx = 0;
+                for (int k = 0; k < l.size(); k++) if (l.get(k).num == n) idx = k;
+                play(l, idx);
+                return;
+            }
+            if (!Store.kid() && openLive(n)) return;
+            v.toast("Kanal " + n + " findes ikke");
+        };
+        h.postDelayed(digitRun, 1500);
+    }
+
+    boolean openLive(int n) {
+        for (int i = 0; i < channels.size(); i++) if (channels.get(i).num == n) { play(channels, i); return true; }
+        return false;
+    }
+
+    void openTeletext(int page) { startActivity(new Intent(this, TeletextActivity.class).putExtra("page", page)); }
+
+    void checkKidLock() {
+        if (!Store.kidOver()) return;
+        v.openOverlay(info("Godnat! ☾", "Skærmtiden er brugt for i dag", "Kom tilbage i morgen. En voksen kan skifte profil med børnelåsens PIN."), Arrays.asList("SKIFT PROFIL"), "");
+        v.ovLocked = true;
+    }
+
+    static List<String> weekLines() {
+        JSONObject w = Store.week();
+        List<String> out = new ArrayList<>();
+        long total = w.optLong("total");
+        out.add("Set i alt: " + (total / 3_600_000L) + " t " + (total / 60_000L) % 60 + " min");
+        JSONObject items = w.optJSONObject("items");
+        String bestT = null, bestCh = null; long best = 0, bestc = 0; int films = 0;
+        if (items != null) for (java.util.Iterator<String> it = items.keys(); it.hasNext(); ) {
+            JSONObject e = items.optJSONObject(it.next());
+            long ms = e.optLong("ms");
+            boolean ch = "rvch".equals(e.optString("k")) || "live".equals(e.optString("k"));
+            if (ch && ms > bestc) { bestc = ms; bestCh = e.optString("t"); }
+            if (!ch) { films++; if (ms > best) { best = ms; bestT = e.optString("t"); } }
+        }
+        out.add("Mest sete kanal: " + (bestCh == null ? "–" : bestCh));
+        out.add("Mest sete titel: " + (bestT == null ? "–" : bestT));
+        out.add("Titler set: " + films);
+        out.add("VHS-bånd lejet: " + w.optInt("rents"));
+        return out;
     }
 
     void jump(int t) { if (!v.isVisible(t)) return; v.setTab(t); v.inTabs = false; v.invalidate(); }
@@ -173,6 +351,14 @@ public class MainActivity extends Activity implements RetroView.Host {
                     break;
                 }
                 l.add(row("Fortsæt hvor du slap", Store.resumeList(), "Intet i gang endnu — start en film, så husker vi hvor du slap"));
+                {
+                    Row sv = new Row("Tekst-TV & tjenester");
+                    sv.items.add(Item.action("teletext", "Tekst-TV", "Vejr · nyheder · sport", "T"));
+                    sv.items.add(Item.action("guide", "TV-guide", "Programoversigt & påmindelser", "▦"));
+                    sv.items.add(Item.action("summary", "Ugens TV", "Din uge i tal", "★"));
+                    sv.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
+                    l.add(sv);
+                }
                 l.add(row("Senest sete kanaler", Store.liveHistory(), "Ingen kanaler set endnu — prøv LIVE TV"));
                 l.add(async(t, "Aftenens bio · dagens udvalg", false, () -> Archive.daily(Archive.search(Q_FILM, "downloads desc", 120, "Aftenens bio", false), 14), "Ingen film i dag"));
                 if (Plex.configured()) {
@@ -287,13 +473,17 @@ public class MainActivity extends Activity implements RetroView.Host {
                 s.items.add(Item.action("toggle_crt", "CRT-scanlinjer: " + (Store.crt() ? "TIL" : "FRA"), "Analogt billedfilter", "▤"));
                 s.items.add(Item.action("clear_history", "Ryd 'Fortsæt'", "Glem afspilningspositioner", "⌫"));
                 s.items.add(Item.action("clear_rentals", "Aflever alle bånd", "Nulstil VHS-lån", "⏏"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.1", "i"));
+                s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
+                s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
+                s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.3", "i"));
                 l.add(s);
                 l.add(profileRow());
                 Row r2 = new Row("Fjernbetjening & guide");
                 r2.items.add(Item.action("remote_info", "Telefon-fjernbetjening", Remote.url().isEmpty() ? "Starter…" : Remote.url(), "☎"));
                 r2.items.add(Item.action("set_epg", "XMLTV-guide", Epg.status, "⌚"));
                 r2.items.add(Item.action("set_pin", "Børnelås-PIN", Store.pin().isEmpty() ? "Ikke sat" : "Sat · 4 cifre", "🔒"));
+                r2.items.add(Item.action("kid_limit", "Børnetid pr. dag: " + (Store.kidLimit() == 0 ? "Fri" : Store.kidLimit() + " min"), "Gælder børneprofiler", "⏱"));
                 l.add(r2);
                 break;
             }
@@ -465,6 +655,7 @@ public class MainActivity extends Activity implements RetroView.Host {
                 break;
             }
             case "OK": v.closeOverlay(); break;
+            case "SKIFT PROFIL": v.ovLocked = false; v.closeOverlay(); pickProfile(); break;
             case "SLET PROFIL": v.closeOverlay(); Store.removeProfile(it.id.substring(5)); applyProfile("Profil slettet"); break;
             default:
                 if ("profiles".equals(it.id)) {
@@ -486,6 +677,25 @@ public class MainActivity extends Activity implements RetroView.Host {
                 break;
             case "reload_live": load(T_LIVE); v.toast("Indlæser kanaler…"); break;
             case "guide": openGuide(); break;
+            case "teletext": openTeletext(100); break;
+            case "summary": {
+                StringBuilder b = new StringBuilder();
+                for (String x : weekLines()) b.append(x).append(" · ");
+                v.openOverlay(info("Ugens TV", "Uge " + week() + " · " + Store.profileName(), b.toString()), Arrays.asList("OK"), "");
+                break;
+            }
+            case "sleep": { int m = Alerts.cycleSleep(); v.toast(m == 0 ? "Sov-timer slået fra" : "TV'et slukker om " + m + " min"); load(v.tab); break; }
+            case "toggle_prev": Store.setPreview(!Store.preview()); if (!Store.preview()) stopPreview(); load(T_SET); break;
+            case "tvhome": TvHome.lastRun = 0; Net.IO.execute(() -> { try { TvHome.update(this, rvChannels(), Store.resumeList()); } catch (Exception ignored) { } h.post(() -> { v.toast("Android TV-hjem: " + TvHome.status); load(T_SET); }); }); break;
+            case "kid_limit": {
+                int[] steps = {0, 30, 60, 90, 120};
+                int cur = Store.kidLimit(), next = 0;
+                for (int st : steps) if (st > cur) { next = st; break; }
+                Store.setKidLimit(next);
+                load(T_SET);
+                v.toast(next == 0 ? "Børnetid: fri" : "Børnetid: " + next + " min om dagen");
+                break;
+            }
             case "set_epg":
                 input("XMLTV-guide (.xml eller .xml.gz)", "https://…/guide.xml.gz", Store.epg(), u -> { Store.setEpg(u); loadEpg(true); if (loaded[T_SET]) load(T_SET); });
                 break;
@@ -669,9 +879,14 @@ public class MainActivity extends Activity implements RetroView.Host {
         for (int i = 0; i < Schedule.IDS.length; i++) {
             if (Store.kid() && i != 2) continue;
             Item ch = Schedule.channel(i);
-            Schedule.Slot s = Schedule.at(i, now);
-            if (s == null) ch.sub = "Godnat · tilbage kl. 06:00";
-            else { ch.sub = "Nu: " + s.it.title; ch.img = s.it.img; ch.desc = s.it.desc; }
+            try {
+                Schedule.Slot s = Schedule.at(i, now);
+                if (s == null) ch.sub = "Godnat · tilbage kl. 06:00";
+                else { ch.sub = "Nu: " + s.it.title; ch.img = s.it.img; ch.desc = s.it.desc; }
+            } catch (Exception e) {
+                if (i != 3) throw e;
+                ch.sub = "Gem favoritter for at fylde kanalen";
+            }
             out.add(ch);
         }
         return out;
@@ -711,6 +926,7 @@ public class MainActivity extends Activity implements RetroView.Host {
         Item it = info("Hvem ser med?", "Vælg profil", "Hver profil har sin egen historik, favoritter og VHS-lån.");
         it.id = "profiles";
         v.openOverlay(it, names, "");
+        v.ovLocked = Store.kidOver();
         for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optString("id").equals(Store.profile())) v.ovFocus = i;
     }
 
@@ -719,7 +935,7 @@ public class MainActivity extends Activity implements RetroView.Host {
         if (Store.kid() && !Store.isKid(id) && !Store.pin().isEmpty()) {
             input("Børnelås · indtast PIN", "4 cifre", "", pin -> {
                 if (pin.equals(Store.pin())) { Store.setProfile(id); applyProfile("Skiftet til " + Store.profileName()); }
-                else v.toast("Forkert PIN");
+                else { v.toast("Forkert PIN"); checkKidLock(); }
             });
             return;
         }
