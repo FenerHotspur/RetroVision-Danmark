@@ -18,6 +18,7 @@
 | Live-forhåndsvisning i den store skærm, kanalvalg med taltaster, sov-timer | ✅ | ✅ |
 | TV-guide med påmindelser (⏰) | ✅ | ✅ |
 | VHS-butik med rigtige hylder, kassetteryg, forsider, gratis leje i 48 timer og "spol tilbage" | ✅ | ✅ |
+| Dine egne Plex-film som VHS-bånd: originalplakat som forside, rigtigt studie og aldersgrænse på ryggen, scenebilleder på bagsiden | ✅ | ✅ |
 | Live TV fra din egen M3U-playliste (standard: iptv-org's offentlige liste for Danmark) | ✅ | ✅ ¹ |
 | Film, serier, musik, dokumentar og arkiv fra Internet Archive (public domain) | ✅ | ✅ |
 | Favoritter, "Fortsæt hvor du slap" | ✅ | ✅ |
