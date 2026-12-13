@@ -109,6 +109,12 @@ outline:4px solid var(--gold);box-shadow:0 0 0 12px rgba(232,176,74,.25),0 14px 
 .cover .fm{height:22px;border-top:3px solid var(--a);font:700 12px/19px var(--cond);color:#ddd;text-align:center}
 .cover::after{content:"";position:absolute;inset:0;border-radius:5px;background:linear-gradient(135deg,rgba(255,255,255,.18),transparent 35%,transparent 80%,rgba(255,255,255,.08));pointer-events:none}
 .cover .rentS{position:absolute;right:-4px;top:26px;z-index:2;padding:4px 10px;background:var(--red);color:#fff;font:700 16px var(--cond);border-radius:6px;transform:rotate(-12deg)}
+.cover.px .art{height:265px;background-size:cover}.cover.px .art::after{display:none}
+.cover.px .vb{position:absolute;right:6px;top:6px;z-index:1;width:40px;height:19px;background:#fff;border-radius:2px;color:#111;font:700 14px/15px var(--cond);text-align:center;box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 3.2px #111}
+.cover.px .ag{position:absolute;left:4px;bottom:6px;z-index:1;width:22px;height:22px;border-radius:50%;background:#111;box-shadow:0 0 0 1.5px #fff;color:#fff;font:700 10px/22px var(--cond);text-align:center;overflow:hidden}
+.cover.px .ct{top:50%;bottom:auto;transform:translateY(-50%)}
+.cover.big.px .art{height:374px}.cover.big.px .vb{width:62px;height:28px;font-size:21px;line-height:24px}.cover.big.px .ag{width:34px;height:34px;font-size:15px;line-height:34px}
+#ov .back .stl{position:absolute;left:30px;bottom:30px;width:58%;display:flex;gap:10px}#ov .back .stl i{flex:1;aspect-ratio:16/9;border:4px solid #F3F0E6;background:#22222A center/200% auto no-repeat}#ov .back .stl i+i{background-position:right center}#ov .back .stl i:first-child{background-position:left center}
 .cover.big{flex:none;width:280px;height:420px;animation:none;transform:none;outline:none;box-shadow:0 10px 24px rgba(0,0,0,.6)}
 .cover.big .sb{height:36px;font-size:20px;line-height:36px}.cover.big .art{height:338px}.cover.big .ct{font-size:31px}.cover.big .yr{font-size:20px}.cover.big .fm{height:36px;font-size:18px;line-height:32px}
 footer{position:absolute;left:0;right:0;bottom:0;height:46px;border-top:2px solid #1C2433;background:rgba(7,11,18,.95);display:flex;align-items:center;padding:0 64px;font-size:21px;color:#B9BFC9;gap:34px}
@@ -345,6 +351,7 @@ function load(t){
       l.push(asyncRow(t,"Personalets anbefaling · uge "+week(),async()=>{const a=await search(Q_FILM,"downloads desc",120,"Ugens film",true);return a.length?[{...a[Math.floor(Date.now()/6048e5)*37%a.length],group:"Ugens film"}]:[]},"Ingen anbefaling",true));
       if(searchRow)l.push(searchRow);
       {const r=Store.rentals();l.push(mkRow("Mine lejede bånd",r,"Ingen bånd lejet — find et på hylderne herunder",r.length>0))}
+      if(Plex.ok())Plex.shelves(t,l);
       l.push(asyncRow(t,"Gys & science fiction",arch("collection:SciFi_Horror","downloads desc",40,"Gys & Sci-Fi",true),"Hylden er tom",true));
       l.push(asyncRow(t,"Film noir",arch("collection:Film_Noir","downloads desc",40,"Film noir",true),"Hylden er tom",true));
       l.push(asyncRow(t,"Komedie",arch("collection:Comedy_Films","downloads desc",40,"Komedie",true),"Hylden er tom",true));
@@ -389,7 +396,7 @@ function load(t){
       l.push({title:"Kilder",vhs:false,col:0,items:[act("set_m3u","M3U-playliste",host(Store.m3u()),"≡"),act("reload_live","Genindlæs Live TV",liveState,"↻")]});
       l.push({title:"Plex Media Server",vhs:false,col:0,items:Plex.ok()?[act("plex_login","Log ind igen",S.get("pname",""),"P"),act("plex_logout","Log ud af Plex",S.get("pname",""),"⏻")]:[act("plex_login","Log ind med kode","plex.tv/link","P")]});
       l.push({title:"Billede & system",vhs:false,col:0,items:[act("toggle_prev","Live-forhåndsvisning: "+(S.get("prev",true)?"TIL":"FRA"),"Kanalen spiller i den store skærm","▶"),act("sleep","Sov-timer: "+sleepLabel(),"TV'et slukker selv","☾"),act("toggle_crt","CRT-scanlinjer: "+(Store.crt()?"TIL":"FRA"),"Analogt billedfilter","▤"),act("clear_history","Ryd 'Fortsæt'","Glem afspilningspositioner","⌫"),act("clear_rentals","Aflever alle bånd","Nulstil VHS-lån","⏏")]});
-      l.push({title:"Android TV",vhs:false,col:0,items:[act("apk","Hent Android TV-app","RetroVisionDanmark.apk","⬇"),act("install","Installer som app","Telefon, iPad og PC","⤓"),act("about","Om RetroVision","Web-version 1.3","i")]});
+      l.push({title:"Android TV",vhs:false,col:0,items:[act("apk","Hent Android TV-app","RetroVisionDanmark.apk","⬇"),act("install","Installer som app","Telefon, iPad og PC","⤓"),act("about","Om RetroVision","Web-version 1.4","i")]});
       break;
   }
   st.rows[t]=l;if(st.rowIdx[t]>=l.length)st.rowIdx[t]=Math.max(0,l.length-1);render();
@@ -403,7 +410,7 @@ const staff=()=>STAFF[(week()+new Date().getFullYear())%STAFF.length];
 const curRow=()=>st.rows[st.tab][Math.min(st.rowIdx[st.tab],st.rows[st.tab].length-1)];
 const focused=()=>{const r=curRow();return r&&r.items.length?r.items[Math.min(r.col,r.items.length-1)]:null};
 function badge(it){switch(it.kind){case"live":return`● LIVE · KANAL ${String(it.num).padStart(2,"0")} · ${it.group.toUpperCase()}`;case"rvch":return"● RETROVISION · KANAL RV"+it.num;
-  case"arch":return it.vhs?(Store.rentLeft(it)>0?"VHS · UDLEJET TIL DIG":"VHS · LEDIG PÅ HYLDEN"):"RETRO-ARKIV · "+(it.group||"PUBLIC DOMAIN").toUpperCase();case"action":return"FUNKTION";default:return"INFO"}}
+  case"plex":if(it.vhs)return Store.rentLeft(it)>0?"VHS · UDLEJET TIL DIG":"VHS · LEDIG PÅ HYLDEN";return"PLEX · "+(it.group||"").toUpperCase();case"arch":return it.vhs?(Store.rentLeft(it)>0?"VHS · UDLEJET TIL DIG":"VHS · LEDIG PÅ HYLDEN"):"RETRO-ARKIV · "+(it.group||"PUBLIC DOMAIN").toUpperCase();case"action":return"FUNKTION";default:return"INFO"}}
 function info(it){
   const now=Date.now(),L=[];let t=TABS[st.tab],a="";
   if(it&&it.kind==="rvch"){t="NU & NÆSTE";a="RV"+it.num;const l=peek(it.num-1,now,3);if(!l.length)return{t,a,L:[dayStart(now)<0?"Godnat — udsendelsen er slut for i dag":"Programmet planlægges…","Vi sender igen kl. 06:00"]};
@@ -411,20 +418,27 @@ function info(it){
   if(it&&it.kind==="live"&&epgNow(it,now)){const p=epgNow(it,now),k=epgKey(it),n=EPG[k].find(x=>x.s>=p.e);return{t:"NU & NÆSTE",a:String(it.num).padStart(2,"0"),L:["NU "+hm(p.s)+"–"+hm(p.e),p.t,n?"NÆSTE "+hm(n.s):"",n?n.t:"",it.title].filter(Boolean)}}
   if(it&&it.kind==="live")return{t:"KANAL",a:String(it.num).padStart(2,"0"),L:[it.title,"Gruppe: "+it.group,"Kilde: "+host(it.url),"Programguide: ikke i denne playliste","I afspilleren: ▲▼ skifter kanal"]};
   if(it&&it.kind==="arch"&&it.group==="Ugens film"){const n=staff(),c=n.lastIndexOf("–");return{t:"UGENS FILM",a:"UGE "+week(),L:[it.title,n.slice(0,c).trim(),n.slice(c).trim(),Store.rentLeft(it)>0?"Udlejet til dig":"Ledig · gratis leje i 48 timer"]}}
+  if(it&&it.kind==="plex"&&it.vhs){const left=Store.rentLeft(it);return{t:"VHS-BUTIKKEN",a:"",L:[left>0?`Dette bånd: udlejet · ${Math.max(1,Math.floor(left/3600e3))} t tilbage`:"Dette bånd: ledigt på hylden",it.studio?studioMark(it.studio)+" · "+(it.sub||"").split(" · ")[0]:it.sub||"",it.genre||"Fra din egen samling","Kilde: din Plex","Husk at spole tilbage ;)"]}}
   if(it&&it.kind==="arch"&&it.vhs){const left=Store.rentLeft(it);return{t:"VHS-BUTIKKEN",a:"",L:[left>0?`Dette bånd: udlejet · ${Math.max(1,Math.floor(left/3600e3))} t tilbage`:"Dette bånd: ledigt på hylden","Udlejet nu: "+Store.rentals().length+" bånd","Lejeperiode: 48 timer · gratis","Kilde: Internet Archive · public domain","Husk at spole tilbage ;)"]}}
   if(st.tab===T.NOW)return{t:"TELETEKST",a:"100",L:["Side 101 · Live TV: "+liveState,"Side 300 · VHS: "+Store.rentals().length+" bånd udlejet","Side 400 · Fortsæt: "+Store.resList().length+" titler i gang","Side 500 · Netværk: "+(navigator.onLine?"online":"OFFLINE"),"Side 600 · Web-version · Android TV-app under Indstillinger"]};
   if(st.tab===T.LIVE)return{t:"LIVE TV",a:"",L:["Kanaler: "+liveState,"Kilde: "+host(Store.m3u()),"Nogle kanaler sender kun via http eller er geo-blokeret","Grøn knap: hop hertil fra alle sider"]};
   if(it&&it.kind==="arch")return{t:"OM TITLEN",a:"",L:[it.title,it.sub||"","Kilde: Internet Archive · public domain","ID: "+it.id,"Enter: afspil · M: detaljer"].filter(Boolean)};
   return{t,a,L:[it?it.title:"Indlæser…",it?it.sub||"":""]};
 }
+const isTape=it=>it.vhs&&(it.kind==="arch"||it.kind==="plex");
+function tintOf(it){if(!it.tint)return null;const n=parseInt(it.tint,16),r=n>>16&255,g=n>>8&255,b=n&255,mx=Math.max(r,g,b),k=mx<41?41/Math.max(1,mx):mx>158?158/mx:1;return"#"+[r,g,b].map(v=>Math.min(255,Math.round(v*k)).toString(16).padStart(2,"0")).join("")}
+function studioMark(s){let t=(s||"").replace(/\b(pictures?|films?|studios?|entertainment|productions?|corporation|company|inc\.?|ltd\.?|home video|distribution)\b/gi,"").replace(/[.,]/g," ").trim()||s;const w=t.split(/ +/);return(w[0].length<=2&&w[1]?w[0]+" "+w[1]:w[0]).toUpperCase()}
 function spineHTML(it,i){
-  const hs=hash(it.id),base=TAPE[hs%TAPE.length],acc=SPINES[Math.floor(hs/13)%SPINES.length],sty=Math.floor(hs/7)%4,serif=(hs&1)===1;
+  const px=it.kind==="plex",hs=hash(it.id),base=(px&&tintOf(it))||TAPE[hs%TAPE.length],acc=SPINES[Math.floor(hs/13)%SPINES.length],sty=Math.floor(hs/7)%4,serif=(hs&1)===1;
   const tt=it.title.toUpperCase(),len=190;let fs=serif?23:26;while(fs>17&&tt.length*fs*(serif?.62:.52)>len)fs--;
   if(tt.length*fs*(serif?.62:.52)>len)fs=serif?17:19;
   return`<div class="spine s${sty}${serif?" serif":""}${Store.rentLeft(it)>0?" rent":""}" data-i="${i}" style="--b:${base};--t:${sty===3?"#1A1611":ink(base)};--a:${acc};--ta:${ink(acc)};--g:${SPINES[hash(it.group)%SPINES.length]}">
-<span class="st">${STUDIO_S[Math.floor(hs/3)%STUDIO_S.length]}</span><span class="tt" style="font-size:${fs}px">${esc(tt)}</span><span class="stk"><i></i>${hs%900+100}</span><span class="vhs">VHS</span></div>`;
+<span class="st">${esc(px&&it.studio?studioMark(it.studio):STUDIO_S[Math.floor(hs/3)%STUDIO_S.length])}</span><span class="tt" style="font-size:${fs}px">${esc(tt)}</span><span class="stk"><i></i>${esc(px&&it.rating?it.rating.slice(0,6):String(hs%900+100))}</span><span class="vhs">VHS</span></div>`;
 }
 function coverHTML(it,i,big){
+  if(it.kind==="plex"){const hs=hash(it.id),acc=tintOf(it)||SPINES[Math.floor(hs/13)%SPINES.length];
+    return`<div class="cover px${big?" big":""}" data-i="${i}" style="--b:${acc};--t:#fff;--a:${acc}"><div class="art" style="background-color:${acc};${it.img?`background-image:url('${esc(it.img)}')`:""}">${it.img?"":`<div class="ct" style="font-size:${big?30:19}px">${esc(it.title)}</div>`}<div class="vb">VHS</div>${it.rating?`<div class="ag">${esc(it.rating.replace(/^[A-Za-z]{2}-/,"").slice(0,4))}</div>`:""}</div>
+<div class="fm">${esc((it.studio?studioMark(it.studio)+" · ":"")+"VHS · PAL")}</div>${Store.rentLeft(it)>0?'<div class="rentS">UDLEJET</div>':""}</div>`}
   const hs=hash(it.id),base=TAPE[hs%TAPE.length],acc=SPINES[Math.floor(hs/13)%SPINES.length];
   const tl=it.title.length;const fs=big?(tl>24?24:31):(tl>24?16:tl>14?19:22);
   return`<div class="cover${big?" big":""}" data-i="${i}" style="--b:${base};--t:${ink(base)};--a:${acc}"><div class="sb">${STUDIO[Math.floor(hs/3)%STUDIO.length]}</div>
@@ -450,7 +464,7 @@ function render(){
   $("tabs").classList.toggle("focus",st.inTabs&&!st.ov);
   const it=focused();
   const img=$("hImg");
-  if(it&&it.img&&it.kind!=="action"){img.style.backgroundImage=`url('${it.img.replace(/'/g,"%27")}')`;img.className="img"+(it.kind==="live"?" fit":"")}
+  if(it&&(it.art||it.img)&&it.kind!=="action"){img.style.backgroundImage=`url('${(it.art||it.img).replace(/'/g,"%27")}')`;img.className="img"+(it.kind==="live"?" fit":"")}
   else{img.style.backgroundImage="linear-gradient(90deg,#C0C0C0 0 14.3%,#C0C000 0 28.6%,#00C0C0 0 42.9%,#00C000 0 57.1%,#C000C0 0 71.4%,#C00000 0 85.7%,#0000C0 0)";img.className="img"}
   $("hChip").textContent=it?(it.kind==="rvch"?"RV · PAL":it.kind==="live"?"HLS/M3U":it.vhs?"VHS · PAL":it.kind==="arch"?"PAL-B/G":"RV OS"):"RV OS";
   $("hBadge").textContent=it?badge(it):"";$("hBadge").style.display=it?"":"none";
@@ -460,9 +474,9 @@ function render(){
   rows.forEach((r,ri)=>{
     const cur=r===cr&&!st.inTabs&&!st.ov;if(ri<st.rowIdx[st.tab])ty+=r.vhs?376:276;
     if(r.vhs){
-      let off=0;for(let j=0;j<r.col;j++)off+=(r.items[j].kind==="arch"?58:168)+5;const sx=Math.max(0,off-560);
+      let off=0;for(let j=0;j<r.col;j++)off+=(isTape(r.items[j])?58:168)+5;const sx=Math.max(0,off-560);
       html+=`<div class="row vhs${cur?" cur":""}" data-r="${ri}"><div class="wall"></div><h3>${esc(r.title)}</h3><span class="count">${r.items.length>1?(r.col+1)+" / "+r.items.length:""}</span>
-<div class="shelf" style="transform:translateX(${-sx}px)">${r.items.map((x,j)=>x.kind!=="arch"?cardHTML(x,j,cur&&j===r.col):(cur&&j===r.col?coverHTML(x,j):spineHTML(x,j))).join("")}</div><div class="ao"></div><div class="plank"></div></div>`;
+<div class="shelf" style="transform:translateX(${-sx}px)">${r.items.map((x,j)=>!isTape(x)?cardHTML(x,j,cur&&j===r.col):(cur&&j===r.col?coverHTML(x,j):spineHTML(x,j))).join("")}</div><div class="ao"></div><div class="plank"></div></div>`;
     }else{
       const sx=Math.max(0,(r.col-1)*314);
       html+=`<div class="row${cur?" cur":""}" data-r="${ri}"><h3>${esc(r.title)}</h3><span class="count">${r.items.length>1?(r.col+1)+" / "+r.items.length:""}</span>
@@ -482,8 +496,12 @@ let lastFocus=null;
 function openOv(it,btns,note){st.ov=it;st.ovBtns=btns;st.ovF=0;st.ovNote=note||"";st.ovBack=false;render()}
 function closeOv(){st.ov=null;render()}
 function renderOv(){
-  const o=$("ov");if(!st.ov){o.hidden=true;o.innerHTML="";return}o.hidden=false;const it=st.ov,tape=it.kind==="arch"&&it.vhs;
+  const o=$("ov");if(!st.ov){o.hidden=true;o.innerHTML="";return}o.hidden=false;const it=st.ov,tape=isTape(it);
   const btns=`<div class="btns">${st.ovBtns.map((b,i)=>`<button data-b="${i}" class="${i===st.ovF?"f":""}">${esc(b)}</button>`).join("")}</div>`;
+  if(tape&&st.ovBack&&it.kind==="plex"){const base=tintOf(it)||SPINES[hash(it.group)%SPINES.length];
+    o.innerHTML=`<div class="box"><div class="back" style="--b:${base}"><div class="hd">${esc(it.title.toUpperCase())}</div><div class="c1" style="${it.art?"max-height:160px":""}"><h4>OM FILMEN</h4>${esc(it.desc||"Ingen beskrivelse.")}</div>
+<div class="c2" style="line-height:32px"><h4>DATA</h4>Spilletid: ${it.duration?tm(it.duration):"ukendt"}<br>Udgivet: ${esc((it.sub||"ukendt").split(" · ")[0])}<br>Instruktør: ${esc(it.director||"ukendt")}<br>Genre: ${esc(it.genre||"–")}<br>Studie: ${esc(it.studio||"–")}<br>Aldersgrænse: ${esc(it.rating||"–")}<br>Kilde: din Plex-samling</div>
+${it.art?`<div class="stl"><i style="background-image:url('${esc(it.art)}')"></i><i style="background-image:url('${esc(it.art)}')"></i></div>`:""}<div class="bar">RV-${String(hash(it.id)%1e6).padStart(6,"0")}</div></div>${btns}</div>`;return}
   if(tape&&st.ovBack){const base=SPINES[hash(it.group)%SPINES.length];
     o.innerHTML=`<div class="box"><div class="back" style="--b:${base}"><div class="hd">${esc(it.title.toUpperCase())}</div><div class="c1"><h4>OM FILMEN</h4>${esc(it.desc||"Arkivet har ingen beskrivelse af denne titel.")}</div>
 <div class="c2"><h4>DATA</h4>Spilletid: ${it.duration?tm(it.duration):"ukendt"}<br>Udgivet: ${esc((it.sub||"ukendt").split(" · ")[0])}<br>Format: VHS · PAL<br>Hylde: ${esc(it.group)}<br>Kilde: Internet Archive<br>Rettigheder: public domain</div>
@@ -495,7 +513,7 @@ const info2=(title,sub,desc)=>({kind:"msg",id:"info",title,sub,desc});
 function details(it){
   if(it.kind==="msg"||it.kind==="action")return activate(it);
   const b=[];let note="";const fav=Store.isFav(it)?"FJERN FAVORIT":it.vhs?"♥ ØNSKELISTE":"♥ FAVORIT";
-  if(it.kind==="arch"&&it.vhs){const left=Store.rentLeft(it);if(left>0){b.push("AFSPIL","SPOL TILBAGE & AFLEVER");note=`Udlejet til dig · ${Math.max(1,Math.floor(left/3600e3))} timer tilbage`}else{b.push("LEJ BÅNDET");note="Ledig på hylden · gratis leje i 48 timer"}b.push("VEND KASSETTEN");if(it.group==="Ugens film")note=staff()+"  ·  "+note}
+  if(isTape(it)){const left=Store.rentLeft(it);if(left>0){b.push("AFSPIL","SPOL TILBAGE & AFLEVER");note=`Udlejet til dig · ${Math.max(1,Math.floor(left/3600e3))} timer tilbage`}else{b.push("LEJ BÅNDET");note="Ledig på hylden · gratis leje i 48 timer"}b.push("VEND KASSETTEN");if(it.group==="Ugens film")note=staff()+"  ·  "+note}
   else if(it.kind==="live"||it.kind==="rvch"){b.push("SE KANAL");if(it.kind==="rvch"){const l=peek(it.num-1,Date.now(),2);if(l.length)note=`NU ${hm(l[0].start)}–${hm(l[0].end)} · ${l[0].it.title}`}else note="Kanal "+it.num+" · "+it.group}
   else{b.push("AFSPIL");const r=Store.res(it);if(r&&r.p){b.push("START FORFRA");note="Fortsætter fra "+tm(r.p)}}
   b.push(fav,"LUK");openOv(it,b,note);
@@ -519,7 +537,7 @@ function activate(it){
     case"action":doAction(it.action);break;
     case"live":case"rvch":{const r=curRow(),l=r.items.filter(x=>x.kind===it.kind);play(l.length?l:[it],Math.max(0,l.indexOf(it)));break}
     case"arch":if(it.vhs&&Store.rentLeft(it)<=0)details(it);else play([it],0);break;
-    case"plex":if(it.plexType==="show")Plex.episodes(it);else play([it],0);break;
+    case"plex":if(it.plexType==="show")Plex.episodes(it);else if(it.vhs&&Store.rentLeft(it)<=0)details(it);else play([it],0);break;
   }
 }
 function doAction(a){
@@ -535,7 +553,7 @@ function doAction(a){
       searchRow=asyncRow(T.VHS,"Søgeresultater · "+q,arch(`title:(${e}) AND collection:(feature_films OR SciFi_Horror OR Film_Noir OR Comedy_Films OR classic_cartoons)`,"downloads desc",40,"Søgning",true),`Ingen bånd matcher "${q}"`,true);
       load(T.VHS);st.rowIdx[T.VHS]=2;st.inTabs=false;render()}break}
     case"about_vhs":openOv(info2("Sådan lejer du","VHS-BUTIKKEN","Alle bånd er public domain-film fra Internet Archive. Leje er gratis og varer 48 timer. Lejede bånd ligger under 'Mine lejede bånd', og du kan fortsætte hvor du slap. Aflever når du er færdig — og husk at spole tilbage."),["OK"],"");break;
-    case"about":openOv(info2("RetroVision Danmark","Web-version 1.3","Egne døgnkanaler med reklamepauser og natlukning, Tekst-TV, TV-guide med påmindelser, Plex, sov-timer og kanalvalg med tal. Egne døgnkanaler med natlukning, VHS-butik, live TV fra din M3U-playliste og film fra Internet Archive (public domain). Ingen kanaler er opfundet: hvad kilden ikke leverer, vises ikke. Android TV-appen har desuden Plex, TV-guide, undertekster, profiler og telefon-fjernbetjening."),["OK"],"");break;
+    case"about":openOv(info2("RetroVision Danmark","Web-version 1.4","Egne døgnkanaler med reklamepauser og natlukning, Tekst-TV, TV-guide med påmindelser, Plex, sov-timer og kanalvalg med tal. Egne døgnkanaler med natlukning, VHS-butik, live TV fra din M3U-playliste og film fra Internet Archive (public domain). Ingen kanaler er opfundet: hvad kilden ikke leverer, vises ikke. Android TV-appen har desuden Plex, TV-guide, undertekster, profiler og telefon-fjernbetjening."),["OK"],"");break;
     case"apk":location.href="RetroVisionDanmark.apk";break;
   }
 }
@@ -657,6 +675,15 @@ const Plex={
     else return null;
     const part=m.Media&&m.Media[0]&&m.Media[0].Part&&m.Media[0].Part[0];it.partKey=part?part.key:"";it.img=this.thumb(it.img);return it},
   async items(path,group){const mc=await this.get(path);return (mc.Metadata||[]).map(m=>this.item(m,group)).filter(Boolean)},
+  photo(t,w,h){return this.base()+`/photo/:/transcode?width=${w}&height=${h}&minSize=1&upscale=1&url=`+encodeURIComponent(t)+"&X-Plex-Token="+this.tok()},
+  async tapes(path,group){const mc=await this.get(path);return (mc.Metadata||[]).filter(m=>m.type==="movie").map(m=>{const it=this.item(m,group);if(!it)return null;it.vhs=true;
+    if(m.thumb)it.img=this.photo(m.thumb,360,540);if(m.art)it.art=this.photo(m.art,960,540);it.studio=m.studio||"";it.rating=m.contentRating||"";
+    it.genre=(m.Genre||[]).slice(0,2).map(g=>g.tag).join(", ");it.director=((m.Director||[])[0]||{}).tag||"";const u=m.UltraBlurColors;if(u)it.tint=u.bottomLeft||u.topLeft||"";return it}).filter(Boolean)},
+  shelves(t,l){const ph={title:"Fra din Plex",vhs:false,col:0,items:[msg("Indlæser Plex…")]};l.push(ph);
+    this.get("/library/sections").then(async mc=>{const rows=[];for(const d of (mc.Directory||[]).filter(d=>d.type==="movie").slice(0,3)){const b=`/library/sections/${d.key}/all?type=1&X-Plex-Container-Start=0&X-Plex-Container-Size=`;
+        const fresh=await this.tapes(b+"40&sort=addedAt:desc","Plex · "+d.title);if(!fresh.length)continue;rows.push({title:"Nyt på hylden · "+d.title+" (Plex)",vhs:true,col:0,items:fresh});
+        const all=await this.tapes(b+"150&sort=titleSort","Plex · "+d.title);if(all.length>fresh.length)rows.push({title:d.title+" A–Å (Plex)",vhs:true,col:0,items:all})}
+      const i=st.rows[t].indexOf(ph);if(i>=0)st.rows[t].splice(i,1,...(rows.length?rows:[{title:"Fra din Plex",vhs:false,col:0,items:[msg("Ingen film på din Plex-server")]}]))}).catch(()=>{ph.items=[msg("Plex svarer ikke · OK: prøv igen","retry:"+t)]}).finally(render)},
   rows(t,type,l){const ph={title:"Plex",vhs:false,col:0,items:[msg("Indlæser Plex…")]};l.push(ph);
     this.get("/library/sections").then(async mc=>{const rows=[];for(const d of (mc.Directory||[]).filter(d=>d.type===type).slice(0,4)){const its=await this.items(`/library/sections/${d.key}/all?sort=addedAt:desc&X-Plex-Container-Start=0&X-Plex-Container-Size=80`,d.title);rows.push({title:"Plex · "+d.title,vhs:false,col:0,items:its.length?its:[msg("Biblioteket er tomt")]})}
       const i=st.rows[t].indexOf(ph);if(i>=0)st.rows[t].splice(i,1,...rows)}).catch(()=>{ph.items=[msg("Plex svarer ikke · OK: prøv igen","retry:"+t)]}).finally(render)},

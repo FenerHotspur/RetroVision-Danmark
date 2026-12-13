@@ -11,6 +11,11 @@ public class Item {
     public long offset, duration;
     public int num;
     public boolean vhs;
+    public String studio = "", rating = "", art = "", genre = "", director = "";
+    public int tint;           // spine colour taken from the film's own artwork (0 = none)
+
+    /** A tape on the VHS shelves: public-domain archive films and the user's own Plex films. */
+    public boolean tape() { return vhs && ("arch".equals(kind) || "plex".equals(kind)); }
 
     public String key() { return kind + ":" + id; }
 
@@ -19,7 +24,8 @@ public class Item {
         try {
             o.put("k", kind).put("id", id).put("t", title).put("s", sub).put("d", desc).put("i", img)
              .put("u", url).put("g", group).put("a", action).put("pt", plexType).put("pp", partKey)
-             .put("o", offset).put("du", duration).put("n", num).put("v", vhs).put("tg", tvg);
+             .put("o", offset).put("du", duration).put("n", num).put("v", vhs).put("tg", tvg)
+             .put("st", studio).put("cr", rating).put("ar", art).put("ge", genre).put("di", director).put("ti", tint);
         } catch (JSONException ignored) { }
         return o;
     }
@@ -30,6 +36,7 @@ public class Item {
         i.desc = o.optString("d"); i.img = o.optString("i"); i.url = o.optString("u"); i.group = o.optString("g");
         i.action = o.optString("a"); i.plexType = o.optString("pt"); i.partKey = o.optString("pp");
         i.offset = o.optLong("o"); i.duration = o.optLong("du"); i.num = o.optInt("n"); i.vhs = o.optBoolean("v"); i.tvg = o.optString("tg");
+        i.studio = o.optString("st"); i.rating = o.optString("cr"); i.art = o.optString("ar"); i.genre = o.optString("ge"); i.director = o.optString("di"); i.tint = o.optInt("ti");
         return i;
     }
 

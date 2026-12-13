@@ -392,6 +392,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 if (!gone.isEmpty()) v.toast("'" + gone.get(0) + "' blev afleveret efter 48 t · bøde: 0 kr. (vi er flinke)");
                 rent.vhs = !Store.rentals().isEmpty();
                 l.add(rent);
+                if (Plex.configured()) l.add(asyncRows(t, "Fra din Plex", this::plexShelves));
                 l.add(async(t, "Gys & science fiction", true, arch("collection:SciFi_Horror", "downloads desc", 40, "Gys & Sci-Fi", true), "Hylden er tom"));
                 l.add(async(t, "Film noir", true, arch("collection:Film_Noir", "downloads desc", 40, "Film noir", true), "Hylden er tom"));
                 l.add(async(t, "Komedie", true, arch("collection:Comedy_Films", "downloads desc", 40, "Komedie", true), "Hylden er tom"));
@@ -476,7 +477,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.3", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.4", "i"));
                 l.add(s);
                 l.add(profileRow());
                 Row r2 = new Row("Fjernbetjening & guide");
@@ -518,6 +519,23 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             rows.add(r);
         }
         return rows;
+    }
+
+    /** The user's own Plex films as tapes: one shelf with the newest, then the whole collection A–Å. */
+    List<Row> plexShelves() throws Exception {
+        List<Row> out = new ArrayList<>();
+        int n = 0;
+        for (String[] s : Plex.sections()) {
+            if (!"movie".equals(s[2]) || n++ >= 3) continue;
+            String base = "/library/sections/" + s[0] + "/all?type=1&X-Plex-Container-Start=0&X-Plex-Container-Size=";
+            List<Item> fresh = Plex.items(base + "40&sort=addedAt:desc", "Plex · " + s[1], true);
+            if (fresh.isEmpty()) continue;
+            Row r = new Row("Nyt på hylden · " + s[1] + " (Plex)"); r.vhs = true; r.items.addAll(fresh); out.add(r);
+            List<Item> all = Plex.items(base + "150&sort=titleSort", "Plex · " + s[1], true);
+            if (all.size() > fresh.size()) { Row a = new Row(s[1] + " A–Å (Plex)"); a.vhs = true; a.items.addAll(all); out.add(a); }
+        }
+        if (out.isEmpty()) { Row e = new Row("Fra din Plex"); e.items.add(Item.msg("Ingen film på din Plex-server", "", "")); out.add(e); }
+        return out;
     }
 
     List<Row> plexRows(String type) throws Exception {
@@ -577,7 +595,9 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 else play(single(it), 0);
                 break;
             case "plex":
-                if ("show".equals(it.plexType)) episodes(it); else play(single(it), 0);
+                if ("show".equals(it.plexType)) episodes(it);
+                else if (it.vhs && Store.rentLeft(it) <= 0) onDetails(it);
+                else play(single(it), 0);
                 break;
         }
     }
@@ -599,7 +619,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         List<String> b = new ArrayList<>();
         String note = "";
         String fav = Store.isFav(it) ? "FJERN FAVORIT" : it.vhs ? "♥ ØNSKELISTE" : "♥ FAVORIT";
-        if ("arch".equals(it.kind) && it.vhs) {
+        if (it.tape()) {
             long left = Store.rentLeft(it);
             if (left > 0) {
                 b.add("AFSPIL"); b.add("SPOL TILBAGE & AFLEVER");
@@ -1093,14 +1113,20 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         if (it != null && "local".equals(it.kind)) {
             return new Info("MINE VIDEOER", null).add(it.title).add(it.sub).add("Kilde: TV'ets lager eller USB").add("OK: afspil · fortsæt hvor du slap");
         }
-        if (it != null && "plex".equals(it.kind)) {
+        if (it != null && "plex".equals(it.kind) && !it.vhs) {
             Info i = new Info("PLEX", Store.plexName()).add(it.title).add(it.sub);
             if (it.duration > 0) i.add("Længde: " + RetroView.time(it.duration));
             if (it.offset > 0) i.add("Fortsæt fra " + RetroView.time(it.offset));
             return i.add("Bibliotek: " + it.group);
         }
-        if (it != null && "arch".equals(it.kind) && it.vhs) {
+        if (it != null && it.tape()) {
             long left = Store.rentLeft(it);
+            boolean px = "plex".equals(it.kind);
+            if (px) return new Info("VHS-BUTIKKEN", null)
+                    .add(left > 0 ? "Dette bånd: udlejet · " + Math.max(1, left / 3_600_000L) + " t tilbage" : "Dette bånd: ledigt på hylden")
+                    .add(it.studio.isEmpty() ? it.sub : it.studio + " · " + it.sub.split(" · ")[0])
+                    .add(it.genre.isEmpty() ? "Fra din egen samling" : it.genre)
+                    .add("Kilde: din Plex · " + Store.plexName()).add("Husk at spole tilbage ;)");
             return new Info("VHS-BUTIKKEN", null)
                     .add(left > 0 ? "Dette bånd: udlejet · " + Math.max(1, left / 3_600_000L) + " t tilbage" : "Dette bånd: ledigt på hylden")
                     .add("Udlejet nu: " + Store.rentals().size() + " bånd").add("Lejeperiode: 48 timer · gratis")

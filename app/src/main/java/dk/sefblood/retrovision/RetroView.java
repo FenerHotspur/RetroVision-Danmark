@@ -9,6 +9,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -421,7 +422,7 @@ public class RetroView extends View {
 
     void drawImage(Canvas c, Item it, float x, float y, float w, float h, float r, boolean hero) {
         cur = c;
-        Bitmap b = it == null ? null : Img.get(it.img, this);
+        Bitmap b = it == null ? null : Img.get(hero && !it.art.isEmpty() ? it.art : it.img, this);
         rf.set(x, y, x + w, y + h);
         if ("live".equals(it == null ? "" : it.kind)) {
             p.setStyle(Paint.Style.FILL);
@@ -458,7 +459,9 @@ public class RetroView extends View {
     String badge(Item it) {
         switch (it.kind) {
             case "live": return "● LIVE · KANAL " + String.format(Locale.US, "%02d", it.num) + " · " + it.group.toUpperCase(DA);
-            case "plex": return "PLEX · " + it.group.toUpperCase(DA);
+            case "plex":
+                if (it.vhs) return Store.rentLeft(it) > 0 ? "VHS · UDLEJET TIL DIG" : "VHS · LEDIG PÅ HYLDEN";
+                return "PLEX · " + it.group.toUpperCase(DA);
             case "rvch": return "● RETROVISION · KANAL RV" + it.num;
             case "local": return "MINE VIDEOER · USB & LOKAL";
             case "arch":
@@ -493,7 +496,7 @@ public class RetroView extends View {
             text(c, TABS[tab], sx + 50, sy + sh - 70, serif, 60, CREAM, Paint.Align.LEFT);
             return;
         }
-        String chip = "rvch".equals(it.kind) ? "RV · PAL" : "local".equals(it.kind) ? "LOKAL" : "live".equals(it.kind) ? "HLS/M3U" : "plex".equals(it.kind) ? "PLEX" : it.vhs ? "VHS · PAL" : "arch".equals(it.kind) ? "PAL-B/G" : "RV OS";
+        String chip = "rvch".equals(it.kind) ? "RV · PAL" : "local".equals(it.kind) ? "LOKAL" : "live".equals(it.kind) ? "HLS/M3U" : "plex".equals(it.kind) && !it.vhs ? "PLEX" : it.vhs ? "VHS · PAL" : "arch".equals(it.kind) ? "PAL-B/G" : "RV OS";
         tp.setTypeface(condB); tp.setTextSize(22);
         float cw = tp.measureText(chip) + 28;
         rf.set(sx + sw - cw - 24, sy + 22, sx + sw - 24, sy + 58);
@@ -668,14 +671,14 @@ public class RetroView extends View {
         float top = y + 46, bottom = top + TH;
         shade(wallSh, 0, top - 10); c.drawRect(0, top - 10, W, bottom + 2, shelfP);
         float off = 0;
-        for (int j = 0; j < r.col && j < r.items.size(); j++) off += ("arch".equals(r.items.get(j).kind) ? SP : CV) + GAP;
+        for (int j = 0; j < r.col && j < r.items.size(); j++) off += (r.items.get(j).tape() || "arch".equals(r.items.get(j).kind) ? SP : CV) + GAP;
         float tsx = Math.max(0, off - 560);
         r.sx += (tsx - r.sx) * 0.3f;
         if (Math.abs(tsx - r.sx) > 0.6f) anim = true; else r.sx = tsx;
         float x = 60 - r.sx;
         for (int j = 0; j < r.items.size() && x < W; j++) {
             Item it = r.items.get(j);
-            boolean tape = "arch".equals(it.kind);
+            boolean tape = it.tape() || "arch".equals(it.kind);
             boolean foc = rowFocus && j == r.col;
             float w = !tape ? CV : foc ? SP + (CV - SP) * fa : SP;
             if (x + w >= 0) {
@@ -713,7 +716,8 @@ public class RetroView extends View {
     /** A tape seen from the shelf: its own colour, label style, studio mark, title along the spine and a store sticker. */
     void drawSpine(Canvas c, Item it, float x, float y, float w, float h) {
         int hs = Math.abs(it.id.hashCode());
-        int base = TAPE[hs % TAPE.length], accent = SPINES[(hs / 13) % SPINES.length], style = (hs / 7) % 4;
+        boolean px = "plex".equals(it.kind);
+        int base = px && it.tint != 0 ? spineTint(it.tint) : TAPE[hs % TAPE.length], accent = SPINES[(hs / 13) % SPINES.length], style = px ? (hs / 7) % 3 : (hs / 7) % 4;
         int txt = ink(base);
         p.setShader(null); p.setStyle(Paint.Style.FILL);
         rf.set(x, y, x + w, y + h); p.setColor(base); c.drawRoundRect(rf, 3, 3, p);
@@ -721,7 +725,7 @@ public class RetroView extends View {
         if (style == 1) { p.setColor(accent); c.drawRect(x, y, x + w, y + 40, p); }
         else if (style == 2) { p.setColor(accent); c.drawRect(x, y + 36, x + w, y + 42, p); c.drawRect(x, y + h - 60, x + w, y + h - 55, p); }
         else if (style == 3) { p.setColor(0xFFEDE6D3); rf.set(x + 6, tA - 6, x + w - 6, tB + 6); c.drawRoundRect(rf, 3, 3, p); txt = 0xFF1A1611; }
-        String st = STUDIO_S[(hs / 3) % STUDIO_S.length];
+        String st = px && !it.studio.isEmpty() ? studioMark(it.studio) : STUDIO_S[(hs / 3) % STUDIO_S.length];
         tp.setTypeface(condB); tp.setTextSize(13);
         text(c, ell(st, w - 6), x + w / 2, y + 26, condB, 13, style == 1 ? ink(accent) : txt, Paint.Align.CENTER);
         // title, reading bottom to top like European video shelves
@@ -750,7 +754,7 @@ public class RetroView extends View {
         // genre sticker from the shop + format mark
         p.setColor(0xFFF3F0E6); rf.set(x + 9, y + h - 52, x + w - 9, y + h - 30); c.drawRoundRect(rf, 3, 3, p);
         p.setColor(SPINES[Math.abs(it.group.hashCode()) % SPINES.length]); c.drawCircle(x + 19, y + h - 41, 6, p);
-        text(c, String.valueOf(hs % 900 + 100), x + w - 12, y + h - 35, condB, 12, 0xFF222222, Paint.Align.RIGHT);
+        text(c, px && !it.rating.isEmpty() ? ell(it.rating, w - 34) : String.valueOf(hs % 900 + 100), x + w - 12, y + h - 35, condB, 12, 0xFF222222, Paint.Align.RIGHT);
         text(c, "VHS", x + w / 2, y + h - 10, condB, 14, txt, Paint.Align.CENTER);
         if (Store.rentLeft(it) > 0) { p.setColor(RED); c.drawRect(x, y, x + w, y + 12, p); }
         // wear and plastic sheen
@@ -788,6 +792,7 @@ public class RetroView extends View {
 
     /** Front of the VHS box: studio band, cover art, retro title block, format strip, sheen and shelf wear. */
     void drawTape(Canvas c, Item it, float x, float y, float w, float h) {
+        if ("plex".equals(it.kind) && it.vhs) { drawPosterTape(c, it, x, y, w, h); return; }
         if (!"arch".equals(it.kind)) { drawImage(c, it, x, y, w, h, 6, false); return; }
         shelfShaders();
         int hs = Math.abs(it.id.hashCode());
@@ -841,6 +846,82 @@ public class RetroView extends View {
         }
     }
 
+    /** A spine colour from the film's artwork: kept rich, never washed out or pitch black. */
+    static int spineTint(int c) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(c, hsv);
+        hsv[1] = Math.min(1f, hsv[1] * 1.25f + 0.08f);
+        hsv[2] = Math.max(0.16f, Math.min(0.62f, hsv[2]));
+        return android.graphics.Color.HSVToColor(hsv);
+    }
+
+    /** Short spine mark from the real studio: "Warner Bros. Pictures" -> "WARNER". */
+    static String studioMark(String s) {
+        String t = s.replaceAll("(?i)\\b(pictures|picture|films?|studios?|entertainment|productions?|corporation|company|inc\\.?|ltd\\.?|home video|distribution)\\b", "").replaceAll("[.,]", " ").trim();
+        if (t.isEmpty()) t = s;
+        String[] w = t.split(" +");
+        String m = w[0].length() <= 2 && w.length > 1 ? w[0] + " " + w[1] : w[0];
+        return m.toUpperCase(DA);
+    }
+
+    /** Front of a rental box for the user's own films: the original poster in a black slipcase,
+     *  the classic white VHS badge, the studio along the bottom strip, age rating and shelf wear. */
+    void drawPosterTape(Canvas c, Item it, float x, float y, float w, float h) {
+        shelfShaders();
+        int hs = Math.abs(it.id.hashCode());
+        float k = w / CV, m = 5 * k, strip = h * 0.075f;
+        rf.set(x, y, x + w, y + h);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF0B0B0F); c.drawRoundRect(rf, 5 * k, 5 * k, p);
+        float ix = x + m, iy = y + m, iw = w - 2 * m, ih = h - 2 * m - strip;
+        cur = c;
+        Bitmap b = Img.get(it.img, this);
+        if (b != null) centerCrop(b, ix, iy, iw, ih, 0, false);
+        else {                                                        // poster still loading: a plain box with the title
+            p.setColor(it.tint != 0 ? spineTint(it.tint) : TAPE[hs % TAPE.length]); c.drawRect(ix, iy, ix + iw, iy + ih, p);
+            tp.setTypeface(serif); tp.setTextSize(20 * k);
+            List<String> ls = fitLines(it.title.toUpperCase(DA), iw - 16 * k, 4);
+            float ty = iy + ih / 2 - (ls.size() - 1) * 11 * k;
+            for (String l : ls) { text(c, l, x + w / 2, ty, serif, 20 * k, 0xFFFFF4DC, Paint.Align.CENTER); ty += 22 * k; }
+        }
+        // the white VHS badge in the top corner, as printed on rental sleeves
+        float bw = 40 * k, bh = 19 * k, bx = ix + iw - bw - 6 * k, by = iy + 6 * k;
+        rf.set(bx, by, bx + bw, by + bh); p.setColor(0xF2FFFFFF); c.drawRoundRect(rf, 2 * k, 2 * k, p);
+        p.setColor(0xFF111111); rf.set(bx + 2 * k, by + 2 * k, bx + bw - 2 * k, by + bh - 2 * k);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.2f * k); c.drawRect(rf, p); p.setStyle(Paint.Style.FILL);
+        text(c, "VHS", bx + bw / 2, by + bh * 0.76f, condB, 14 * k, 0xFF111111, Paint.Align.CENTER);
+        // bottom strip: studio + format, coloured edge from the film
+        int accent = it.tint != 0 ? spineTint(it.tint) : SPINES[(hs / 13) % SPINES.length];
+        p.setColor(0xFF0B0B0F); c.drawRect(x + m, y + h - m - strip, x + w - m, y + h - m, p);
+        p.setColor(accent); c.drawRect(x + m, y + h - m - strip, x + w - m, y + h - m - strip + 3 * k, p);
+        String foot = (it.studio.isEmpty() ? "" : studioMark(it.studio) + " · ") + "VHS · PAL";
+        tp.setTypeface(condB); tp.setTextSize(12 * k);
+        text(c, ell(foot, iw - (it.rating.isEmpty() ? 8 : 40) * k), x + w / 2, y + h - m - strip * 0.32f, condB, 12 * k, 0xDDFFFFFF, Paint.Align.CENTER);
+        if (!it.rating.isEmpty()) {                                    // age rating disc
+            float cx = ix + 14 * k, cy = y + h - m - strip - 16 * k;
+            p.setColor(0xEEFFFFFF); c.drawCircle(cx, cy, 11 * k, p);
+            p.setColor(0xFF111111); c.drawCircle(cx, cy, 9.5f * k, p);
+            String r = it.rating.replaceAll("^[A-Za-z]{2}-", "");
+            text(c, ell(r, 18 * k), cx, cy + 4 * k, condB, (r.length() > 2 ? 8 : 11) * k, 0xFFFFFFFF, Paint.Align.CENTER);
+        }
+        // shelf wear and the plastic sleeve
+        p.setColor(0x26FFFFFF);
+        for (int q = 0; q < 4; q++) {
+            float sx = ix + ((hs >> (q * 4)) & 127) / 127f * (iw - 20);
+            float sy = iy + ((hs >> (q * 3 + 2)) & 255) / 255f * ih;
+            c.drawRect(sx, sy, sx + 10 * k + (q * 3), sy + 1f, p);
+        }
+        p.setColor(0x14FFFFFF); c.drawRect(ix, iy, ix + 2 * k, iy + ih, p);
+        gm.setScale(w / CV, h / TH); gm.postTranslate(x, y); coverGl.setLocalMatrix(gm); gloss.setShader(coverGl);
+        rf.set(x, y, x + w, y + h); c.drawRoundRect(rf, 5 * k, 5 * k, gloss);
+        if (Store.rentLeft(it) > 0) {
+            c.save(); c.rotate(-12, x + w - 34 * k, y + 52 * k);
+            rf.set(x + w - 88 * k, y + 36 * k, x + w + 4 * k, y + 66 * k);
+            p.setColor(RED); c.drawRoundRect(rf, 6, 6, p);
+            text(c, "UDLEJET", rf.centerX(), y + 57 * k, condB, 16 * k, 0xFFFFFFFF, Paint.Align.CENTER);
+            c.restore();
+        }
+    }
+
     void drawFooter(Canvas c) {
         p.setShader(null); p.setStyle(Paint.Style.FILL);
         p.setColor(0xF2070B12); c.drawRect(0, 1034, W, H, p);
@@ -868,7 +949,7 @@ public class RetroView extends View {
         p.setColor(0xFF101826); c.drawRoundRect(rf, 28, 28, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0x88E8B04A); c.drawRoundRect(rf, 28, 28, p); p.setStyle(Paint.Style.FILL);
         Item it = ov;
-        boolean tape = it.vhs && "arch".equals(it.kind);
+        boolean tape = it.tape();
         if (tape && ovBack) { drawBackCover(c, it, x + 60, y + 50, w - 120, h - 190); drawButtons(c, x, y, h); return; }
         float iw = tape ? 280 : 520, ih = tape ? 420 : 292;
         if (tape) drawTape(c, it, x + 60, y + 60, iw, ih); else drawImage(c, it, x + 60, y + 60, iw, ih, 16, false);
@@ -907,7 +988,7 @@ public class RetroView extends View {
 
     /** Back of the VHS box: synopsis, specs and a decorative barcode. */
     void drawBackCover(Canvas c, Item it, float x, float y, float w, float h) {
-        int spine = SPINES[Math.abs(it.group.hashCode()) % SPINES.length];
+        int spine = it.tint != 0 ? spineTint(it.tint) : SPINES[Math.abs(it.group.hashCode()) % SPINES.length];
         rf.set(x, y, x + w, y + h);
         p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF0E0E14); c.drawRoundRect(rf, 10, 10, p);
         p.setColor(spine); c.drawRect(x, y, x + w, y + 70, p);
@@ -918,10 +999,33 @@ public class RetroView extends View {
         tp.setTypeface(cond); tp.setTextSize(23);
         float ty = y + 156;
         String d = it.desc.isEmpty() ? "Arkivet har ingen beskrivelse af denne titel. Spol frem til titlerne, så finder du selv ud af det." : it.desc;
-        for (String l : wrap(d, colW - 40, 10)) { text(c, l, x + 30, ty, cond, 23, TXT, Paint.Align.LEFT); ty += 32; }
+        boolean still = "plex".equals(it.kind) && !it.art.isEmpty();
+        for (String l : wrap(d, colW - 40, still ? 4 : 10)) { text(c, l, x + 30, ty, cond, 23, TXT, Paint.Align.LEFT); ty += 32; }
+        if (still) {                                                  // scene photos, like the back of a real box
+            cur = c;
+            Bitmap sb = Img.get(it.art, this);
+            float sw = (colW - 70) / 2f, shh = sw * 9 / 16f, sy0 = y + h - 70 - shh;
+            for (int q = 0; q < 2; q++) {
+                float sx0 = x + 30 + q * (sw + 10);
+                p.setColor(0xFFF3F0E6); c.drawRect(sx0 - 4, sy0 - 4, sx0 + sw + 4, sy0 + shh + 4, p);
+                if (sb != null) {
+                    int bw = sb.getWidth(), bh = sb.getHeight(), cw = bw / 2, ch = Math.min(bh, cw * 9 / 16);
+                    Rect src = new Rect(q * (bw - cw), (bh - ch) / 2, q * (bw - cw) + cw, (bh - ch) / 2 + ch);
+                    c.drawBitmap(sb, src, new RectF(sx0, sy0, sx0 + sw, sy0 + shh), ip);
+                } else { p.setColor(0xFF22222A); c.drawRect(sx0, sy0, sx0 + sw, sy0 + shh, p); }
+            }
+        }
         float sx = x + colW + 20;
         text(c, "DATA", sx, y + 118, condB, 24, GOLD, Paint.Align.LEFT);
-        String[] spec = {
+        boolean px = "plex".equals(it.kind);
+        String[] spec = px ? new String[]{
+                "Spilletid: " + (it.duration > 0 ? time(it.duration) : "ukendt"),
+                "Udgivet: " + (it.sub.isEmpty() ? "ukendt" : it.sub.split(" · ")[0]),
+                "Instruktør: " + (it.director.isEmpty() ? "ukendt" : it.director),
+                "Genre: " + (it.genre.isEmpty() ? "–" : it.genre),
+                "Studie: " + (it.studio.isEmpty() ? "–" : it.studio),
+                "Aldersgrænse: " + (it.rating.isEmpty() ? "–" : it.rating),
+                "Kilde: din Plex-samling"} : new String[]{
                 "Spilletid: " + (it.duration > 0 ? time(it.duration) : "ukendt"),
                 "Udgivet: " + (it.sub.isEmpty() ? "ukendt" : it.sub.split(" · ")[0]),
                 "Format: VHS · PAL",
@@ -929,7 +1033,7 @@ public class RetroView extends View {
                 "Kilde: Internet Archive",
                 "Rettigheder: public domain"};
         float sy = y + 156;
-        for (String sp : spec) { tp.setTypeface(cond); tp.setTextSize(23); text(c, ell(sp, w - colW - 60), sx, sy, cond, 23, TXT, Paint.Align.LEFT); sy += 36; }
+        for (String sp : spec) { tp.setTypeface(cond); tp.setTextSize(23); text(c, ell(sp, w - colW - 60), sx, sy, cond, 23, TXT, Paint.Align.LEFT); sy += spec.length > 6 ? 32 : 36; }
         float bx = sx, by = y + h - 120;
         rf.set(bx, by, bx + 250, by + 90); p.setColor(0xFFF3F0E6); c.drawRect(rf, p);
         long hsh = Math.abs((long) it.id.hashCode()) + 7;

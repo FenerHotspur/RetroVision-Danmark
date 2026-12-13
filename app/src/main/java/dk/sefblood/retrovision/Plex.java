@@ -44,12 +44,24 @@ public final class Plex {
         return l;
     }
 
-    public static List<Item> items(String path, String group) throws Exception {
+    public static List<Item> items(String path, String group) throws Exception { return items(path, group, false); }
+
+    /** vhs = true turns movies into tapes for the VHS store: the real poster as cover, fanart for the back. */
+    public static List<Item> items(String path, String group, boolean vhs) throws Exception {
         JSONArray a = get(path).optJSONArray("Metadata");
         List<Item> l = new ArrayList<>();
         if (a != null) for (int i = 0; i < a.length(); i++) {
-            Item it = toItem(a.getJSONObject(i), group);
-            if (it != null) l.add(it);
+            JSONObject m = a.getJSONObject(i);
+            Item it = toItem(m, group);
+            if (it == null) continue;
+            if (vhs) {
+                if (!"movie".equals(it.plexType)) continue;
+                it.vhs = true;
+                String th = m.optString("thumb"), art = m.optString("art");
+                if (!th.isEmpty()) it.img = photo(th, 360, 540);
+                if (!art.isEmpty()) it.art = photo(art, 960, 540);
+            }
+            l.add(it);
         }
         return l;
     }
@@ -89,9 +101,25 @@ public final class Plex {
             JSONArray parts = media.optJSONObject(0).optJSONArray("Part");
             if (parts != null && parts.length() > 0) it.partKey = parts.optJSONObject(0).optString("key");
         }
-        if (!it.img.isEmpty())
-            it.img = Store.plexBase() + "/photo/:/transcode?width=480&height=270&minSize=1&upscale=1&url=" + Net.enc(it.img) + "&X-Plex-Token=" + Store.plexToken();
+        if (!it.img.isEmpty()) it.img = photo(it.img, 480, 270);
+        it.studio = m.optString("studio");
+        it.rating = m.optString("contentRating");
+        it.genre = tags(m.optJSONArray("Genre"), 2);
+        it.director = tags(m.optJSONArray("Director"), 1);
+        JSONObject ub = m.optJSONObject("UltraBlurColors");
+        if (ub != null) try { it.tint = 0xFF000000 | Integer.parseInt(ub.optString("bottomLeft", ub.optString("topLeft")), 16); } catch (Exception ignored) { }
         return it;
+    }
+
+    static String photo(String path, int w, int h) {
+        return Store.plexBase() + "/photo/:/transcode?width=" + w + "&height=" + h + "&minSize=1&upscale=1&url=" + Net.enc(path) + "&X-Plex-Token=" + Store.plexToken();
+    }
+
+    static String tags(JSONArray a, int max) {
+        if (a == null) return "";
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < a.length() && i < max; i++) { if (b.length() > 0) b.append(", "); b.append(a.optJSONObject(i).optString("tag")); }
+        return b.toString();
     }
 
     /** External subtitle files Plex can serve: {label, url, lang}. */
