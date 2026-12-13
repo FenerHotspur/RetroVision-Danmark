@@ -153,6 +153,8 @@ public final class Store {
     public static void setFlag(String k, boolean v) { sp.edit().putBoolean(k, v).apply(); }
     /** Resume playback where you left off (films, Plex, archive). */
     public static boolean resumeOn() { return flag("resume", true); }
+    public static int theme() { return sp.getInt("theme", 0); }
+    public static void setTheme(int t) { sp.edit().putInt("theme", t).apply(); }
 
     /** The last things endless TV showed, newest first, so it does not repeat itself. */
     public static List<String> recent() {

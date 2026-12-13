@@ -3,7 +3,7 @@
 **Et retro-futuristisk TV fra en alternativ fremtid.** 1970'ernes TV-grafik, 80'ernes VHS-kultur og 90'ernes TV-nostalgi – bygget til Android TV og fjernbetjening.
 
 ▶ **Web-version:** https://fenerhotspur.github.io/RetroVision-Danmark/
-⬇ **Android TV-app:** [release/RetroVisionDanmark-1.7.apk](release/RetroVisionDanmark-1.7.apk)
+⬇ **Android TV-app:** [release/RetroVisionDanmark-1.8.apk](release/RetroVisionDanmark-1.8.apk)
 
 ![VHS-butikken](docs/screenshot-vhs.jpg)
 ![NU – RetroVision-kanaler](docs/screenshot-nu.jpg)
@@ -22,6 +22,7 @@
 | Endeløs TV (kanal 499): tilfældigt indhold fra Plex, DANISH TV, live TV og RV1–RV3, startet et tilfældigt sted – kanalknappen giver nyt indhold hver gang – med stations-ident, programskilt og kanallogo – gentager ikke det, du lige har set | ✅ | – |
 | DANISH TV (kanal 600+): offentlige videoer fra officielle danske YouTube-kanaler via YouTubes egne kanal-feeds og indlejrede afspiller; tilføj selv flere kanaler | ✅ | – |
 | Plex TV: hvert film- og TV-bibliotek på din Plex som døgnkanal (du lander midt i en film), plus "Plex Zap" med tilfældige minutter fra dine film | ✅ | – |
+| Temaer: Klassisk, Polarstation, Rumskib, 90'er-jul og Vilde Vesten (farver, rammer, pynt og sektionsnavne) | ✅ | – |
 | Live TV fra din egen M3U-playliste (standard: iptv-org's offentlige liste for Danmark) | ✅ | ✅ ¹ |
 | Film, serier, musik, dokumentar og arkiv fra Internet Archive (public domain) | ✅ | ✅ |
 | Favoritter, "Fortsæt hvor du slap" | ✅ | ✅ |

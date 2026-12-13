@@ -73,6 +73,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         v.requestFocus();
         Alerts.start();
         v.setVisible(Store.kid() ? KIDS : ADULT);
+        v.setTheme(Store.theme());
         load(T_NOW);
         if (!Store.kid()) load(T_LIVE);
         Remote.start(this::remoteText);
@@ -492,8 +493,14 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.7", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.8", "i"));
                 l.add(s);
+                Row tr = new Row("Tema · udseende");
+                String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
+                String[] what = {"Det originale RetroVision-look", "Is, frost og nødlys", "Grøn skærm og advarselsstriber", "Julelys, kristtorn og sne", "Pergament, træ og sheriffstjerne"};
+                for (int i = 0; i < Theme.ALL.length; i++)
+                    tr.items.add(Item.action("theme:" + i, (Store.theme() == i ? "✓ " : "") + Theme.ALL[i].name, what[i], glyph[i]));
+                l.add(tr);
                 Row en = new Row("Endeløs TV & DANISH TV");
                 en.items.add(Item.action("tg:auto_endless", "Tænd i Endeløs TV: " + (Store.flag("auto_endless", false) ? "TIL" : "FRA"), "Appen starter direkte på kanal 499", "∞"));
                 en.items.add(Item.action("tg:yt_mix", "DANISH TV i Endeløs TV: " + (Store.flag("yt_mix", true) ? "TIL" : "FRA"), "Bland YouTube-videoer ind", "▶"));
@@ -783,6 +790,14 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                     });
                 });
                 break;
+            case "theme:0": case "theme:1": case "theme:2": case "theme:3": case "theme:4": {
+                int id = a.charAt(6) - '0';
+                Store.setTheme(id);
+                v.setTheme(id);
+                load(T_SET);
+                v.toast("Tema: " + Theme.ALL[id].name);
+                break;
+            }
             case "yt_clear": Store.clearYtUser(); loaded[T_LIVE] = false; v.toast("Egne YouTube-kanaler fjernet"); load(T_SET); break;
             case "endless_reset": Store.clearRecent(); Endless.forget(this); v.toast("Endeløs TV nulstillet · Plex scannes ved næste start"); break;
             case "tvhome": TvHome.lastRun = 0; Net.IO.execute(() -> { try { TvHome.update(this, rvChannels(), Store.resumeList()); } catch (Exception ignored) { } h.post(() -> { v.toast("Android TV-hjem: " + TvHome.status); load(T_SET); }); }); break;

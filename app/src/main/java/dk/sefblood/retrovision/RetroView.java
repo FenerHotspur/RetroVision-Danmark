@@ -57,7 +57,8 @@ public class RetroView extends View {
     public static final int[] ADULT = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, KIDS = {T_NOW, T_KIDS, T_FAV};
     static final long SAVER_MS = 5 * 60_000L;
     static final int W = 1920, H = 1080;
-    static final int GOLD = 0xFFE8B04A, CREAM = 0xFFF3E6C8, TXT = 0xFFE6E0D2, DIM = 0xFF8C94A3, STROKE = 0xFF2B3547,
+    static int GOLD = 0xFFE8B04A, CREAM = 0xFFF3E6C8, TXT = 0xFFE6E0D2, DIM = 0xFF8C94A3, STROKE = 0xFF2B3547;
+    static final int HL = 0xFFF3E6C8,      // text on pictures and dark boxes, whatever the theme
             RED = 0xFFE5483B, CYAN = 0xFF36C6E0, GREEN = 0xFF4CAF6A, YELLOW = 0xFFE8C33A, BLUE = 0xFF3D7BE0, BG = 0xFF0A0F18;
     static final int[] BARS = {0xFFC0C0C0, 0xFFC0C000, 0xFF00C0C0, 0xFF00C000, 0xFFC000C0, 0xFFC00000, 0xFF0000C0};
     static final int[] SPINES = {0xFFB8432F, 0xFF2F6DB8, 0xFFD39A2C, 0xFF3E8E5A, 0xFF7A4BB0, 0xFFC0567F, 0xFF2A9AA0};
@@ -237,17 +238,40 @@ public class RetroView extends View {
         return y;
     }
 
+    // ------------------------------------------------------------------ themes
+    Theme th = Theme.ALL[0];
+
+    public void setTheme(int id) {
+        if (id < 0 || id >= Theme.ALL.length) id = 0;
+        th = Theme.ALL[id];
+        palette(false);
+        if (getWidth() > 0) buildBg(getWidth(), getHeight());
+        invalidate();
+    }
+
+    /** Dialogs, toasts and screensavers have dark boxes: give them light text even in a light theme. */
+    void palette(boolean modal) {
+        Theme t = modal && th.light ? Theme.ALL[0] : th;
+        GOLD = th.accent; CREAM = t.cream; TXT = t.txt; DIM = t.dim; STROKE = th.stroke;
+    }
+
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         if (w <= 0 || h <= 0) return;
+        buildBg(w, h);
+    }
+
+    void buildBg(int w, int h) {
         bg = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
         Canvas c = new Canvas(bg);
         Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
-        g.setShader(new LinearGradient(0, 0, 0, h, 0xFF0E1626, 0xFF06090F, Shader.TileMode.CLAMP));
+        g.setShader(new LinearGradient(0, 0, 0, h, th.bgTop, th.bgBot, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, g);
-        g.setShader(new RadialGradient(w * 0.25f, h * 0.1f, w * 0.6f, 0x2AE8B04A, 0x00000000, Shader.TileMode.CLAMP));
+        g.setShader(new RadialGradient(w * 0.25f, h * 0.1f, w * 0.6f, th.glowA, 0x00000000, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, g);
-        g.setShader(new RadialGradient(w * 0.9f, h * 0.95f, w * 0.5f, 0x1836C6E0, 0x00000000, Shader.TileMode.CLAMP));
+        g.setShader(new RadialGradient(w * 0.9f, h * 0.95f, w * 0.5f, th.glowB, 0x00000000, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, g);
+        g.setShader(null);
+        themeBg(c, w, h, g);
         // film grain: drawn once
         g.setShader(null);
         Random rnd = new Random(7);
@@ -255,7 +279,7 @@ public class RetroView extends View {
             g.setColor(rnd.nextBoolean() ? 0x0CFFFFFF : 0x10000000);
             c.drawPoint(rnd.nextInt(w), rnd.nextInt(h), g);
         }
-        g.setShader(new RadialGradient(w / 2f, h / 2f, w * 0.75f, new int[]{0x00000000, 0x00000000, 0x99000000}, new float[]{0, 0.6f, 1}, Shader.TileMode.CLAMP));
+        g.setShader(new RadialGradient(w / 2f, h / 2f, w * 0.75f, new int[]{0x00000000, 0x00000000, th.light ? 0x88402510 : 0x99000000}, new float[]{0, 0.6f, 1}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, g);
     }
 
@@ -280,7 +304,9 @@ public class RetroView extends View {
         if (fNow != lastFocus) { lastFocus = fNow; final Item ff = fNow; post(() -> host.onFocusChange(ff)); }
         if (!saver && ov == null && rwItem == null && now - lastInput > SAVER_MS) saver = true;
         if (saver) {
+            palette(true);
             drawSaver(c, now);
+            palette(false);
             c.restore();
             postInvalidateDelayed(66);
             return;
@@ -290,6 +316,7 @@ public class RetroView extends View {
         Item f = focused();
         drawHero(c, f, pv);
         drawInfo(c, f);
+        if (th.id != Theme.CLASSIC) themeDeco(c);
         anim |= drawRows(c, now);
         drawFooter(c);
 
@@ -300,6 +327,7 @@ public class RetroView extends View {
             c.drawRect(0, 160, W, 1035, p);
             anim = true;
         }
+        palette(true);
         if (ov != null) drawOverlay(c);
         if (!digitText.isEmpty()) text(c, digitText, 1204, 330, condB, 110, 0xFF4CE07A, Paint.Align.RIGHT);
         if (rwItem != null) { drawRewind(c, now); anim = true; }
@@ -307,6 +335,7 @@ public class RetroView extends View {
         long boot = now - bootAt;
         if (boot < 900) { drawBoot(c, boot); anim = true; }
         if (offAt > 0) { drawBoot(c, Math.max(0, 900 - (now - offAt))); anim = true; if (now - offAt > 900) { p.setColor(0xFF000000); c.drawRect(0, 0, W, H, p); } }
+        palette(false);
         c.restore();
         if (anim) postInvalidateOnAnimation();
     }
@@ -372,10 +401,14 @@ public class RetroView extends View {
     }
 
     void drawTop(Canvas c) {
-        drawLogo(c, 60, 38);
-        text(c, "RETROVISION DANMARK", 168, 82, serif, 40, CREAM, Paint.Align.LEFT);
-        text(c, "SMART TV OS · RETRO MODERNE", 170, 112, cond, 21, DIM, Paint.Align.LEFT);
-        float size = 24, gap = 30, x0 = 640, avail = W - 60 - x0;
+        if (th.id == Theme.CLASSIC) drawLogo(c, 60, 38); else themeEmblem(c, 60, 38);
+        tp.setTypeface(serif); tp.setTextSize(40);
+        boolean classic = th.id == Theme.CLASSIC;
+        float tsz = classic ? 40 : Math.min(40, 40 * 470 / Math.max(1f, tp.measureText(th.title)));
+        text(c, th.title, 168, 82, serif, tsz, CREAM, Paint.Align.LEFT);
+        text(c, th.subtitle, 170, 112, cond, 21, DIM, Paint.Align.LEFT);
+        String[] TABS = th.tabs;
+        float size = 24, gap = 30, x0 = classic ? 640 : 660, avail = W - 60 - x0;
         tp.setTypeface(condB); tp.setTextSize(size);
         float total = 0;
         for (int t : vis) total += tp.measureText(TABS[t]);
@@ -392,11 +425,11 @@ public class RetroView extends View {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(GOLD); c.drawRoundRect(rf, 23, 23, p);
                 p.setStyle(Paint.Style.FILL);
             }
-            text(c, TABS[i], x, 90, condB, size, act ? GOLD : (inTabs ? TXT : 0xFFB9BFC9), Paint.Align.LEFT);
+            text(c, TABS[i], x, 90, condB, size, act ? GOLD : (inTabs ? TXT : th.tabIdle), Paint.Align.LEFT);
             if (act) { p.setColor(GOLD); rf.set(x, 112, x + tw, 117); c.drawRoundRect(rf, 3, 3, p); }
             x += tw + gap;
         }
-        p.setColor(0xFF1C2433); c.drawRect(0, 150, W, 152, p);
+        p.setColor(th.id == Theme.CLASSIC ? 0xFF1C2433 : th.stroke); c.drawRect(0, 150, W, 152, p);
     }
 
     void centerCrop(Bitmap b, float x, float y, float w, float h, float r, boolean fit) {
@@ -434,7 +467,9 @@ public class RetroView extends View {
             centerCrop(b, x, y, w, h, r, false);
         } else if (it != null && ("action".equals(it.kind) || "msg".equals(it.kind))) {
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new LinearGradient(x, y, x + w, y + h, 0xFF1C2638, 0xFF111826, Shader.TileMode.CLAMP));
+            int[] ab = th.id == Theme.POLAR ? new int[]{0xFF21425F, 0xFF122A40} : th.id == Theme.SHIP ? new int[]{0xFF0F2516, 0xFF07140B}
+                    : th.id == Theme.XMAS ? new int[]{0xFF1C5234, 0xFF0E2E1C} : th.id == Theme.WEST ? new int[]{0xFFE6CF9E, 0xFFCDAB72} : new int[]{0xFF1C2638, 0xFF111826};
+            p.setShader(new LinearGradient(x, y, x + w, y + h, ab[0], ab[1], Shader.TileMode.CLAMP));
             c.drawRoundRect(rf, r, r, p); p.setShader(null);
             if ("action".equals(it.kind)) text(c, it.desc.isEmpty() ? "▶" : it.desc, x + w / 2, y + h / 2 + (hero ? 60 : 24), serif, hero ? 170 : 70, GOLD, Paint.Align.CENTER);
             else {
@@ -480,7 +515,7 @@ public class RetroView extends View {
         float x = 60, y = 180, w = 1180, h = 460;
         if (pv) { c.save(); if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutPath(hole); else c.clipPath(hole, android.graphics.Region.Op.DIFFERENCE); }
         rf.set(x, y, x + w, y + h);
-        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF0E1522); c.drawRoundRect(rf, 34, 34, p);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(th.heroFrame); c.drawRoundRect(rf, 34, 34, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(STROKE); c.drawRoundRect(rf, 34, 34, p);
         p.setStyle(Paint.Style.FILL);
         float sx = x + 16, sy = y + 16, sw = w - 32, sh = h - 32;
@@ -497,15 +532,15 @@ public class RetroView extends View {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0x55000000); c.drawRoundRect(rf, 26, 26, p); p.setStyle(Paint.Style.FILL);
 
         if (it == null) {
-            text(c, TABS[tab], sx + 50, sy + sh - 70, serif, 60, CREAM, Paint.Align.LEFT);
+            text(c, th.tabs[tab], sx + 50, sy + sh - 70, serif, 60, HL, Paint.Align.LEFT);
             return;
         }
         String chip = "rvch".equals(it.kind) ? "RV · PAL" : "pxch".equals(it.kind) ? "PLEX TV" : "inf".equals(it.kind) ? "∞ TV" : "ytch".equals(it.kind) ? "DK · TV" : "local".equals(it.kind) ? "LOKAL" : "live".equals(it.kind) ? "HLS/M3U" : "plex".equals(it.kind) && !it.vhs ? "PLEX" : it.vhs ? "VHS · PAL" : "arch".equals(it.kind) ? "PAL-B/G" : "RV OS";
         tp.setTypeface(condB); tp.setTextSize(22);
         float cw = tp.measureText(chip) + 28;
         rf.set(sx + sw - cw - 24, sy + 22, sx + sw - 24, sy + 58);
-        p.setColor(0xCC0B2A18); c.drawRoundRect(rf, 8, 8, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(GREEN); c.drawRoundRect(rf, 8, 8, p); p.setStyle(Paint.Style.FILL);
+        p.setColor(th.chipFill); c.drawRoundRect(rf, 8, 8, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(th.chipLine); c.drawRoundRect(rf, 8, 8, p); p.setStyle(Paint.Style.FILL);
         text(c, chip, rf.centerX(), sy + 48, condB, 22, 0xFFDDF3E2, Paint.Align.CENTER);
 
         String b = badge(it);
@@ -515,15 +550,15 @@ public class RetroView extends View {
         rf.set(sx + 44, by, sx + 44 + bw, by + 42);
         p.setColor(0xB0101826); c.drawRoundRect(rf, 10, 10, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(0x66F3E6C8); c.drawRoundRect(rf, 10, 10, p); p.setStyle(Paint.Style.FILL);
-        text(c, ell(b, bw - 30), sx + 62, by + 30, condB, 24, b.startsWith("●") ? 0xFFFFD9D4 : CREAM, Paint.Align.LEFT);
+        text(c, ell(b, bw - 30), sx + 62, by + 30, condB, 24, b.startsWith("●") ? 0xFFFFD9D4 : HL, Paint.Align.LEFT);
 
         tp.setTypeface(serif); tp.setTextSize(52);
-        text(c, ell(it.title.toUpperCase(DA), sw - 100), sx + 44, sy + sh - 110, serif, 52, CREAM, Paint.Align.LEFT);
+        text(c, ell(it.title.toUpperCase(DA), sw - 100), sx + 44, sy + sh - 110, serif, 52, HL, Paint.Align.LEFT);
         tp.setTypeface(cond); tp.setTextSize(26);
         text(c, ell(it.sub, sw - 100), sx + 46, sy + sh - 70, cond, 26, 0xFFC9C3B5, Paint.Align.LEFT);
         tp.setTypeface(cond); tp.setTextSize(23);
         List<String> d = wrap(it.desc, sw - 420, 1);
-        if (!d.isEmpty() && !"action".equals(it.kind)) text(c, d.get(0), sx + 46, sy + sh - 34, cond, 23, DIM, Paint.Align.LEFT);
+        if (!d.isEmpty() && !"action".equals(it.kind)) text(c, d.get(0), sx + 46, sy + sh - 34, cond, 23, th.light ? 0xFFB9BFC9 : DIM, Paint.Align.LEFT);
 
         long pos = Store.resumePos(it), dur = Store.resumeDur(it);
         if ("plex".equals(it.kind) && pos == 0) { pos = it.offset; dur = it.duration; }
@@ -531,7 +566,7 @@ public class RetroView extends View {
             float px = sx + sw - 380, py = sy + sh - 44;
             p.setColor(0x55FFFFFF); rf.set(px, py, px + 330, py + 8); c.drawRoundRect(rf, 4, 4, p);
             p.setColor(GOLD); rf.set(px, py, px + 330 * Math.min(1f, pos / (float) dur), py + 8); c.drawRoundRect(rf, 4, 4, p);
-            text(c, "Fortsæt fra " + time(pos), px + 330, py - 14, condB, 22, CREAM, Paint.Align.RIGHT);
+            text(c, "Fortsæt fra " + time(pos), px + 330, py - 14, condB, 22, HL, Paint.Align.RIGHT);
         }
     }
 
@@ -543,7 +578,8 @@ public class RetroView extends View {
     void drawInfo(Canvas c, Item it) {
         float x = 1270, y = 180, w = 590, h = 460;
         rf.set(x, y, x + w, y + h);
-        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xD9111A28); c.drawRoundRect(rf, 24, 24, p);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(th.panel); c.drawRoundRect(rf, 24, 24, p);
+        if (th.id == Theme.XMAS) { c.save(); c.clipRect(x, y, x + w, y + 104); p.setColor(0xFFB5232B); c.drawRoundRect(rf, 24, 24, p); c.restore(); }
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(STROKE); c.drawRoundRect(rf, 24, 24, p); p.setStyle(Paint.Style.FILL);
         Info info = host.info(tab, it);
         Date now = new Date();
@@ -552,15 +588,15 @@ public class RetroView extends View {
         text(c, info.title, x + 30, y + 58, condB, 32, CREAM, Paint.Align.LEFT);
         if (info.accent != null) {
             tp.setTypeface(condB); tp.setTextSize(32);
-            text(c, info.accent, x + 30 + tp.measureText(info.title + " "), y + 58, condB, 32, CYAN, Paint.Align.LEFT);
+            text(c, info.accent, x + 30 + tp.measureText(info.title + " "), y + 58, condB, 32, th.id == Theme.CLASSIC ? CYAN : th.id == Theme.XMAS ? 0xFFFFD36B : GOLD, Paint.Align.LEFT);
         }
-        p.setColor(0xFF2B3547); c.drawRect(x + 30, y + 104, x + w - 30, y + 106, p);
+        p.setColor(th.id == Theme.CLASSIC ? 0xFF2B3547 : th.stroke); c.drawRect(x + 30, y + 104, x + w - 30, y + 106, p);
         float ly = y + 152;
         tp.setTypeface(cond); tp.setTextSize(25);
         for (int i = 0; i < info.lines.size() && i < 6; i++) {
             String s = info.lines.get(i);
             text(c, ell(s, w - 60), x + 30, ly, cond, 25, i == 0 ? CREAM : TXT, Paint.Align.LEFT);
-            if (i < info.lines.size() - 1 && i < 5) { p.setColor(0x332B3547); c.drawRect(x + 30, ly + 22, x + w - 30, ly + 23, p); }
+            if (i < info.lines.size() - 1 && i < 5) { p.setColor(th.id == Theme.CLASSIC ? 0x332B3547 : (th.stroke & 0x00FFFFFF) | 0x44000000); c.drawRect(x + 30, ly + 22, x + w - 30, ly + 23, p); }
             ly += 52;
         }
     }
@@ -583,7 +619,7 @@ public class RetroView extends View {
             if (y > 1034) break;
             if (y + rh < 655) { y += rh; continue; }
             boolean rf0 = r == focusRow && !inTabs && ov == null;
-            text(c, r.title.toUpperCase(DA), 62, y + 26, condB, 25, rf0 ? GOLD : 0xFFB9BFC9, Paint.Align.LEFT);
+            text(c, r.title.toUpperCase(DA), 62, y + 26, condB, 25, rf0 ? GOLD : th.rowTitle, Paint.Align.LEFT);
             if (r.items.size() > 1) text(c, (r.col + 1) + " / " + r.items.size(), W - 60, y + 26, cond, 21, DIM, Paint.Align.RIGHT);
             if (r.vhs) { anim |= drawShelf(c, r, y, rf0, rf0 ? fa : 0); y += rh; continue; }
             int cw = cardW(r), ch = cardH(r), step = cw + 26;
@@ -615,12 +651,12 @@ public class RetroView extends View {
         else drawImage(c, it, x, y, w, h, 14, false);
         rf.set(x, y, x + w, y + h);
         p.setShader(null); p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(foc ? 4 : 1.5f); p.setColor(foc ? GOLD : 0xFF2A3445);
+        p.setStrokeWidth(foc ? 4 : 1.5f); p.setColor(foc ? GOLD : th.id == Theme.CLASSIC ? 0xFF2A3445 : th.stroke);
         c.drawRoundRect(rf, vhs ? 6 : 14, vhs ? 6 : 14, p); p.setStyle(Paint.Style.FILL);
         if ("live".equals(it.kind) || "rvch".equals(it.kind) || "pxch".equals(it.kind) || "inf".equals(it.kind) || "ytch".equals(it.kind)) {
             boolean rv = "rvch".equals(it.kind);
             rf.set(x + 10, y + 10, x + (rv ? 82 : 70), y + 42); p.setColor(rv ? 0xE0B8432F : 0xCC000000); c.drawRoundRect(rf, 6, 6, p);
-            text(c, rv ? "RV" + it.num : String.format(Locale.US, "%02d", it.num), rf.centerX(), y + 35, condB, 24, CREAM, Paint.Align.CENTER);
+            text(c, rv ? "RV" + it.num : String.format(Locale.US, "%02d", it.num), rf.centerX(), y + 35, condB, 24, HL, Paint.Align.CENTER);
         }
         if (Store.isFav(it)) text(c, "★", x + w - 14, y + 34, condB, 28, GOLD, Paint.Align.RIGHT);
         long pos = Store.resumePos(it), dur = Store.resumeDur(it);
@@ -926,23 +962,258 @@ public class RetroView extends View {
         }
     }
 
+    // ------------------------------------------------------------------ theme artwork (all drawn in code, original to RetroView)
+    /** Painted once into the background bitmap. */
+    void themeBg(Canvas c, int w, int h, Paint g) {
+        Random r = new Random(11 + th.id);
+        float k = w / (float) W;
+        switch (th.id) {
+            case Theme.POLAR:                                        // drifting snow and wind streaks
+                for (int i = 0; i < 700; i++) { g.setColor(r.nextInt(3) == 0 ? 0x66FFFFFF : 0x30FFFFFF); c.drawCircle(r.nextFloat() * w, r.nextFloat() * h, (0.6f + r.nextFloat() * 2.2f) * k, g); }
+                g.setStrokeWidth(1.2f * k);
+                for (int i = 0; i < 40; i++) { float x = r.nextFloat() * w, y = r.nextFloat() * h; g.setColor(0x14FFFFFF); c.drawLine(x, y, x + 120 * k, y + 22 * k, g); }
+                break;
+            case Theme.SHIP:                                         // deck grid
+                g.setStrokeWidth(1);
+                g.setColor(0x1244FF77);
+                for (float x = 0; x < w; x += 48 * k) c.drawLine(x, 0, x, h, g);
+                for (float y = 0; y < h; y += 48 * k) c.drawLine(0, y, w, y, g);
+                break;
+            case Theme.XMAS:                                         // falling snow and snowflakes
+                for (int i = 0; i < 500; i++) { g.setColor(0x40FFFFFF); c.drawCircle(r.nextFloat() * w, r.nextFloat() * h, (0.8f + r.nextFloat() * 2f) * k, g); }
+                g.setStrokeWidth(2 * k); g.setColor(0x2EFFFFFF);
+                for (int i = 0; i < 26; i++) flake(c, r.nextFloat() * w, r.nextFloat() * h, (10 + r.nextFloat() * 16) * k, g);
+                break;
+            case Theme.WEST:                                         // old paper: fibres, stains and burnt edges
+                for (int i = 0; i < 9000; i++) { g.setColor(r.nextBoolean() ? 0x14583A1E : 0x10FFFFFF); c.drawCircle(r.nextFloat() * w, r.nextFloat() * h, (0.6f + r.nextFloat() * 1.4f) * k, g); }
+                for (int i = 0; i < 14; i++) { g.setColor(0x0C6B3A14); c.drawCircle(r.nextFloat() * w, r.nextFloat() * h, (40 + r.nextFloat() * 160) * k, g); }
+                g.setStrokeWidth(1); g.setColor(0x16583A1E);
+                for (int i = 0; i < 260; i++) { float x = r.nextFloat() * w, y = r.nextFloat() * h; c.drawLine(x, y, x + (8 + r.nextFloat() * 30) * k, y + (r.nextFloat() - 0.5f) * 6 * k, g); }
+                break;
+        }
+    }
+
+    void flake(Canvas c, float x, float y, float r, Paint g) {
+        for (int a = 0; a < 6; a++) {
+            double t = a * Math.PI / 3;
+            float ex = x + (float) Math.cos(t) * r, ey = y + (float) Math.sin(t) * r;
+            c.drawLine(x, y, ex, ey, g);
+            float mx = x + (float) Math.cos(t) * r * 0.6f, my = y + (float) Math.sin(t) * r * 0.6f;
+            c.drawLine(mx, my, mx + (float) Math.cos(t + 0.7) * r * 0.3f, my + (float) Math.sin(t + 0.7) * r * 0.3f, g);
+            c.drawLine(mx, my, mx + (float) Math.cos(t - 0.7) * r * 0.3f, my + (float) Math.sin(t - 0.7) * r * 0.3f, g);
+        }
+    }
+
+    /** The theme's own station emblem in place of the RetroVision test-card logo. */
+    void themeEmblem(Canvas c, float x, float y) {
+        float cx = x + 43, cy = y + 35;
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        switch (th.id) {
+            case Theme.POLAR:
+                p.setColor(0xFF12304A); c.drawCircle(cx, cy, 34, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0xFFEFF8FF); c.drawCircle(cx, cy, 34, p);
+                p.setStrokeWidth(3.2f); flake(c, cx, cy, 22, p);
+                break;
+            case Theme.SHIP: {
+                android.graphics.Path hx = new android.graphics.Path();
+                for (int i = 0; i < 6; i++) { double t = Math.PI / 6 + i * Math.PI / 3; float px2 = cx + (float) Math.cos(t) * 36, py2 = cy + (float) Math.sin(t) * 36; if (i == 0) hx.moveTo(px2, py2); else hx.lineTo(px2, py2); }
+                hx.close();
+                p.setColor(0xFF07130B); c.drawPath(hx, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0xFF7CFF8A); c.drawPath(hx, p);
+                p.setStyle(Paint.Style.FILL); p.setColor(0xFF7CFF8A); c.drawCircle(cx, cy, 11, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); rf.set(cx - 24, cy - 7, cx + 24, cy + 7); c.drawOval(rf, p);
+                break;
+            }
+            case Theme.XMAS: {
+                rf.set(x, y, x + 86, y + 70); p.setColor(0xFFB5232B); c.drawRoundRect(rf, 16, 16, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(0xFFFFD36B); c.drawRoundRect(rf, 16, 16, p); p.setStyle(Paint.Style.FILL);
+                p.setColor(0xFF2E8B4E);
+                for (int i = 0; i < 3; i++) { android.graphics.Path t = new android.graphics.Path(); float ty = y + 14 + i * 13, hw = 12 + i * 7; t.moveTo(cx, ty); t.lineTo(cx - hw, ty + 20); t.lineTo(cx + hw, ty + 20); t.close(); c.drawPath(t, p); }
+                p.setColor(0xFF6B4423); c.drawRect(cx - 4, y + 54, cx + 4, y + 62, p);
+                star(c, cx, y + 12, 7, 0xFFFFD36B, 5);
+                break;
+            }
+            case Theme.WEST:
+                star(c, cx, cy, 36, 0xFFD9A43A, 6);
+                p.setColor(0xFF8A5A1E); c.drawCircle(cx, cy, 13, p);
+                p.setColor(0xFFF2D27A); c.drawCircle(cx, cy, 9, p);
+                break;
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    void star(Canvas c, float cx, float cy, float r, int col, int pts) {
+        android.graphics.Path s = new android.graphics.Path();
+        for (int i = 0; i < pts * 2; i++) {
+            double t = -Math.PI / 2 + i * Math.PI / pts;
+            float rr = i % 2 == 0 ? r : r * 0.5f;
+            float px2 = cx + (float) Math.cos(t) * rr, py2 = cy + (float) Math.sin(t) * rr;
+            if (i == 0) s.moveTo(px2, py2); else s.lineTo(px2, py2);
+        }
+        s.close();
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(col); c.drawPath(s, p);
+        if (pts == 6) for (int i = 0; i < 6; i++) { double t = -Math.PI / 2 + i * Math.PI / 3; c.drawCircle(cx + (float) Math.cos(t) * r, cy + (float) Math.sin(t) * r, r * 0.13f, p); }
+    }
+
+    /** Frames and ornaments around the header, the big screen and the info panel. */
+    void themeDeco(Canvas c) {
+        Random r = new Random(5 + th.id);
+        float hx = 60, hy = 180, hw = 1180, hh = 460, ix = 1270, iw = 590;
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+        switch (th.id) {
+            case Theme.POLAR: {
+                // icicles under the header and along the top of both panels
+                p.setColor(0xB8D8F0FF);
+                for (float x = 10; x < W; x += 18 + r.nextInt(22)) icicle(c, x, 152, 6 + r.nextInt(8), 12 + r.nextInt(34));
+                for (float x = hx + 30; x < hx + hw - 30; x += 20 + r.nextInt(40)) icicle(c, x, hy, 5 + r.nextInt(6), 8 + r.nextInt(26));
+                for (float x = ix + 24; x < ix + iw - 24; x += 22 + r.nextInt(40)) icicle(c, x, hy, 5 + r.nextInt(6), 8 + r.nextInt(22));
+                // frosted rims
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(10); p.setColor(0x33DDF2FF); rf.set(hx, hy, hx + hw, hy + hh); c.drawRoundRect(rf, 34, 34, p);
+                rf.set(ix, hy, ix + iw, hy + hh); c.drawRoundRect(rf, 24, 24, p);
+                p.setStrokeWidth(2.5f); p.setColor(0xCCE6F6FF); rf.set(hx, hy, hx + hw, hy + hh); c.drawRoundRect(rf, 34, 34, p);
+                rf.set(ix, hy, ix + iw, hy + hh); c.drawRoundRect(rf, 24, 24, p);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0x88FFFFFF);
+                for (int i = 0; i < 160; i++) {                       // rime crystals along the rims
+                    boolean top = r.nextBoolean();
+                    float x = hx + r.nextFloat() * (ix + iw - hx), y = top ? hy + r.nextFloat() * 10 : hy + hh - r.nextFloat() * 10;
+                    c.drawCircle(x, y, 1 + r.nextFloat() * 2, p);
+                }
+                // red emergency lamps on the big screen's sides
+                for (float lx : new float[]{hx - 8, hx + hw - 14}) {
+                    rf.set(lx, hy + 150, lx + 22, hy + 200); p.setColor(0x55FF2A2A); c.drawRoundRect(rf, 8, 8, p);
+                    rf.set(lx + 3, hy + 154, lx + 19, hy + 196); p.setColor(0xFFE03A3A); c.drawRoundRect(rf, 6, 6, p);
+                    p.setColor(0xCCFFFFFF); c.drawRect(lx + 9, hy + 166, lx + 13, hy + 184, p); c.drawRect(lx + 4, hy + 173, lx + 18, hy + 177, p);
+                }
+                break;
+            }
+            case Theme.SHIP: {
+                hazard(c, W - 420, 6, 360, 26);
+                hazard(c, W - 320, 1040, 260, 22);
+                hazard(c, hx - 16, hy + 90, 12, 120); hazard(c, hx + hw + 4, hy + 90, 12, 120);
+                hazard(c, ix + iw + 4, hy + 260, 12, 120);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0xFF2E6B3A);
+                rf.set(hx - 8, hy - 8, hx + hw + 8, hy + hh + 8); c.drawRoundRect(rf, 40, 40, p);
+                rf.set(ix - 8, hy - 8, ix + iw + 8, hy + hh + 8); c.drawRoundRect(rf, 30, 30, p);
+                p.setStrokeWidth(4); p.setColor(0xFF7CFF8A);
+                for (float[] q : new float[][]{{hx, hy, 1, 1}, {hx + hw, hy, -1, 1}, {hx, hy + hh, 1, -1}, {hx + hw, hy + hh, -1, -1}, {ix, hy, 1, 1}, {ix + iw, hy, -1, 1}, {ix, hy + hh, 1, -1}, {ix + iw, hy + hh, -1, -1}}) {
+                    c.drawLine(q[0], q[1] + 40 * q[3], q[0], q[1], p); c.drawLine(q[0], q[1], q[0] + 40 * q[2], q[1], p);
+                }
+                // scanner in the info panel corner
+                float rx = ix + iw - 120, ry = hy + hh - 30;
+                p.setStrokeWidth(1.5f); p.setColor(0x887CFF8A);
+                for (int i = 1; i <= 3; i++) { rf.set(rx - 30 * i, ry - 30 * i, rx + 30 * i, ry + 30 * i); c.drawArc(rf, 200, 140, false, p); }
+                c.drawLine(rx, ry, rx - 90, ry, p); c.drawLine(rx, ry, rx + 90, ry, p); c.drawLine(rx, ry, rx, ry - 90, p);
+                float sw = (SystemClock.uptimeMillis() % 4000) / 4000f * 140 + 200;
+                p.setStyle(Paint.Style.FILL); p.setColor(0x447CFF8A);
+                rf.set(rx - 90, ry - 90, rx + 90, ry + 90); c.drawArc(rf, sw - 20, 20, true, p);
+                p.setColor(0xFF7CFF8A); c.drawCircle(rx - 36, ry - 52, 4, p); c.drawCircle(rx + 44, ry - 28, 3, p);
+                text(c, "SCANNER AKTIV", rx, ry + 22, condB, 16, 0xFF7CFF8A, Paint.Align.CENTER);
+                postInvalidateDelayed(120);
+                break;
+            }
+            case Theme.XMAS: {
+                // a string of lights across the top, sagging between hooks
+                int[] bulbs = {0xFFFF3B3B, 0xFFFFD36B, 0xFF3BD16B, 0xFF4AA8FF, 0xFFFF7BD5};
+                long tt = SystemClock.uptimeMillis() / 700;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(0xFF1E3A22);
+                android.graphics.Path wire = new android.graphics.Path();
+                wire.moveTo(0, 8);
+                for (float x = 0; x < W; x += 240) wire.quadTo(x + 120, 46, x + 240, 8);
+                c.drawPath(wire, p);
+                p.setStyle(Paint.Style.FILL);
+                int n = 0;
+                for (float x = 20; x < W; x += 40, n++) {
+                    float t = ((x % 240) / 240f), y = 8 + 76 * t * (1 - t);
+                    int col = bulbs[n % bulbs.length];
+                    boolean on = (n + tt) % 3 != 0;
+                    p.setColor(on ? (col & 0x00FFFFFF) | 0x55000000 : 0); c.drawCircle(x, y + 10, 12, p);
+                    p.setColor(on ? col : (col & 0x00FFFFFF) | 0x66000000); rf.set(x - 5, y + 2, x + 5, y + 18); c.drawOval(rf, p);
+                }
+                // gold frame and holly
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0xFFD4A84A);
+                rf.set(hx, hy, hx + hw, hy + hh); c.drawRoundRect(rf, 34, 34, p);
+                rf.set(ix, hy, ix + iw, hy + hh); c.drawRoundRect(rf, 24, 24, p);
+                p.setStyle(Paint.Style.FILL);
+                holly(c, hx + hw - 40, hy + hh - 30); holly(c, ix + 34, hy + hh - 26); holly(c, hx + 40, hy + 22);
+                postInvalidateDelayed(700);
+                break;
+            }
+            case Theme.WEST: {
+                // wooden frame with nails around the big screen
+                p.setShader(new LinearGradient(0, hy - 18, 0, hy + hh + 18, new int[]{0xFF8A5A30, 0xFF6B4423, 0xFF4A2E17}, null, Shader.TileMode.CLAMP));
+                rf.set(hx - 18, hy - 18, hx + hw + 18, hy + hh + 18);
+                android.graphics.Path fr = new android.graphics.Path();
+                fr.addRoundRect(rf, 40, 40, android.graphics.Path.Direction.CW);
+                RectF in = new RectF(hx + 2, hy + 2, hx + hw - 2, hy + hh - 2);
+                fr.addRoundRect(in, 32, 32, android.graphics.Path.Direction.CCW);
+                c.drawPath(fr, p); p.setShader(null);
+                p.setStrokeWidth(1); p.setColor(0x33000000);
+                for (int i = 0; i < 4; i++) { c.drawLine(hx - 10, hy - 14 + i * 4, hx + hw + 10, hy - 12 + i * 4, p); c.drawLine(hx - 10, hy + hh + 4 + i * 4, hx + hw + 10, hy + hh + 6 + i * 4, p); }
+                p.setColor(0xFF2E1D10);
+                for (float[] q : new float[][]{{hx - 6, hy - 6}, {hx + hw + 6, hy - 6}, {hx - 6, hy + hh + 6}, {hx + hw + 6, hy + hh + 6}}) c.drawCircle(q[0], q[1], 5, p);
+                // the info panel as an old notice: torn edge line and a nail
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0xFF6B4423);
+                rf.set(ix, hy, ix + iw, hy + hh); c.drawRoundRect(rf, 24, 24, p);
+                p.setStrokeWidth(1.5f); rf.set(ix + 8, hy + 8, ix + iw - 8, hy + hh - 8); c.drawRoundRect(rf, 18, 18, p);
+                p.setStyle(Paint.Style.FILL); p.setColor(0xFF3B2414); c.drawCircle(ix + iw / 2, hy + 6, 6, p);
+                p.setColor(0x55FFFFFF); c.drawCircle(ix + iw / 2 - 2, hy + 4, 2, p);
+                break;
+            }
+        }
+        p.setShader(null); p.setStyle(Paint.Style.FILL);
+    }
+
+    void icicle(Canvas c, float x, float y, float w, float h) {
+        android.graphics.Path t = new android.graphics.Path();
+        t.moveTo(x - w / 2, y); t.lineTo(x + w / 2, y); t.lineTo(x, y + h); t.close();
+        c.drawPath(t, p);
+    }
+
+    void hazard(Canvas c, float x, float y, float w, float h) {
+        c.save(); c.clipRect(x, y, x + w, y + h);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF15150F); c.drawRect(x, y, x + w, y + h, p);
+        p.setColor(0xFFE8C33A);
+        android.graphics.Path s = new android.graphics.Path();
+        for (float k = -h - w; k < w + h; k += 28) { s.moveTo(x + k, y + h); s.lineTo(x + k + 14, y + h); s.lineTo(x + k + 14 + h, y); s.lineTo(x + k + h, y); s.close(); }
+        c.drawPath(s, p);
+        c.restore();
+    }
+
+    void holly(Canvas c, float x, float y) {
+        p.setColor(0xFF1F7A3E);
+        for (int i = 0; i < 3; i++) {
+            c.save(); c.rotate(-40 + i * 40, x, y);
+            rf.set(x - 30, y - 9, x, y + 9); c.drawOval(rf, p);
+            c.restore();
+        }
+        p.setColor(0xFFD8232B); c.drawCircle(x + 4, y - 4, 6, p); c.drawCircle(x + 12, y + 3, 6, p); c.drawCircle(x + 2, y + 8, 6, p);
+        p.setColor(0x88FFFFFF); c.drawCircle(x + 2, y - 6, 2, p);
+    }
+
     void drawFooter(Canvas c) {
         p.setShader(null); p.setStyle(Paint.Style.FILL);
-        p.setColor(0xF2070B12); c.drawRect(0, 1034, W, H, p);
-        p.setColor(0xFF1C2433); c.drawRect(0, 1034, W, 1036, p);
+        p.setColor(th.footerBg); c.drawRect(0, 1034, W, H, p);
+        if (th.id == Theme.WEST) {                                   // wooden plank
+            p.setColor(0x22000000);
+            for (int k = 0; k < 5; k++) c.drawRect(0, 1040 + k * 9, W, 1041 + k * 9, p);
+        }
+        p.setColor(th.id == Theme.CLASSIC ? 0xFF1C2433 : th.stroke); c.drawRect(0, 1034, W, 1036, p);
         int[] cols = {RED, GREEN, YELLOW, BLUE};
-        String[] lab = {"FAVORITTER", "LIVE TV", "VHS-BUTIK", "INDSTILLINGER"};
+        String[] lab = th.foot;
+        int fc = th.light ? 0xFFF2E2BE : th.tabIdle;
         float x = 64;
         tp.setTypeface(cond); tp.setTextSize(21);
         for (int i = 0; i < 4; i++) {
             p.setColor(cols[i]); c.drawCircle(x + 9, 1058, 9, p);
-            text(c, lab[i], x + 26, 1065, cond, 21, 0xFFB9BFC9, Paint.Align.LEFT);
+            text(c, lab[i], x + 26, 1065, cond, 21, fc, Paint.Align.LEFT);
             x += 26 + tp.measureText(lab[i]) + 34;
         }
         String hint = ov != null ? "[◀ ▶] VÆLG  ·  [OK] BEKRÆFT  ·  [TILBAGE] LUK"
                 : inTabs ? "[◀ ▶] SEKTION  ·  [▼] INDHOLD  ·  [TILBAGE] " + (tab == T_NOW ? "AFSLUT" : "TIL NU")
                 : "[◀ ▶ ▲ ▼] NAVIGER  ·  [OK] VÆLG  ·  [MENU] DETALJER  ·  [TILBAGE] MENU";
-        text(c, hint, W - 64, 1065, cond, 21, 0xFFB9BFC9, Paint.Align.RIGHT);
+        text(c, hint, W - 64, 1065, cond, 21, fc, Paint.Align.RIGHT);
     }
 
     void drawOverlay(Canvas c) {
