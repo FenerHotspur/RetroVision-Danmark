@@ -492,11 +492,12 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.6", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.7", "i"));
                 l.add(s);
                 Row en = new Row("Endeløs TV & DANISH TV");
                 en.items.add(Item.action("tg:auto_endless", "Tænd i Endeløs TV: " + (Store.flag("auto_endless", false) ? "TIL" : "FRA"), "Appen starter direkte på kanal 499", "∞"));
                 en.items.add(Item.action("tg:yt_mix", "DANISH TV i Endeløs TV: " + (Store.flag("yt_mix", true) ? "TIL" : "FRA"), "Bland YouTube-videoer ind", "▶"));
+                en.items.add(Item.action("tg:tv_mix", "Live TV & RV i Endeløs TV: " + (Store.flag("tv_mix", true) ? "TIL" : "FRA"), "M3U-kanaler og RV1–RV3", "TV"));
                 en.items.add(Item.action("tg:dktv", "DANISH TV-kanaler: " + (Store.flag("dktv", true) ? "VIS" : "SKJUL"), "Under LIVE TV", "DK"));
                 en.items.add(Item.action("tg:bug", "Kanallogo i hjørnet: " + (Store.flag("bug", true) ? "TIL" : "FRA"), "Som på gammelt TV", "RV"));
                 en.items.add(Item.action("tg:resume", "Fortsæt hvor du slap: " + (Store.resumeOn() ? "TIL" : "FRA"), "Film, Plex og arkiv", "⏯"));
@@ -679,7 +680,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             return;
         } else if ("inf".equals(it.kind) || "ytch".equals(it.kind)) {
             b.add("SE KANAL"); b.add("LUK");
-            v.openOverlay(it, b, "inf".equals(it.kind) ? "Tilfældige film og afsnit fra din Plex" + (Store.flag("yt_mix", true) ? " + DANISH TV" : "") + ", fra et tilfældigt sted · [▶] springer videre" : "Offentlige videoer fra officielle danske YouTube-kanaler · afspilles med YouTubes egen afspiller");
+            v.openOverlay(it, b, "inf".equals(it.kind) ? "Plex, DANISH TV, live TV og RetroVision — et tilfældigt sted · [▲ ▼ / CH] nyt indhold · [▶] næste" : "Offentlige videoer fra officielle danske YouTube-kanaler · afspilles med YouTubes egen afspiller");
             return;
         } else if ("pxch".equals(it.kind)) {
             b.add("SE KANAL"); b.add("TV-GUIDE"); b.add("LUK");
@@ -758,7 +759,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             }
             case "sleep": { int m = Alerts.cycleSleep(); v.toast(m == 0 ? "Sov-timer slået fra" : "TV'et slukker om " + m + " min"); load(v.tab); break; }
             case "toggle_prev": Store.setPreview(!Store.preview()); if (!Store.preview()) stopPreview(); load(T_SET); break;
-            case "tg:auto_endless": case "tg:yt_mix": case "tg:dktv": case "tg:bug": case "tg:resume": {
+            case "tg:auto_endless": case "tg:yt_mix": case "tg:tv_mix": case "tg:dktv": case "tg:bug": case "tg:resume": {
                 String k = a.substring(3);
                 boolean def = !"auto_endless".equals(k);
                 Store.setFlag(k, !Store.flag(k, def));

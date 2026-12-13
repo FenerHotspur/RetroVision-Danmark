@@ -53,7 +53,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     boolean rv, px, offAir, interlude;
     long tcAt;
     // 1.6 endless TV
-    boolean inf, ytOn, trans, infPaused;
+    boolean inf, ytOn, trans, infPaused, zapping;
     Endless.Seg seg, nextSeg;
     long segStart, segEnd, lowerAt, transAt;
     int fails;
@@ -128,7 +128,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         vv.setOnErrorListener((mp, what, extra) -> {
             if (adMode) { adMode = false; try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; osd.invalidate(); return true; }
             if (inf) {
-                if (seg != null && !seg.yt && !triedTranscode) { triedTranscode = true; tcAt = seg.seek; open(Plex.transcodeUrl(seg.it) + "&offset=" + seg.seek / 1000); return true; }
+                if (seg != null && "plex".equals(seg.src) && !triedTranscode) { triedTranscode = true; tcAt = seg.seek; open(Plex.transcodeUrl(seg.it) + "&offset=" + seg.seek / 1000); return true; }
                 skipSeg();
                 return true;
             }
@@ -163,7 +163,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     void loop() {
         h.postDelayed(() -> {
-            if (inf && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 20_000) { loadStarted = 0; skipSeg(); }
+            if (inf && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > (seg != null && "live".equals(seg.src) ? 9_000 : 20_000)) { loadStarted = 0; skipSeg(); }
             else if (!inf && !prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) fail("Ingen forbindelse til kilden (tidsudløb)");
             if (inf && prepared && !trans && segEnd > 0 && System.currentTimeMillis() >= segEnd) transition();
             long t = SystemClock.uptimeMillis();
@@ -300,7 +300,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         subSrc.clear(); subSel = -1; cues = null;
         loadStarted = SystemClock.uptimeMillis();
         if (s.yt) playYt(s);
-        else { hideYt(); vv.setVisibility(View.VISIBLE); open(Plex.playUrl(s.it)); }
+        else { hideYt(); vv.setVisibility(View.VISIBLE); open(s.url != null ? s.url : Plex.playUrl(s.it)); }
         final long tk = token;
         Net.IO.execute(() -> {                         // pick the next one now, so the change is instant
             try { Endless.Seg n = Endless.next(this, infMode()); h.post(() -> { if (tk == token) nextSeg = n; }); } catch (Exception ignored) { }
@@ -309,7 +309,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     void segStarted(long len) {
         prepared = true; osd.loading = false; osd.buffering = false; osd.error = false;
-        fails = 0;
+        fails = 0; zapping = false;
         segStart = System.currentTimeMillis();
         segEnd = segStart + len;
         lowerAt = SystemClock.uptimeMillis();
@@ -329,6 +329,17 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         osd.invalidate();
         final long tk = token;
         h.postDelayed(() -> { if (tk == token && !isFinishing()) { trans = false; nextInf(); } }, 1900);
+    }
+
+    /** Channel button on 499: like turning the dial — static, then something completely different. */
+    void zapInf() {
+        token++;
+        trans = false; prepared = false; segEnd = 0; zapping = true;
+        try { vv.stopPlayback(); } catch (Exception ignored) { }
+        if (ytOn && yt != null) yt.evaluateJavascript("try{P.stopVideo()}catch(e){}", null);
+        osd.zap(); Sfx.noise(320);
+        osd.invalidate();
+        nextInf();
     }
 
     void skipSeg() {
@@ -482,6 +493,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     }
 
     void zap(int d) {
+        if ("inf".equals(cur.kind)) { zapInf(); return; }
         if (!(live || rv || px || inf) || list.size() < 2) return;
         idx = (idx + d + list.size()) % list.size();
         start();
@@ -641,8 +653,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             c.save();
             if (offAir) drawTestCard(c, W, H);
             else if (interlude && !adMode) { p.setColor(0xFF0A0F18); c.drawRect(0, 0, W, H, p); }
-            boolean infIdent = inf && !error && (trans || !prepared);
-            if (error || now < staticUntil) {
+            boolean infIdent = inf && !error && !zapping && (trans || !prepared);
+            if (error || now < staticUntil || (inf && zapping && !prepared)) {
                 for (int i = 0; i < px.length; i++) { int g = rnd.nextInt(200); px[i] = 0xFF000000 | g << 16 | g << 8 | g; }
                 noise.setPixels(px, 0, 192, 0, 0, 192, 108);
                 dst.set(0, 0, (int) W, (int) H);
@@ -731,7 +743,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                     rf.set(80, 1010, w - 80, 1020); p.setColor(0x55FFFFFF); c.drawRoundRect(rf, 5, 5, p);
                     rf.set(80, 1010, 80 + (w - 160) * Math.min(1f, (tn - segStart) / (float) (segEnd - segStart)), 1020); p.setColor(0xFFE5483B); c.drawRoundRect(rf, 5, 5, p);
                 }
-                text(c, "[▶] NÆSTE  ·  [▲ ▼] SKIFT KANAL  ·  [TILBAGE] LUK", w - 80, 990, cond, 22, 0xFF8C94A3, Paint.Align.RIGHT);
+                text(c, "inf".equals(cur.kind) ? "[▲ ▼ / CH] NYT INDHOLD  ·  [▶] NÆSTE  ·  [TILBAGE] LUK" : "[▶] NÆSTE  ·  [▲ ▼] SKIFT KANAL  ·  [TILBAGE] LUK", w - 80, 990, cond, 22, 0xFF8C94A3, Paint.Align.RIGHT);
                 if (nextSeg != null) text(c, "Om lidt: " + nextSeg.it.title, w - 80, 950, cond, 24, 0xFFB9BFC9, Paint.Align.RIGHT);
                 anim = true;
             } else if (info && !error && !offAir && !interlude && !inf) {
@@ -809,6 +821,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
         String segLine(Endless.Seg s) {
             if (s.yt) return "YOUTUBE · " + s.it.sub;
+            if ("live".equals(s.src)) return "LIVE TV · KANAL " + String.format(Locale.US, "%02d", s.it.num) + (s.it.group.isEmpty() ? "" : "  ·  " + s.it.group);
+            if ("rv".equals(s.src)) return "RETROVISION · " + s.it.group + (s.it.sub.isEmpty() ? "" : "  ·  " + s.it.sub);
             String lib = s.it.group.isEmpty() ? "PLEX" : "PLEX · " + s.it.group.toUpperCase(Locale.ROOT);
             return lib + (s.it.sub.isEmpty() ? "" : "  ·  " + s.it.sub);
         }
@@ -850,7 +864,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             rf.set(x, y, x + tw, y + 150);
             p.setShader(null); p.setColor(0xE0080C14); p.setAlpha((int) (0xE0 * a)); c.drawRoundRect(rf, 14, 14, p);
             p.setColor(seg.yt ? 0xFFE5483B : 0xFFE8B04A); p.setAlpha(al); c.drawRect(x, y, x + 10, y + 150, p);
-            String tag = seg.yt ? "DANISH TV" : "∞ RV";
+            String tag = seg.yt ? "DANISH TV" : "live".equals(seg.src) ? "LIVE TV" : "rv".equals(seg.src) ? "RETROVISION" : "∞ RV";
             text(c, tag, x + 34, y + 44, condB, 24, (seg.yt ? 0x00E5483B : 0x00E8B04A) | (al << 24), Paint.Align.LEFT);
             text(c, "▶ " + new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date()), x + tw - 24, y + 44, condB, 24, 0x00B9BFC9 | (al << 24), Paint.Align.RIGHT);
             String tt = seg.it.title;

@@ -26,6 +26,18 @@ public final class Endless {
         public boolean yt;
         public long seek, len;     // Plex: start position and length in ms
         public float frac;         // YouTube: where in the video to start (0 = beginning)
+        public String src = "plex"; // plex | yt | live | rv
+        public String url;          // ready-made stream address (live TV, RetroVision archive films)
+    }
+
+    static List<Item> m3u;
+
+    /** The user's live TV channels (from the LIVE TV tab, or the playlist itself). */
+    static List<Item> liveChannels() {
+        List<Item> l = GuideActivity.live;
+        if (l != null && !l.isEmpty()) return l;
+        if (m3u == null) try { m3u = M3U.load(Store.m3u()); } catch (Exception e) { m3u = new ArrayList<>(); }
+        return m3u;
     }
 
     static final long INDEX_TTL = 12 * 3_600_000L;
@@ -77,32 +89,93 @@ public final class Endless {
      */
     public static Seg next(Context c, String mode) throws Exception {
         boolean ytOnly = mode.startsWith("yt:");
-        List<Item> px = ytOnly ? new ArrayList<>() : plexIndex(c);
-        List<Item> yt = new ArrayList<>();
-        if (ytOnly) yt = DanishTV.pool("yt:all".equals(mode) ? null : mode.substring(3));
-        else if ("all".equals(mode) && Store.flag("yt_mix", true) && !Store.kid()) yt = DanishTV.pool(null);
-        if (px.isEmpty() && yt.isEmpty())
-            throw new Exception(ytOnly ? "DANISH TV kunne ikke hentes fra YouTube" : "Log ind på Plex (eller slå DANISH TV til) for at sende endeløst");
-        boolean pickYt = px.isEmpty() || (!yt.isEmpty() && R.nextFloat() < 0.3f);
-        Item it = pick(pickYt ? yt : px);
-        Seg s = new Seg();
-        s.it = it;
-        s.yt = pickYt;
-        if (pickYt) {
-            s.frac = R.nextFloat() < 0.35f ? 0 : 0.05f + R.nextFloat() * 0.6f;
-            s.len = (6 + R.nextInt(9)) * 60_000L;
-        } else {
-            long d = it.duration;
-            boolean episode = "episode".equals(it.plexType);
-            if (episode && R.nextFloat() < 0.3f) { s.seek = 0; s.len = d; }          // now and then a whole episode
-            else {
-                s.seek = (long) (d * (0.04 + R.nextDouble() * 0.76));
-                s.len = (7 + R.nextInt(16)) * 60_000L;
-                s.len = Math.min(s.len, Math.max(90_000, d - s.seek - 20_000));
-            }
-        }
+        if (!ytOnly) return mixed(c);
+        List<Item> yt = DanishTV.pool("yt:all".equals(mode) ? null : mode.substring(3));
+        if (yt.isEmpty()) throw new Exception("DANISH TV kunne ikke hentes fra YouTube");
+        Seg s = ytSeg(pick(yt));
+        Item it = s.it;
         Store.pushRecent(it.key());
         return s;
+    }
+
+    static Seg ytSeg(Item it) {
+        Seg s = new Seg();
+        s.it = it; s.yt = true; s.src = "yt";
+        s.frac = R.nextFloat() < 0.35f ? 0 : 0.05f + R.nextFloat() * 0.6f;
+        s.len = (6 + R.nextInt(9)) * 60_000L;
+        return s;
+    }
+
+    /** Channel 499: anything at all — Plex, DANISH TV, live TV or a RetroVision channel — at a random minute. */
+    static Seg mixed(Context c) throws Exception {
+        List<String> src = new ArrayList<>();
+        List<Float> w = new ArrayList<>();
+        List<Item> px = plexIndex(c);
+        if (!px.isEmpty()) { src.add("plex"); w.add(0.45f); }
+        if (Store.flag("yt_mix", true)) { src.add("yt"); w.add(0.25f); }
+        if (Store.flag("tv_mix", true)) {
+            if (!liveChannels().isEmpty()) { src.add("live"); w.add(0.15f); }
+            if (Schedule.dayStart(System.currentTimeMillis()) >= 0) { src.add("rv"); w.add(0.15f); }
+        }
+        if (src.isEmpty()) throw new Exception("Log ind på Plex eller slå DANISH TV / Live TV til for at sende endeløst");
+        Exception last = null;
+        for (int tries = 0; tries < 6 && !src.isEmpty(); tries++) {
+            float tot = 0;
+            for (float f : w) tot += f;
+            float r = R.nextFloat() * tot;
+            int k = 0;
+            while (k < w.size() - 1 && (r -= w.get(k)) > 0) k++;
+            String which = src.get(k);
+            try {
+                Seg s = make(which, px);
+                if (s != null) { Store.pushRecent(s.it.key()); return s; }
+            } catch (Exception e) { last = e; }
+            src.remove(k); w.remove(k);                                  // that source has nothing right now: try another
+        }
+        throw last != null ? last : new Exception("Ingen kilder svarer lige nu");
+    }
+
+    static Seg make(String which, List<Item> px) throws Exception {
+        Seg s = new Seg();
+        s.src = which;
+        switch (which) {
+            case "yt": {
+                List<Item> yt = DanishTV.pool(null);
+                return yt.isEmpty() ? null : ytSeg(pick(yt));
+            }
+            case "live": {
+                Item ch = pick(liveChannels()).copy();
+                s.it = ch; s.url = ch.url; s.seek = 0;
+                s.len = (3 + R.nextInt(7)) * 60_000L;
+                return s;
+            }
+            case "rv": {
+                int n = R.nextInt(3);
+                long now = System.currentTimeMillis();
+                Schedule.Slot sl = Schedule.at(n, now);
+                if (sl == null || !"arch".equals(sl.it.kind)) return null;
+                Item it = sl.it.copy();
+                it.group = "RV" + (n + 1) + " · " + Schedule.NAMES[n];
+                s.it = it;
+                s.url = Archive.resolve(it.id).url;
+                s.seek = now - sl.start;
+                s.len = Math.min(sl.end - now, (6 + R.nextInt(9)) * 60_000L);
+                if (s.len < 60_000) return null;
+                return s;
+            }
+            default: {
+                if (px.isEmpty()) return null;
+                Item it = pick(px);
+                s.it = it;
+                long d = it.duration;
+                if ("episode".equals(it.plexType) && R.nextFloat() < 0.3f) { s.seek = 0; s.len = d; }
+                else {
+                    s.seek = (long) (d * (0.04 + R.nextDouble() * 0.76));
+                    s.len = Math.min((7 + R.nextInt(16)) * 60_000L, Math.max(90_000, d - s.seek - 20_000));
+                }
+                return s;
+            }
+        }
     }
 
     /** Random title that has not been shown recently (the window shrinks for small libraries). */
