@@ -54,6 +54,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     long tcAt;
     // 1.6 endless TV
     boolean inf, ytOn, trans, infPaused, zapping;
+    boolean vidOk, watch;            // picture check: sound without picture means the TV cannot decode the video
+    long watchT0, watchP0 = -1;
     Endless.Seg seg, nextSeg;
     long segStart, segEnd, lowerAt, transAt;
     int fails;
@@ -84,6 +86,13 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         Store.init(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         try {
+            boolean dv = false;
+            android.view.Display d = getWindowManager().getDefaultDisplay();
+            if (android.os.Build.VERSION.SDK_INT >= 24 && d.getHdrCapabilities() != null)
+                for (int t : d.getHdrCapabilities().getSupportedHdrTypes()) dv |= t == android.view.Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION;
+            Plex.dolbyVisionOk = dv;
+        } catch (Exception ignored) { }
+        try {
             JSONArray a = new JSONArray(getIntent().getStringExtra("items"));
             for (int i = 0; i < a.length(); i++) list.add(Item.fromJson(a.getJSONObject(i)));
         } catch (Exception e) { finish(); return; }
@@ -97,6 +106,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         root.addView(osd, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         vv.setOnPreparedListener(mp -> {
+            mpRef = mp;
+            Remote.log("prepared video=" + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " dur=" + mp.getDuration() / 1000 + "s");
             prepared = true;
             osd.loading = false; osd.buffering = false;
             if (adMode) { vv.start(); paused = false; osd.invalidate(); return; }
@@ -107,7 +118,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 if (dur > 0 && at > dur - 30_000) at = (long) (dur * 0.3);
                 if (at > 3000) vv.seekTo((int) at);
                 vv.start(); paused = false;
-                segStarted(seg.len);
+                if (segEnd == 0) segStarted(seg.len); else { prepared = true; osd.loading = false; osd.buffering = false; }
                 return;
             }
             if (px && slot != null) {
@@ -128,21 +139,22 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         vv.setOnErrorListener((mp, what, extra) -> {
             if (adMode) { adMode = false; try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; osd.invalidate(); return true; }
             if (inf) {
-                if (seg != null && "plex".equals(seg.src) && !triedTranscode) { triedTranscode = true; tcAt = seg.seek; open(Plex.transcodeUrl(seg.it) + "&offset=" + seg.seek / 1000); return true; }
+                if (seg != null && "plex".equals(seg.src) && !triedTranscode) { triedTranscode = true; tcAt = seg.seek; open(Plex.transcodeUrl(seg.it, true) + "&offset=" + seg.seek / 1000); return true; }
                 skipSeg();
                 return true;
             }
             if (px && slot != null && !triedTranscode) {
                 triedTranscode = true; osd.flash("Skifter til Plex-omkodning…");
                 tcAt = Math.max(0, System.currentTimeMillis() - slot.start + slot.seek);
-                open(Plex.transcodeUrl(slot.it) + "&offset=" + tcAt / 1000);
+                open(Plex.transcodeUrl(slot.it, true) + "&offset=" + tcAt / 1000);
                 return true;
             }
-            if ("plex".equals(cur.kind) && !triedTranscode) { triedTranscode = true; osd.flash("Skifter til Plex-omkodning…"); open(Plex.transcodeUrl(cur)); return true; }
+            if ("plex".equals(cur.kind) && !triedTranscode) { triedTranscode = true; osd.flash("Skifter til Plex-omkodning…"); open(Plex.transcodeUrl(cur, true)); return true; }
             fail("Kilden kunne ikke afspilles (" + what + "/" + extra + ")");
             return true;
         });
         vv.setOnInfoListener((mp, what, extra) -> {
+            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { vidOk = true; Remote.log("picture ok " + mp.getVideoWidth() + "x" + mp.getVideoHeight()); }
             if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) osd.buffering = true;
             else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END || what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) osd.buffering = false;
             osd.invalidate();
@@ -166,6 +178,13 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (inf && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > (seg != null && "live".equals(seg.src) ? 9_000 : 20_000)) { loadStarted = 0; skipSeg(); }
             else if (!inf && !prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) fail("Ingen forbindelse til kilden (tidsudløb)");
             if (inf && prepared && !trans && segEnd > 0 && System.currentTimeMillis() >= segEnd) transition();
+            if (watch && prepared && !vidOk && !paused) {
+                int pos = vv.getCurrentPosition();
+                long tnow = SystemClock.uptimeMillis();
+                if (watchP0 < 0 || pos < watchP0 || pos - watchP0 > (tnow - watchT0) + 4000) { watchP0 = pos; watchT0 = tnow; }   // start, or a seek
+                else if (tnow - watchT0 > 3500 && pos - watchP0 > 2500) videoFallback();
+                else if (tnow - watchT0 > 2500 && pos - watchP0 > 1500 && vv.getWidth() > 0 && watchSizeZero()) videoFallback();
+            }
             long t = SystemClock.uptimeMillis();
             if (lastTick > 0 && prepared && !paused) acc += t - lastTick;
             lastTick = t;
@@ -218,7 +237,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 }
             });
         } else if ("plex".equals(cur.kind)) {
-            open(Plex.playUrl(cur));
+            if (Plex.needsVideoTranscode(cur)) { triedTranscode = true; long o = startAt; startAt = 0; open(Plex.transcodeUrl(cur, true) + (o > 0 ? "&offset=" + o / 1000 : "")); }
+            else open(Plex.playUrl(cur));
             Net.IO.execute(() -> {
                 try { List<String[]> l = Plex.subtitles(cur.id); h.post(() -> { if (tk == token) { subSrc.addAll(l); autoSub(); } }); } catch (Exception ignored) { }
             });
@@ -267,7 +287,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                     if (tk != token) return;
                     slot = s;
                     subSrc.clear(); subSel = -1; cues = null;
-                    open(Plex.playUrl(s.it));
+                    if (Plex.needsVideoTranscode(s.it)) { triedTranscode = true; tcAt = Math.max(0, System.currentTimeMillis() - s.start + s.seek); open(Plex.transcodeUrl(s.it, true) + "&offset=" + tcAt / 1000); }
+                    else open(Plex.playUrl(s.it));
                 });
             } catch (Exception e) {
                 h.post(() -> { if (tk == token) fail(e.getMessage() == null ? "Kanalen kunne ikke stilles ind" : e.getMessage()); });
@@ -297,10 +318,15 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     void playSeg(Endless.Seg s) {
         seg = s;
+        Remote.log("segment " + s.src + " · " + s.it.title + " · codec=" + s.it.vc + " · seek=" + s.seek / 1000 + "s");
         subSrc.clear(); subSel = -1; cues = null;
         loadStarted = SystemClock.uptimeMillis();
         if (s.yt) playYt(s);
-        else { hideYt(); vv.setVisibility(View.VISIBLE); open(s.url != null ? s.url : Plex.playUrl(s.it)); }
+        else {
+            hideYt(); vv.setVisibility(View.VISIBLE);
+            if (s.url == null && Plex.needsVideoTranscode(s.it)) { triedTranscode = true; tcAt = s.seek; open(Plex.transcodeUrl(s.it, true) + "&offset=" + s.seek / 1000); }
+            else open(s.url != null ? s.url : Plex.playUrl(s.it));
+        }
         final long tk = token;
         Net.IO.execute(() -> {                         // pick the next one now, so the change is instant
             try { Endless.Seg n = Endless.next(this, infMode()); h.post(() -> { if (tk == token) nextSeg = n; }); } catch (Exception ignored) { }
@@ -476,13 +502,41 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     }
 
     void open(String url) {
+        Remote.log("open " + (url.contains("/transcode/") ? "PLEX-TRANSCODE" : url.contains("/library/parts/") ? "PLEX-DIRECT" : url.length() > 60 ? url.substring(0, 60) : url));
         prepared = false;
+        vidOk = false; watchP0 = -1;
+        watch = plexNow() != null && !url.contains("/transcode/");
         loadStarted = SystemClock.uptimeMillis();
         Map<String, String> hd = new HashMap<>();
         hd.put("User-Agent", Net.UA);
         try { vv.stopPlayback(); } catch (Exception ignored) { }
         vv.setVideoURI(Uri.parse(url), hd);
         vv.requestFocus();
+    }
+
+    MediaPlayer mpRef;
+    boolean watchSizeZero() { try { return mpRef != null && mpRef.getVideoWidth() == 0; } catch (Exception e) { return false; } }
+
+    /** The Plex title that is on screen now (film, channel slot or endless segment), if any. */
+    Item plexNow() {
+        if (inf) return seg != null && "plex".equals(seg.src) ? seg.it : null;
+        if (px) return slot != null ? slot.it : null;
+        return "plex".equals(cur.kind) ? cur : null;
+    }
+
+    /** Sound but no picture: ask Plex for an H.264 version from the same spot, and remember the format. */
+    void videoFallback() {
+        Item it = plexNow();
+        watch = false;
+        if (it == null || triedTranscode) return;
+        Store.addBadCodec(it.vc);
+        Remote.log("no picture, transcoding: " + it.title + " codec=" + it.vc);
+        triedTranscode = true;
+        long pos = vv.getCurrentPosition();
+        tcAt = pos;
+        startAt = 0;
+        osd.flash("Billedet omkodes via Plex…");
+        open(Plex.transcodeUrl(it, true) + "&offset=" + pos / 1000);
     }
 
     void fail(String why) {

@@ -493,7 +493,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.8", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.9", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -799,7 +799,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 break;
             }
             case "yt_clear": Store.clearYtUser(); loaded[T_LIVE] = false; v.toast("Egne YouTube-kanaler fjernet"); load(T_SET); break;
-            case "endless_reset": Store.clearRecent(); Endless.forget(this); v.toast("Endeløs TV nulstillet · Plex scannes ved næste start"); break;
+            case "endless_reset": Store.clearRecent(); Store.clearBadCodecs(); Endless.forget(this); v.toast("Endeløs TV nulstillet · Plex scannes ved næste start"); break;
             case "tvhome": TvHome.lastRun = 0; Net.IO.execute(() -> { try { TvHome.update(this, rvChannels(), Store.resumeList()); } catch (Exception ignored) { } h.post(() -> { v.toast("Android TV-hjem: " + TvHome.status); load(T_SET); }); }); break;
             case "kid_limit": {
                 int[] steps = {0, 30, 60, 90, 120};

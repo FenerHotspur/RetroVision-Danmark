@@ -153,6 +153,14 @@ public final class Store {
     public static void setFlag(String k, boolean v) { sp.edit().putBoolean(k, v).apply(); }
     /** Resume playback where you left off (films, Plex, archive). */
     public static boolean resumeOn() { return flag("resume", true); }
+    public static java.util.Set<String> badCodecs() { return new java.util.HashSet<>(sp.getStringSet("badvc", new java.util.HashSet<>())); }
+    public static void addBadCodec(String c) {
+        if (c == null || c.isEmpty()) return;
+        java.util.Set<String> s = badCodecs(); s.add(c.toLowerCase());
+        sp.edit().putStringSet("badvc", s).apply();
+    }
+    public static void clearBadCodecs() { sp.edit().remove("badvc").apply(); }
+
     public static int theme() { return sp.getInt("theme", 0); }
     public static void setTheme(int t) { sp.edit().putInt("theme", t).apply(); }
 

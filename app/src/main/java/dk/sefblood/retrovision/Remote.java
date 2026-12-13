@@ -64,6 +64,8 @@ public final class Remote {
             String body = "ok", type = "text/plain; charset=utf-8";
             if (path.startsWith("/k?c=")) {
                 key(Integer.parseInt(path.substring(5).replaceAll("[^0-9]", "")));
+            } else if (path.startsWith("/log")) {
+                body = logText();
             } else if (path.startsWith("/t?")) {
                 Map<String, String> q = query(path.substring(3));
                 String m = q.get("m"), v = q.get("s");
@@ -81,6 +83,24 @@ public final class Remote {
         } catch (Exception e) {
             try { s.close(); } catch (IOException ignored) { }
         }
+    }
+
+    // ---- diagnostics: the player's recent log, readable at http://<tv>:8765/log
+    static final java.util.ArrayDeque<String> LOG = new java.util.ArrayDeque<>();
+
+    public static void log(String s) {
+        android.util.Log.i("RVTV", s);
+        synchronized (LOG) {
+            LOG.addLast(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + "  " + s);
+            while (LOG.size() > 300) LOG.removeFirst();
+        }
+    }
+
+    static String logText() {
+        StringBuilder b = new StringBuilder("RetroVision log · " + android.os.Build.MODEL + " · Android " + android.os.Build.VERSION.RELEASE + "\n");
+        b.append("Plex-formater der omkodes: ").append(Store.badCodecs()).append("\n\n");
+        synchronized (LOG) { for (String l : LOG) b.append(l).append('\n'); }
+        return b.toString();
     }
 
     static void key(int code) {

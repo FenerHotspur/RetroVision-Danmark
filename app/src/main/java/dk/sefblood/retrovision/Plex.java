@@ -100,6 +100,11 @@ public final class Plex {
         if (media != null && media.length() > 0) {
             JSONArray parts = media.optJSONObject(0).optJSONArray("Part");
             if (parts != null && parts.length() > 0) it.partKey = parts.optJSONObject(0).optString("key");
+            JSONObject m0 = media.optJSONObject(0);
+            it.vc = m0.optString("videoCodec");
+            String vp = m0.optString("videoProfile");
+            if (!vp.isEmpty()) it.vc += "/" + vp;                    // e.g. hevc/main 10: only that variant is converted
+            if (m0.optBoolean("DOVIPresent")) it.vc += "/dovi";
         }
         if (!it.img.isEmpty()) it.img = photo(it.img, 480, 270);
         it.studio = m.optString("studio");
@@ -143,11 +148,24 @@ public final class Plex {
         return l;
     }
 
+    /** Video formats that played as sound only on this TV, so they go through Plex's converter from now on. */
+    public static volatile boolean dolbyVisionOk = true;   // set from the TV's display capabilities
+
+    public static boolean needsVideoTranscode(Item it) {
+        if (it.vc.isEmpty()) return false;
+        String v = it.vc.toLowerCase();
+        if (v.contains("dovi") && !dolbyVisionOk) return true;      // Dolby Vision on a set without it plays black
+        return Store.badCodecs().contains(v);
+    }
+
     public static String playUrl(Item it) { return Store.plexBase() + it.partKey + "?X-Plex-Token=" + Store.plexToken(); }
 
-    public static String transcodeUrl(Item it) {
+    public static String transcodeUrl(Item it) { return transcodeUrl(it, false); }
+
+    /** video = true: the picture itself is converted to H.264, for files the TV can only play as sound. */
+    public static String transcodeUrl(Item it, boolean video) {
         return Store.plexBase() + "/video/:/transcode/universal/start.m3u8?path=" + Net.enc("/library/metadata/" + it.id)
-                + "&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=1&videoResolution=1920x1080"
+                + "&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=" + (video ? "0&videoCodec=h264&maxVideoBitrate=8000" : "1") + "&videoResolution=1920x1080"
                 + "&session=" + Store.clientId() + "&X-Plex-Client-Identifier=" + Store.clientId()
                 + "&X-Plex-Product=RetroVision%20Danmark&X-Plex-Platform=Android&X-Plex-Token=" + Store.plexToken();
     }

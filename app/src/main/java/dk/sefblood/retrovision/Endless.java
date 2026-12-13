@@ -58,7 +58,7 @@ public final class Endless {
                 byte[] b = new byte[(int) f.length()];
                 try (FileInputStream in = new FileInputStream(f)) { int o = 0; while (o < b.length) { int r = in.read(b, o, b.length - o); if (r < 0) break; o += r; } }
                 JSONObject o = new JSONObject(new String(b, StandardCharsets.UTF_8));
-                if (base.equals(o.optString("base"))) {
+                if (base.equals(o.optString("base")) && o.optInt("v") >= 2) {
                     JSONArray a = o.getJSONArray("items");
                     List<Item> l = new ArrayList<>();
                     for (int i = 0; i < a.length(); i++) l.add(Item.fromJson(a.getJSONObject(i)));
@@ -76,7 +76,7 @@ public final class Endless {
         try {
             JSONArray a = new JSONArray();
             for (Item it : l) { JSONObject j = it.toJson(); j.remove("d"); a.put(j); }   // descriptions are not needed for TV
-            try (FileOutputStream out = new FileOutputStream(f)) { out.write(new JSONObject().put("base", base).put("items", a).toString().getBytes(StandardCharsets.UTF_8)); }
+            try (FileOutputStream out = new FileOutputStream(f)) { out.write(new JSONObject().put("base", base).put("v", 2).put("items", a).toString().getBytes(StandardCharsets.UTF_8)); }
         } catch (Exception ignored) { }
         return l;
     }
