@@ -6,6 +6,11 @@
 <title>RetroVision Danmark</title>
 <meta name="description" content="RetroVision Danmark – retro-futuristisk TV: egne døgnkanaler, VHS-butik, live TV fra M3U og public domain-film fra Internet Archive.">
 <link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0A0F18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-192.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
 <style>
 :root{--gold:#E8B04A;--cream:#F3E6C8;--txt:#E6E0D2;--dim:#8C94A3;--stroke:#2B3547;--red:#E5483B;--cyan:#36C6E0;--green:#4CAF6A;--yellow:#E8C33A;--blue:#3D7BE0;
@@ -156,6 +161,35 @@ footer .hint{margin-left:auto}
 #osd .tc{position:absolute;inset:0;background:linear-gradient(90deg,#C0C0C0 0 14.3%,#C0C000 0 28.6%,#00C0C0 0 42.9%,#00C000 0 57.1%,#C000C0 0 71.4%,#C00000 0 85.7%,#0000C0 0) top/100% 67% no-repeat,#0B0B10}
 #player .close{position:absolute;right:30px;top:30px;z-index:3;width:64px;height:64px;border-radius:50%;border:2px solid var(--stroke);background:rgba(16,24,38,.8);color:var(--cream);font-size:30px;cursor:pointer;pointer-events:auto}
 #toast{position:absolute;left:50%;top:950px;transform:translateX(-50%);padding:14px 34px;border-radius:31px;border:2px solid var(--gold);background:rgba(26,35,51,.95);font-weight:700;font-size:27px;color:var(--cream);white-space:nowrap;z-index:30;display:none}
+#pv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}#pv.on{opacity:1}
+#digits{position:absolute;left:960px;width:250px;text-align:right;top:290px;font:700 110px var(--cond);color:#4CE07A;z-index:5;pointer-events:none}
+#guide,#ttx,#rem{position:absolute;inset:0;z-index:25}
+#guide{background:#0A0F18;padding:60px}
+#guide h1{font:700 52px var(--serif);color:var(--cream)}#guide .now{position:absolute;right:60px;top:60px;font:700 44px var(--cond);color:var(--cream)}
+#guide .gi{margin-top:24px;height:170px;border-radius:20px;background:rgba(17,26,40,.85);padding:24px 30px}#guide .gi b{display:block;font:700 40px var(--serif);color:var(--cream);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#guide .gi span{display:block;margin-top:8px;font-size:26px;color:#B9BFC9}#guide .gi small{display:block;margin-top:6px;font-size:23px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#guide .grid{position:absolute;left:60px;right:60px;top:330px;bottom:70px;overflow:hidden}
+#guide .tl{position:absolute;left:320px;right:0;top:0;height:30px;font-weight:700;font-size:23px;color:#B9BFC9}#guide .tl i{position:absolute;top:0;font-style:normal}
+#guide .gr{position:absolute;left:0;right:0;height:74px}#guide .gr .cn{position:absolute;left:0;width:300px;top:0;bottom:8px;border-radius:10px;background:#121A28;padding:20px 16px;font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#guide .gr.f .cn{background:#1E2A3D}#guide .gr .cn em{font-style:normal;font-weight:700;color:var(--gold);margin-right:10px}#guide .gr .cn em.rv{color:var(--red)}
+#guide .pg{position:absolute;top:0;bottom:8px;border-radius:8px;background:#151D2C;padding:10px 12px;font-weight:700;font-size:22px;color:var(--cream);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#guide .pg.on{background:#22304A}#guide .pg.f{background:var(--gold);color:#15100A}#guide .pg small{display:block;font-weight:400;font-size:18px;color:var(--dim)}#guide .pg.f small{color:#3A2A10}
+#guide .nowl{position:absolute;top:30px;bottom:0;width:3px;background:var(--red)}
+#guide .foot{position:absolute;left:60px;bottom:20px;font-size:22px;color:#B9BFC9}
+#ttx{background:#000;font:700 39px/43.2px "Courier New",Courier,monospace;letter-spacing:0;white-space:pre;color:#fff}
+#ttx .r{height:43.2px;line-height:43.2px;transform-origin:0 0;width:max-content}#ttx .d{height:86.4px;line-height:43.2px;transform-origin:0 0;width:max-content}#ttx .tl{width:1920px;height:43.2px;overflow:visible}
+#ttx .fx{position:absolute;left:0;bottom:0;width:1920px;height:43.2px;display:flex}#ttx .fx span{flex:1;text-align:center;line-height:43.2px}
+#rem{background:rgba(5,8,14,.86)}#rem .box{position:absolute;left:460px;top:330px;width:1000px;padding:50px;border-radius:28px;background:#101826;border:2px solid var(--gold)}
+#rem h2{font:700 48px var(--serif);color:var(--cream)}#rem p{margin-top:16px;font-size:30px;color:#B9BFC9}#rem .btns{margin-top:36px;display:flex;gap:20px}
+#rem button{height:64px;padding:0 32px;border-radius:14px;border:2px solid var(--stroke);background:#18212F;color:var(--txt);font:700 26px var(--cond);cursor:pointer}#rem button.f{background:var(--gold);color:#15100A}
+#osd .ident{position:absolute;inset:0;background:#06090F;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#osd .ident .bars{width:490px;height:170px;background:linear-gradient(90deg,#C0C0C0 0 14.3%,#C0C000 0 28.6%,#00C0C0 0 42.9%,#00C000 0 57.1%,#C000C0 0 71.4%,#C00000 0 85.7%,#0000C0 0);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.6}}
+#osd .ident h2{margin-top:60px;font:700 120px var(--serif);color:var(--cream)}#osd .ident h3{font:700 40px var(--cond);letter-spacing:14px;color:var(--gold)}#osd .ident p{margin-top:40px;font:700 44px var(--serif);color:var(--cream)}
+#osd .ad{position:absolute;left:70px;top:60px;padding:8px 26px;border-radius:12px;background:rgba(16,24,38,.82);font-weight:700;font-size:30px;color:var(--gold)}
+#off{position:absolute;inset:0;z-index:50;background:#000;display:flex;align-items:center;justify-content:center;color:#333;font-size:26px;cursor:pointer}
+#off::before{content:"";position:absolute;left:0;right:0;top:50%;height:6px;background:#fffaeb;animation:off .9s ease forwards}
+@keyframes off{0%{transform:scaleX(1);opacity:1}100%{transform:scaleX(0);opacity:0}}
 #boot{position:absolute;inset:0;z-index:40;pointer-events:none;background:#000;animation:boot .9s ease forwards}
 @keyframes boot{0%{clip-path:inset(0 0 0 0)}40%{clip-path:inset(49.6% 0 49.6% 0);background:#fffaeb}100%{clip-path:inset(50% 0 50% 0);background:#fffaeb}}
 </style>
@@ -163,7 +197,7 @@ footer .hint{margin-left:auto}
 <body>
 <div id="stage">
   <header><div class="logo"><i></i></div><div class="brand"><b>RETROVISION DANMARK</b><small>SMART TV OS · RETRO MODERNE · WEB</small></div><nav id="tabs"></nav></header>
-  <section id="hero"><div class="crt"><div class="img" id="hImg"></div><div class="g1"></div><div class="scan"></div><div class="glare"></div>
+  <section id="hero"><div class="crt"><div class="img" id="hImg"></div><video id="pv" muted playsinline></video><div class="g1"></div><div class="scan"></div><div class="glare"></div>
     <div class="chip" id="hChip"></div><div class="meta"><div class="badge" id="hBadge"></div><div class="htitle" id="hTitle"></div><div class="hsub" id="hSub"></div><div class="hdesc" id="hDesc"></div></div></div></section>
   <aside id="info"><div id="clock"></div><h2 id="iTitle"></h2><ul id="iList"></ul></aside>
   <div id="rowsWrap"><div id="rows"></div></div>
@@ -172,6 +206,11 @@ footer .hint{margin-left:auto}
   <div id="rw" hidden><div class="cas"><div class="lab" id="rwT"></div><div class="win"><div class="reel a"></div><div class="reel b"></div></div></div><h2>◀◀ SPOLER TILBAGE</h2></div>
   <div id="player" hidden><video id="vid" playsinline></video><div class="scan" id="pScan"></div><div id="osd"></div><button class="close" id="pClose" title="Luk">✕</button></div>
   <div id="toast"></div>
+  <div id="digits"></div>
+  <div id="guide" hidden></div>
+  <div id="ttx" hidden></div>
+  <div id="rem" hidden></div>
+  <div id="off" hidden>Tryk på en tast for at tænde</div>
   <div id="boot"></div>
 </div>
 <script>
@@ -183,7 +222,7 @@ const SPINES=["#B8432F","#2F6DB8","#D39A2C","#3E8E5A","#7A4BB0","#C0567F","#2A9A
 const TAPE=["#16161C","#1D2A4A","#8E1F1A","#E9E2CF","#D8A21E","#1F5E5A","#3A1F4A","#F2F0EA","#2D3B2A","#B7551E","#0F3B66","#5B1530"];
 const STUDIO=["NORDLYS HOME VIDEO","VALBY VIDEO","KANAL K VIDEO","ØRESUND FILM","RETROVISION VIDEO","ISBJØRN VIDEO","HAVNEFRONT VIDEO","STJERNEBIO VIDEO"];
 const STUDIO_S=["NHV","VALBY","K·VID","ØF","RV","ISBJØRN","HF","★BIO"];
-const RV_NAMES=["RetroVision Bio","RetroVision TV","RetroVision Tegnefilm"],RV_Q=["collection:feature_films","collection:classic_tv","collection:classic_cartoons"],RV_DEF=[85,28,8];
+const RV_NAMES=["RetroVision Bio","RetroVision TV","RetroVision Tegnefilm","Min kanal"],RV_Q=["collection:feature_films","collection:classic_tv","collection:classic_cartoons",""],RV_DEF=[85,28,8,85];
 const Q_FILM="collection:feature_films";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -242,7 +281,7 @@ async function loadM3U(){
   if(!t.includes("#EXTINF"))throw new Error("Ikke en M3U-playliste");
   const out=[];let p=null,n=0;
   for(let line of t.split("\n")){line=line.trim();
-    if(line.startsWith("#EXTINF")){p={kind:"live",img:(line.match(/tvg-logo="([^"]*)"/)||[])[1]||"",group:((line.match(/group-title="([^"]*)"/)||[])[1]||"").split(";")[0]||"Øvrige"};
+    if(line.startsWith("#EXTINF")){p={kind:"live",tvg:(line.match(/tvg-id="([^"]*)"/)||[])[1]||"",img:(line.match(/tvg-logo="([^"]*)"/)||[])[1]||"",group:((line.match(/group-title="([^"]*)"/)||[])[1]||"").split(";")[0]||"Øvrige"};
       const q=line.lastIndexOf('"'),c=line.indexOf(",",Math.max(q,0));p.title=c>=0?line.slice(c+1).trim():"Kanal";if(/^undefined$/i.test(p.group))p.group="Øvrige"}
     else if(line&&!line.startsWith("#")&&p){p.url=line;p.id=hash(line).toString(16);p.num=++n;p.sub=p.group;out.push(p);p=null}}
   return out;
@@ -253,17 +292,20 @@ function dayStart(t){const d=new Date(t),h=d.getHours();if(h>=1&&h<6)return -1;i
 function nextOpen(t){const d=new Date(t);d.setHours(6,0,0,0);if(d.getTime()<=t)d.setDate(d.getDate()+1);return d.getTime()}
 const days=new Map();
 async function dayPlan(ch,start){
-  const k=ch+":"+start;if(days.has(k))return days.get(k);
-  const pool=[...await search(RV_Q[ch],"downloads desc",150,RV_NAMES[ch],false)];if(!pool.length)throw new Error("tom");
+  let pool=null,k=ch+":"+start;
+  if(ch===3){pool=Store.favs().filter(f=>f.kind==="arch"||f.kind==="plex").map(f=>({...f,vhs:false}));if(!pool.length)throw new Error("Gem favoritter for at fylde din kanal");k+=":"+hash(pool.map(f=>f.id).join())}
+  if(days.has(k))return days.get(k);
+  if(!pool)pool=[...await search(RV_Q[ch],"downloads desc",150,RV_NAMES[ch],false)];if(!pool.length)throw new Error("tom");
   const r=rng(Math.floor(start/3600e3)*31+ch);for(let i=pool.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
   const d=[];let t=start,i=0;const end=start+19*3600e3;
   while(t<end){const it=pool[i++%pool.length];let dur=it.duration>60000&&it.duration<4*3600e3?it.duration:RV_DEF[ch]*60000;const len=Math.ceil(dur/300000)*300000;d.push({it,start:t,end:Math.min(end,t+len)});t+=len}
   days.set(k,d);return d;
 }
 async function slotAt(ch,t){const ds=dayStart(t);if(ds<0)return null;return (await dayPlan(ch,ds)).find(s=>t>=s.start&&t<s.end)||null}
-function peek(ch,t,n){const ds=dayStart(t);if(ds<0)return[];const d=days.get(ch+":"+ds);return d?d.filter(s=>s.end>t).slice(0,n):[]}
-async function rvChannels(){const out=[],now=Date.now();for(let i=0;i<3;i++){const ch={kind:"rvch",id:"rv"+(i+1),title:RV_NAMES[i],num:i+1,group:"RetroVision",sub:"Godnat · tilbage kl. 06:00",img:"",desc:""};
-  const s=await slotAt(i,now);if(s){ch.sub="Nu: "+s.it.title;ch.img=s.it.img;ch.desc=s.it.desc}out.push(ch)}return out}
+function peek(ch,t,n){const ds=dayStart(t);if(ds<0)return[];const d=ch===3?[...days.entries()].filter(([k])=>k.startsWith("3:"+ds)).map(e=>e[1]).pop():days.get(ch+":"+ds);return d?d.filter(s=>s.end>t).slice(0,n):[]}
+const rvCh=i=>({kind:"rvch",id:"rv"+(i+1),title:RV_NAMES[i],num:i+1,group:"RetroVision",sub:"Godnat · tilbage kl. 06:00",img:"",desc:""});
+async function rvChannels(){const out=[],now=Date.now();for(let i=0;i<4;i++){const ch=rvCh(i);
+  try{const s=await slotAt(i,now);if(s){ch.sub="Nu: "+s.it.title;ch.img=s.it.img;ch.desc=s.it.desc}}catch(e){if(i!==3)throw e;ch.sub="Gem favoritter for at fylde kanalen"}out.push(ch)}return out}
 
 /* ---------- state ---------- */
 const st={tab:0,inTabs:false,rowIdx:Array(10).fill(0),rows:Array.from({length:10},()=>[]),loaded:Array(10).fill(false),ov:null,ovBtns:[],ovF:0,ovNote:"",ovBack:false,busy:false};
@@ -283,18 +325,20 @@ function load(t){
     case T.NOW:
       l.push(asyncRow(t,"RetroVision-kanaler · døgnet rundt",rvChannels,"Kanalerne kunne ikke planlægges"));
       l.push(mkRow("Fortsæt hvor du slap",Store.resList(),"Intet i gang endnu — start en film, så husker vi hvor du slap"));
+      l.push({title:"Tekst-TV & tjenester",vhs:false,col:0,items:[act("teletext","Tekst-TV","Vejr · RetroVision · VHS","T"),act("guide","TV-guide","Programoversigt & påmindelser","▦"),act("summary","Ugens TV","Din uge i tal","★"),act("sleep","Sov-timer: "+sleepLabel(),"TV'et slukker selv","☾")]});
       l.push(mkRow("Senest sete kanaler",Store.live(),"Ingen kanaler set endnu — prøv LIVE TV"));
+      if(Plex.ok()){l.push(asyncRow(t,"Plex · Fortsæt",()=>Plex.items("/library/onDeck","Fortsæt"),"Intet i gang på Plex"));l.push(asyncRow(t,"Plex · Nyligt tilføjet",()=>Plex.items("/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=30","Nyligt tilføjet"),"Intet nyt på Plex"))}
       l.push(asyncRow(t,"Aftenens bio · dagens udvalg",async()=>{const a=[...await search(Q_FILM,"downloads desc",120,"Aftenens bio",false)];const r=rng(Math.floor(Date.now()/864e5)*7919);for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,14)},"Ingen film i dag"));
       break;
     case T.LIVE:{
       l.push(asyncRow(t,"RetroVision-kanaler",rvChannels,"Kanalerne kunne ikke planlægges"));
       const ph={title:"Kanaler",vhs:false,col:0,items:[msg("Indlæser…")]};l.push(ph);
-      loadM3U().then(ch=>{channels=ch;liveState=ch.length+" kanaler";const by={};for(const c of ch)(by[c.group]=by[c.group]||[]).push(c);
+      loadM3U().then(ch=>{channels=ch;liveState=ch.length+" kanaler";loadEpg(false);const by={};for(const c of ch)(by[c.group]=by[c.group]||[]).push(c);
         const rows=[{title:"Alle kanaler · "+ch.length,vhs:false,col:0,items:ch.slice(0,250)}];
         Object.entries(by).sort((a,b)=>b[1].length-a[1].length).slice(0,10).forEach(([g,v])=>{if(Object.keys(by).length>1)rows.push({title:g,vhs:false,col:0,items:v.slice(0,120)})});
         const i=st.rows[t].indexOf(ph);if(i>=0)st.rows[t].splice(i,1,...rows)})
       .catch(e=>{liveState="fejl";ph.items=[msg("Playlisten kunne ikke hentes · OK: prøv igen","retry:1")]}).finally(render);
-      l.push({title:"Kilde",vhs:false,col:0,items:[act("set_m3u","Skift M3U-playliste",host(Store.m3u()),"≡"),act("reload_live","Genindlæs kanaler","Hent listen igen","↻")]});
+      l.push({title:"Guide & kilde",vhs:false,col:0,items:[act("guide","TV-guide","Programoversigt","▦"),act("set_epg","XMLTV-guide",S.get("epg","")?host(S.get("epg","")):"Ikke sat","⌚"),act("set_m3u","Skift M3U-playliste",host(Store.m3u()),"≡"),act("reload_live","Genindlæs kanaler","Hent listen igen","↻")]});
       break}
     case T.VHS:
       l.push({title:"Butikken",vhs:false,col:0,items:[act("search_vhs","Søg i butikken","Find en titel","⌕"),act("about_vhs","Sådan lejer du","Gratis · 48 timer","?")]});
@@ -312,8 +356,10 @@ function load(t){
       l.push(asyncRow(t,"Mest sete klassikere",arch(Q_FILM,"downloads desc",40,"Klassikere",false),"Ingen film"));
       for(const [a,b] of [[1930,"1930'erne"],[1940,"1940'erne"],[1950,"1950'erne"]])l.push(asyncRow(t,b,arch(Q_FILM+` AND year:[${a} TO ${a+9}]`,"downloads desc",30,b,false),"Ingen film"));
       l.push(asyncRow(t,"Nyt i arkivet",arch(Q_FILM,"addeddate desc",30,"Nyt i arkivet",false),"Ingen film"));
+      if(Plex.ok())Plex.rows(t,"movie",l);
       break;
     case T.SER:
+      if(Plex.ok())Plex.rows(t,"show",l);
       l.push(asyncRow(t,"Klassisk TV",arch("collection:classic_tv","downloads desc",40,"Klassisk TV",false),"Ingen serier"));
       l.push(asyncRow(t,"Krimi & mysterier",arch("collection:classic_tv AND subject:(detective OR mystery OR crime)","downloads desc",30,"Krimi",false),"Ingen serier"));
       l.push(asyncRow(t,"Western-serier",arch("collection:classic_tv AND subject:western","downloads desc",30,"Western",false),"Ingen serier"));
@@ -341,8 +387,9 @@ function load(t){
       break}
     case T.SET:
       l.push({title:"Kilder",vhs:false,col:0,items:[act("set_m3u","M3U-playliste",host(Store.m3u()),"≡"),act("reload_live","Genindlæs Live TV",liveState,"↻")]});
-      l.push({title:"Billede & system",vhs:false,col:0,items:[act("toggle_crt","CRT-scanlinjer: "+(Store.crt()?"TIL":"FRA"),"Analogt billedfilter","▤"),act("clear_history","Ryd 'Fortsæt'","Glem afspilningspositioner","⌫"),act("clear_rentals","Aflever alle bånd","Nulstil VHS-lån","⏏")]});
-      l.push({title:"Android TV",vhs:false,col:0,items:[act("apk","Hent Android TV-app","RetroVisionDanmark.apk","⬇"),act("about","Om RetroVision","Web-version 1.2","i")]});
+      l.push({title:"Plex Media Server",vhs:false,col:0,items:Plex.ok()?[act("plex_login","Log ind igen",S.get("pname",""),"P"),act("plex_logout","Log ud af Plex",S.get("pname",""),"⏻")]:[act("plex_login","Log ind med kode","plex.tv/link","P")]});
+      l.push({title:"Billede & system",vhs:false,col:0,items:[act("toggle_prev","Live-forhåndsvisning: "+(S.get("prev",true)?"TIL":"FRA"),"Kanalen spiller i den store skærm","▶"),act("sleep","Sov-timer: "+sleepLabel(),"TV'et slukker selv","☾"),act("toggle_crt","CRT-scanlinjer: "+(Store.crt()?"TIL":"FRA"),"Analogt billedfilter","▤"),act("clear_history","Ryd 'Fortsæt'","Glem afspilningspositioner","⌫"),act("clear_rentals","Aflever alle bånd","Nulstil VHS-lån","⏏")]});
+      l.push({title:"Android TV",vhs:false,col:0,items:[act("apk","Hent Android TV-app","RetroVisionDanmark.apk","⬇"),act("install","Installer som app","Telefon, iPad og PC","⤓"),act("about","Om RetroVision","Web-version 1.3","i")]});
       break;
   }
   st.rows[t]=l;if(st.rowIdx[t]>=l.length)st.rowIdx[t]=Math.max(0,l.length-1);render();
@@ -361,6 +408,7 @@ function info(it){
   const now=Date.now(),L=[];let t=TABS[st.tab],a="";
   if(it&&it.kind==="rvch"){t="NU & NÆSTE";a="RV"+it.num;const l=peek(it.num-1,now,3);if(!l.length)return{t,a,L:[dayStart(now)<0?"Godnat — udsendelsen er slut for i dag":"Programmet planlægges…","Vi sender igen kl. 06:00"]};
     ["NU ","NÆSTE ","DEREFTER "].forEach((p,k)=>{if(l[k]){L.push(p+hm(l[k].start)+"–"+hm(l[k].end));L.push(l[k].it.title)}});return{t,a,L}}
+  if(it&&it.kind==="live"&&epgNow(it,now)){const p=epgNow(it,now),k=epgKey(it),n=EPG[k].find(x=>x.s>=p.e);return{t:"NU & NÆSTE",a:String(it.num).padStart(2,"0"),L:["NU "+hm(p.s)+"–"+hm(p.e),p.t,n?"NÆSTE "+hm(n.s):"",n?n.t:"",it.title].filter(Boolean)}}
   if(it&&it.kind==="live")return{t:"KANAL",a:String(it.num).padStart(2,"0"),L:[it.title,"Gruppe: "+it.group,"Kilde: "+host(it.url),"Programguide: ikke i denne playliste","I afspilleren: ▲▼ skifter kanal"]};
   if(it&&it.kind==="arch"&&it.group==="Ugens film"){const n=staff(),c=n.lastIndexOf("–");return{t:"UGENS FILM",a:"UGE "+week(),L:[it.title,n.slice(0,c).trim(),n.slice(c).trim(),Store.rentLeft(it)>0?"Udlejet til dig":"Ledig · gratis leje i 48 timer"]}}
   if(it&&it.kind==="arch"&&it.vhs){const left=Store.rentLeft(it);return{t:"VHS-BUTIKKEN",a:"",L:[left>0?`Dette bånd: udlejet · ${Math.max(1,Math.floor(left/3600e3))} t tilbage`:"Dette bånd: ledigt på hylden","Udlejet nu: "+Store.rentals().length+" bånd","Lejeperiode: 48 timer · gratis","Kilde: Internet Archive · public domain","Husk at spole tilbage ;)"]}}
@@ -424,10 +472,12 @@ function render(){
   $("rows").innerHTML=html;$("rows").style.transform=`translateY(${-ty}px)`;
   $("hint").textContent=st.ov?"[◀ ▶] VÆLG · [ENTER] BEKRÆFT · [ESC] LUK":st.inTabs?"[◀ ▶] SEKTION · [▼] INDHOLD":"[PILE] NAVIGER · [ENTER] VÆLG · [M] DETALJER · [ESC] MENU";
   renderOv();
+  if(it!==lastFocus){lastFocus=it;previewFor(it)}
 }
 function clock(){const d=new Date();$("clock").innerHTML=`${d.toLocaleTimeString("da-DK",{hour:"2-digit",minute:"2-digit"})}<small>${d.toLocaleDateString("da-DK",{weekday:"long",day:"numeric",month:"short"})}</small>`}
 function toast(s){const t=$("toast");t.textContent=s;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",2800)}
 
+let lastFocus=null;
 /* ---------- overlay ---------- */
 function openOv(it,btns,note){st.ov=it;st.ovBtns=btns;st.ovF=0;st.ovNote=note||"";st.ovBack=false;render()}
 function closeOv(){st.ov=null;render()}
@@ -469,10 +519,12 @@ function activate(it){
     case"action":doAction(it.action);break;
     case"live":case"rvch":{const r=curRow(),l=r.items.filter(x=>x.kind===it.kind);play(l.length?l:[it],Math.max(0,l.indexOf(it)));break}
     case"arch":if(it.vhs&&Store.rentLeft(it)<=0)details(it);else play([it],0);break;
+    case"plex":if(it.plexType==="show")Plex.episodes(it);else play([it],0);break;
   }
 }
 function doAction(a){
   if(a.startsWith("yt:")){window.open(a.slice(3),"_blank","noopener");return}
+  if(ext(a))return;
   switch(a){
     case"set_m3u":{const u=prompt("M3U-playliste (tom = standard):",Store.m3u());if(u!==null){S.set("m3u",u.trim()||DEF_M3U);load(T.LIVE);toast("Playliste gemt")}break}
     case"reload_live":load(T.LIVE);toast("Indlæser kanaler…");break;
@@ -483,7 +535,7 @@ function doAction(a){
       searchRow=asyncRow(T.VHS,"Søgeresultater · "+q,arch(`title:(${e}) AND collection:(feature_films OR SciFi_Horror OR Film_Noir OR Comedy_Films OR classic_cartoons)`,"downloads desc",40,"Søgning",true),`Ingen bånd matcher "${q}"`,true);
       load(T.VHS);st.rowIdx[T.VHS]=2;st.inTabs=false;render()}break}
     case"about_vhs":openOv(info2("Sådan lejer du","VHS-BUTIKKEN","Alle bånd er public domain-film fra Internet Archive. Leje er gratis og varer 48 timer. Lejede bånd ligger under 'Mine lejede bånd', og du kan fortsætte hvor du slap. Aflever når du er færdig — og husk at spole tilbage."),["OK"],"");break;
-    case"about":openOv(info2("RetroVision Danmark","Web-version 1.2","Egne døgnkanaler med natlukning, VHS-butik, live TV fra din M3U-playliste og film fra Internet Archive (public domain). Ingen kanaler er opfundet: hvad kilden ikke leverer, vises ikke. Android TV-appen har desuden Plex, TV-guide, undertekster, profiler og telefon-fjernbetjening."),["OK"],"");break;
+    case"about":openOv(info2("RetroVision Danmark","Web-version 1.3","Egne døgnkanaler med reklamepauser og natlukning, Tekst-TV, TV-guide med påmindelser, Plex, sov-timer og kanalvalg med tal. Egne døgnkanaler med natlukning, VHS-butik, live TV fra din M3U-playliste og film fra Internet Archive (public domain). Ingen kanaler er opfundet: hvad kilden ikke leverer, vises ikke. Android TV-appen har desuden Plex, TV-guide, undertekster, profiler og telefon-fjernbetjening."),["OK"],"");break;
     case"apk":location.href="RetroVisionDanmark.apk";break;
   }
 }
@@ -491,7 +543,7 @@ function doAction(a){
 /* ---------- player ---------- */
 const P={list:[],idx:0,cur:null,hls:null,slot:null,shown:0,err:"",state:"",timer:null,zapAt:0};
 const vid=$("vid");
-function play(list,idx){P.list=list;P.idx=idx;$("player").hidden=false;start()}
+function play(list,idx){stopPv();P.list=list;P.idx=idx;$("player").hidden=false;start()}
 function stopVideo(){if(P.hls){P.hls.destroy();P.hls=null}vid.pause();vid.removeAttribute("src");vid.load()}
 async function start(){
   clearTimeout(P.timer);stopVideo();const it=P.cur=P.list[P.idx];P.err="";P.state="load";P.slot=null;P.shown=Date.now();
@@ -499,7 +551,8 @@ async function start(){
   try{
     if(it.kind==="rvch"){const s=await slotAt(it.num-1,Date.now());if(P.cur!==it)return;
       if(!s){P.state="off";osd();P.timer=setTimeout(start,nextOpen(Date.now())-Date.now()+1000);return}
-      P.slot=s;open(await resolve(s.it.id),(Date.now()-s.start)/1000)}
+      P.slot=s;open(s.it.kind==="plex"?Plex.url(s.it):await resolve(s.it.id),(Date.now()-s.start)/1000)}
+    else if(it.kind==="plex"){const r=Store.res(it);open(Plex.url(it),r?r.p/1000:(it.offset||0)/1000)}
     else if(it.kind==="arch"){const u=await resolve(it.id);if(P.cur!==it)return;const r=Store.res(it);open(u,r?r.p/1000:0)}
     else{if(location.protocol==="https:"&&it.url.startsWith("http:"))throw new Error("Kanalen sender kun via usikker http og kan ikke vises i browseren (prøv Android TV-appen)");open(it.url,0)}
   }catch(e){fail(e.message||"Kilden svarer ikke")}
@@ -510,13 +563,21 @@ function open(url,at){
   if(/\.m3u8(\?|$)/i.test(url)&&window.Hls&&Hls.isSupported()){P.hls=new Hls();P.hls.loadSource(url);P.hls.attachMedia(vid);P.hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)fail("Kilden kunne ikke afspilles ("+d.details+")")})}
   else vid.src=url;
 }
-vid.onplaying=()=>{P.state="";osd()};vid.onwaiting=()=>{if(!P.err){P.state="buf";osd()}};
+vid.onplaying=()=>{P.state=P.ad?"ad":"";osd()};vid.onwaiting=()=>{if(!P.err){P.state="buf";osd()}};
 vid.onerror=()=>fail("Kilden kunne ikke afspilles");
-vid.onended=()=>{const it=P.cur;if(it.kind==="rvch")return interlude();if(it.kind==="live")return fail("Udsendelsen stoppede");Store.clearRes(it);closePlayer()};
-vid.ontimeupdate=()=>{const it=P.cur;if(it&&it.kind==="arch"&&vid.duration){const p=vid.currentTime*1000,d=vid.duration*1000;if(p>d-90000)Store.clearRes(it);else if(p>20000&&Math.floor(p/5000)!==P.lastSave){P.lastSave=Math.floor(p/5000);Store.setRes(it,p,d)}}osd(true)};
-function interlude(){stopVideo();P.state="pause";osd();const w=P.slot?P.slot.end-Date.now():0;P.timer=setTimeout(start,Math.max(500,w+500))}
+vid.onended=()=>{const it=P.cur;if(P.ad){P.ad=false;return nextBreak()}if(it.kind==="rvch")return interlude();if(it.kind==="live")return fail("Udsendelsen stoppede");Store.clearRes(it);closePlayer()};
+vid.ontimeupdate=()=>{const it=P.cur;watchTick();if(it&&(it.kind==="arch"||it.kind==="plex")&&vid.duration&&!P.ad){const p=vid.currentTime*1000,d=vid.duration*1000;if(p>d-90000)Store.clearRes(it);else if(p>20000&&Math.floor(p/5000)!==P.lastSave){P.lastSave=Math.floor(p/5000);Store.setRes(it,p,d)}}osd(true)};
+function interlude(){stopVideo();P.state="pause";P.ad=false;osd();const w=P.slot?P.slot.end-Date.now():0;P.timer=setTimeout(()=>{P.ad=false;start()},Math.max(500,w+500));nextBreak()}
+/* the break between programmes: real vintage commercials, then the RetroVision ident */
+async function nextBreak(){
+  const it=P.cur,left=P.slot?P.slot.end-Date.now():0;
+  if(left<25000){P.state=left>2500?"ident":"pause";osd();return}
+  try{const ads=await search("collection:classic_tv_commercials","downloads desc",150,"Reklame",false);if(!ads.length||P.cur!==it)return;
+    const u=await resolve(ads[Math.floor(Math.random()*ads.length)].id);if(P.cur!==it||!P.slot||P.slot.end-Date.now()<20000){if(P.cur===it){P.state="ident";osd()}return}
+    P.ad=true;P.state="ad";open(u,0)}catch(e){}
+}
 function fail(m){stopVideo();P.err=m;P.state="err";osd()}
-function closePlayer(){clearTimeout(P.timer);stopVideo();$("player").hidden=true;P.cur=null;st.loaded[T.NOW]=false;if(st.tab===T.NOW)load(T.NOW);else render()}
+function closePlayer(){clearTimeout(P.timer);P.ad=false;flushWatch();stopVideo();$("player").hidden=true;P.cur=null;st.loaded[T.NOW]=false;if(st.tab===T.NOW)load(T.NOW);else render()}
 function zap(d){if(P.list.length<2||!["live","rvch"].includes(P.cur.kind))return;P.idx=(P.idx+d+P.list.length)%P.list.length;start()}
 function osd(soft){
   const it=P.cur;if(!it)return;const o=$("osd"),now=Date.now();
@@ -525,12 +586,15 @@ function osd(soft){
   o.dataset.k=P.state+(now-P.shown<4500);
   const rv=it.kind==="rvch",title=rv&&P.slot?P.slot.it.title:it.title,sub=rv&&P.slot?`${it.title} · ${hm(P.slot.start)}–${hm(P.slot.end)}`:it.sub||"";
   let h="";
-  if(P.state==="off")h=`<div class="tc"></div><div class="msg pause"><h2>Godnat ☾</h2><p>${esc(it.title)} · udsendelsen er slut for i dag</p><p>Vi er tilbage kl. 06:00 · ▲▼ skifter kanal</p></div>`;
+  if(P.state==="ident"){const n=peek(it.num-1,now+15000,1)[0];h=`<div class="ident"><div class="bars"></div><h2>RETROVISION</h2><h3>DANMARK</h3><p>${n?"Om lidt: "+esc(n.it.title):"RV"+it.num+" · "+esc(it.title)}</p></div>`}
+  else if(P.state==="ad")h=`<div class="ad">REKLAME</div>`;
+  else if(P.state==="off")h=`<div class="tc"></div><div class="msg pause"><h2>Godnat ☾</h2><p>${esc(it.title)} · udsendelsen er slut for i dag</p><p>Vi er tilbage kl. 06:00 · ▲▼ skifter kanal</p></div>`;
   else if(P.state==="pause"){const n=peek(it.num-1,now+1000,2).find(s=>s.start>=now-1000)||null;h=`<div class="msg pause"><h2>PAUSE</h2><p>${esc(it.title.toUpperCase())}</p>${n?`<p>Om lidt, kl. ${hm(n.start)}: ${esc(n.it.title)}</p>`:""}</div>`}
   else if(P.state==="err")h=`<div class="msg"><h2>SIGNAL MANGLER</h2><p style="color:var(--gold)">${esc(it.title)}</p><p>${esc(P.err)}</p><p>Enter: prøv igen${P.list.length>1&&!["arch"].includes(it.kind)?" · ▲▼: skift kanal":""} · Esc: luk</p></div>`;
   else if(P.state==="load"||P.state==="buf")h=`<div class="load">${P.state==="load"?"SØGER SIGNAL…":"BUFFERER…"}</div>`;
   else if(P.state==="tap")h=`<div class="load">Klik eller tryk Enter for at starte</div>`;
-  if(P.state!=="off"&&P.state!=="err"){
+  if(P.digits)h+=`<div class="zap">${esc(P.digits)}–</div>`;
+  if(!["off","err","ident","ad"].includes(P.state)){
     const badge=rv?"● RETROVISION · KANAL RV"+it.num:it.kind==="live"?"● LIVE · KANAL "+String(it.num).padStart(2,"0"):it.vhs?"VHS · PAL":"RETRO-ARKIV";
     const pr=rv&&P.slot?(now-P.slot.start)/(P.slot.end-P.slot.start)*100:vid.duration?vid.currentTime/vid.duration*100:0;
     h+=`<div class="top"><b>${esc(badge)}</b><span>RETROVISION DANMARK</span></div><div class="bot"><h1>${esc(title)}</h1><p>${esc(sub)}</p>
@@ -539,14 +603,19 @@ function osd(soft){
   if((rv||it.kind==="live")&&now-P.zapAt<3000&&P.state!=="err")h+=`<div class="zap">${rv?"RV"+it.num:String(it.num).padStart(2,"0")}</div>`;
   o.innerHTML=h;o.classList.toggle("hide",now-P.shown>4500&&!vid.paused&&P.state==="");
 }
-setInterval(()=>{if(P.cur)osd()},1000);
+setInterval(()=>{if(P.cur){if(P.ad&&P.slot&&P.slot.end-Date.now()<8000){P.ad=false;stopVideo();P.state="ident"}osd()}},1000);
 
 /* ---------- input ---------- */
 function onKey(k){
   if(st.busy)return true;
+  if(!$("off").hidden){$("off").hidden=true;return true}
+  if(!$("rem").hidden)return remKey(k);
+  if(!$("ttx").hidden)return ttxKey(k);
+  if(!$("guide").hidden)return guideKey(k);
+  if(/^[0-9]$/.test(k)&&!st.ov&&!st.busy){digit(k);return true}
   if(!$("player").hidden){P.shown=Date.now();const it=P.cur,lv=["live","rvch"].includes(it.kind);
     switch(k){case"Escape":case"Backspace":closePlayer();break;case"Enter":case" ":if(P.state==="err")start();else if(P.state==="tap"||vid.paused)vid.play().catch(()=>{});else if(!lv)vid.pause();break;
-      case"ArrowUp":lv?zap(1):0;break;case"ArrowDown":lv?zap(-1):0;break;case"ArrowLeft":if(!lv&&vid.duration)vid.currentTime=Math.max(0,vid.currentTime-15);break;case"ArrowRight":if(!lv&&vid.duration)vid.currentTime=Math.min(vid.duration-2,vid.currentTime+30);break;
+      case"ArrowUp":lv?zap(1):0;break;case"0":case"1":case"2":case"3":case"4":case"5":case"6":case"7":case"8":case"9":digit(k);break;case"ArrowDown":lv?zap(-1):0;break;case"ArrowLeft":if(!lv&&vid.duration)vid.currentTime=Math.max(0,vid.currentTime-15);break;case"ArrowRight":if(!lv&&vid.duration)vid.currentTime=Math.min(vid.duration-2,vid.currentTime+30);break;
       case"m":case"M":$("player").classList.toggle("m43");break;default:return false}osd();return true}
   if(st.ov){switch(k){case"ArrowLeft":st.ovF=Math.max(0,st.ovF-1);break;case"ArrowRight":st.ovF=Math.min(st.ovBtns.length-1,st.ovF+1);break;case"Enter":button(st.ovBtns[st.ovF],st.ov);return true;case"Escape":case"Backspace":case"m":case"M":closeOv();return true;case"ArrowUp":case"ArrowDown":break;default:return false}render();return true}
   const rows=st.rows[st.tab];
@@ -571,7 +640,237 @@ $("pClose").onclick=closePlayer;$("player").addEventListener("click",e=>{if(e.ta
 function fit(){const s=Math.min(innerWidth/1920,innerHeight/1080);const st0=$("stage").style;st0.transform=`scale(${s}) translate(-50%,-50%)`;st0.transformOrigin="0 0";st0.left="50%";st0.top="50%";st0.transform=`translate(-50%,-50%) scale(${s})`;st0.transformOrigin="center"}
 addEventListener("resize",fit);fit();
 clock();setInterval(clock,30000);
+/* ================= 1.3 additions ================= */
+/* ---------- Plex (sign in with a plex.tv/link code; https connections so it works from GitHub Pages) ---------- */
+const Plex={
+  base:()=>S.get("pbase",""),tok:()=>S.get("ptok",""),
+  cid(){let c=S.get("cid","");if(!c){c="rvweb-"+Math.random().toString(36).slice(2);S.set("cid",c)}return c},
+  ok(){return !!(this.base()&&this.tok())},
+  hdr(tok){const h={"Accept":"application/json","X-Plex-Client-Identifier":this.cid(),"X-Plex-Product":"RetroVision Danmark","X-Plex-Version":"1.3","X-Plex-Platform":"Web","X-Plex-Device-Name":"RetroVision Web"};if(tok)h["X-Plex-Token"]=tok;return h},
+  async get(path){const r=await fetch(this.base()+path,{headers:this.hdr(this.tok())});if(!r.ok)throw new Error(r.status);return (await r.json()).MediaContainer},
+  thumb(t){return t?this.base()+"/photo/:/transcode?width=480&height=270&minSize=1&upscale=1&url="+encodeURIComponent(t)+"&X-Plex-Token="+this.tok():""},
+  item(m,group){const it={kind:"plex",group,plexType:m.type,id:String(m.ratingKey),title:m.title||"",desc:m.summary||"",img:m.thumb||"",offset:m.viewOffset||0,duration:m.duration||0,sub:""};
+    if(m.type==="movie")it.sub=[m.year,m.duration?Math.round(m.duration/60000)+" min":""].filter(Boolean).join(" · ");
+    else if(m.type==="episode"){it.title=m.grandparentTitle||m.title;it.sub=`S${m.parentIndex}E${m.index} · ${m.title}`;if(m.grandparentThumb)it.img=m.grandparentThumb}
+    else if(m.type==="show")it.sub=(m.year||"")+" · "+(m.leafCount||0)+" episoder";
+    else if(m.type==="season"){it.plexType="show";it.id=String(m.parentRatingKey);it.title=m.parentTitle;it.sub=m.title;if(m.parentThumb)it.img=m.parentThumb}
+    else return null;
+    const part=m.Media&&m.Media[0]&&m.Media[0].Part&&m.Media[0].Part[0];it.partKey=part?part.key:"";it.img=this.thumb(it.img);return it},
+  async items(path,group){const mc=await this.get(path);return (mc.Metadata||[]).map(m=>this.item(m,group)).filter(Boolean)},
+  rows(t,type,l){const ph={title:"Plex",vhs:false,col:0,items:[msg("Indlæser Plex…")]};l.push(ph);
+    this.get("/library/sections").then(async mc=>{const rows=[];for(const d of (mc.Directory||[]).filter(d=>d.type===type).slice(0,4)){const its=await this.items(`/library/sections/${d.key}/all?sort=addedAt:desc&X-Plex-Container-Start=0&X-Plex-Container-Size=80`,d.title);rows.push({title:"Plex · "+d.title,vhs:false,col:0,items:its.length?its:[msg("Biblioteket er tomt")]})}
+      const i=st.rows[t].indexOf(ph);if(i>=0)st.rows[t].splice(i,1,...rows)}).catch(()=>{ph.items=[msg("Plex svarer ikke · OK: prøv igen","retry:"+t)]}).finally(render)},
+  episodes(show){const t=st.tab;st.rows[t].unshift(asyncRow(t,"Episoder · "+show.title,()=>this.items(`/library/metadata/${show.id}/allLeaves`,show.title),"Ingen episoder"));st.rowIdx[t]=0;st.inTabs=false;render()},
+  url(it){return this.base()+it.partKey+"?X-Plex-Token="+this.tok()},
+  async login(){
+    try{
+      const pin=await (await fetch("https://plex.tv/api/v2/pins?strong=false",{method:"POST",headers:this.hdr()})).json();
+      openOv(info2("Plex-login","Kode: "+pin.code,"Gå til plex.tv/link på din telefon eller computer, log ind, og indtast koden. Siden opdaterer sig selv, når du er godkendt."),["LUK"],"KODE:  "+pin.code);
+      for(let i=0;i<100;i++){await new Promise(r=>setTimeout(r,3000));if(!st.ov||st.ov.title!=="Plex-login")return;
+        const j=await (await fetch("https://plex.tv/api/v2/pins/"+pin.id,{headers:this.hdr()})).json();
+        if(j.authToken){S.set("ptok",j.authToken);const srv=await this.findServer(j.authToken);closeOv();
+          if(srv){S.set("pbase",srv[1]);S.set("pname",srv[0]);toast("Forbundet til "+srv[0])}else toast("Logget ind, men ingen server svarede via https");
+          st.loaded.fill(false);load(st.tab);return}}
+      toast("Koden er udløbet · prøv igen");
+    }catch(e){closeOv();toast("Plex kunne ikke nås fra browseren")}
+  },
+  async findServer(tok){
+    const res=await (await fetch("https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1",{headers:this.hdr(tok)})).json();
+    const cands=[];for(const r of res)if(String(r.provides).includes("server"))for(const c of r.connections||[])if(c.protocol==="https")cands.push({name:r.name,uri:c.uri,rank:(c.relay?2:0)+(c.local?0:1)});
+    cands.sort((a,b)=>a.rank-b.rank);
+    for(const c of cands){try{const ac=new AbortController();setTimeout(()=>ac.abort(),4000);const r=await fetch(c.uri+"/identity",{headers:this.hdr(tok),signal:ac.signal});if(r.ok)return[c.name,c.uri]}catch(e){}}
+    return null;
+  }
+};
+/* ---------- live preview in the big CRT screen ---------- */
+let pvTimer=null,pvHls=null;const pv=$("pv");
+function stopPv(){clearTimeout(pvTimer);if(pvHls){pvHls.destroy();pvHls=null}pv.onplaying=null;pv.classList.remove("on");pv.pause();pv.removeAttribute("src");pv.load()}
+function previewFor(it){
+  stopPv();if(!S.get("prev",true)||!it||!["rvch","live"].includes(it.kind)||!$("player").hidden)return;
+  pvTimer=setTimeout(async()=>{try{let url,at=0;
+    if(it.kind==="rvch"){const s=await slotAt(it.num-1,Date.now());if(!s||lastFocus!==it)return;url=s.it.kind==="plex"?Plex.url(s.it):await resolve(s.it.id);at=(Date.now()-s.start)/1000}
+    else{url=it.url;if(location.protocol==="https:"&&url.startsWith("http:"))return}
+    if(lastFocus!==it||!$("player").hidden)return;
+    pv.onloadedmetadata=()=>{if(at>3&&pv.duration>at)pv.currentTime=at;pv.play().catch(()=>{})};pv.onplaying=()=>pv.classList.add("on");pv.onerror=stopPv;
+    if(/\.m3u8(\?|$)/i.test(url)&&window.Hls&&Hls.isSupported()){pvHls=new Hls();pvHls.loadSource(url);pvHls.attachMedia(pv)}else pv.src=url}catch(e){}},1500);
+}
+/* ---------- number keys ---------- */
+let dBuf="",dT=null;
+function digit(k){
+  if(!$("player").hidden){if(!["live","rvch"].includes(P.cur.kind))return;P.digits=((P.digits||"")+k).slice(-3);osd();clearTimeout(dT);
+    dT=setTimeout(()=>{const n=+P.digits;P.digits="";const i=P.list.findIndex(x=>x.num===n);if(i>=0){P.idx=i;start()}else{osd();toast("Kanal "+n+" findes ikke her")}},1500);return}
+  dBuf=(dBuf.length>=3?"":dBuf)+k;$("digits").textContent=dBuf+"–";clearTimeout(dT);
+  dT=setTimeout(()=>{const n=+dBuf;dBuf="";$("digits").textContent="";
+    if(st.tab===T.LIVE){const i=channels.findIndex(c=>c.num===n);if(i>=0)return play(channels,i)}
+    if(n>=1&&n<=4)return play([0,1,2,3].map(rvCh),n-1);
+    const i=channels.findIndex(c=>c.num===n);if(i>=0)return play(channels,i);toast("Kanal "+n+" findes ikke")},1500);
+}
+/* ---------- sleep timer ---------- */
+let sleepAt=0,sleepWarned=false;
+function sleepLabel(){return sleepAt?Math.max(1,Math.ceil((sleepAt-Date.now())/60000))+" min":"Fra"}
+function cycleSleep(){const cur=sleepAt?Math.ceil((sleepAt-Date.now())/60000):0;const n=[15,30,60,90].find(x=>x>cur+1)||0;sleepAt=n?Date.now()+n*60000:0;sleepWarned=false;toast(n?"TV'et slukker om "+n+" min":"Sov-timer slået fra");load(st.tab)}
+/* ---------- reminders ---------- */
+const Rem={list:()=>S.get("rem",[]),has:(ck,t)=>Rem.list().some(r=>r.ck===ck&&r.st===t),
+  toggle(ch,title,start){const l=Rem.list(),i=l.findIndex(r=>r.ck===key(ch)&&r.st===start);if(i>=0){l.splice(i,1);S.set("rem",l);return false}l.push({ck:key(ch),ch,t:title,st:start});S.set("rem",l);return true}};
+let remCur=null,remF=0;
+function showRem(r){remCur=r;remF=0;drawRem()}
+function drawRem(){const r=remCur,o=$("rem");if(!r){o.hidden=true;return}o.hidden=false;
+  o.innerHTML=`<div class="box"><h2>⏰ Påmindelse</h2><p>${esc(r.t)}</p><p>starter kl. ${hm(r.st)} på ${r.ch.kind==="rvch"?"RV"+r.ch.num+" ":""}${esc(r.ch.title)}</p><div class="btns"><button data-x="0" class="${remF===0?"f":""}">SKIFT KANAL</button><button data-x="1" class="${remF===1?"f":""}">LUK</button></div></div>`}
+function remDo(i){const r=remCur;remCur=null;drawRem();if(i!==0)return;if(!$("player").hidden)closePlayer();
+  if(r.ch.kind==="rvch")play([0,1,2,3].map(rvCh),r.ch.num-1);else{const i2=channels.findIndex(c=>c.id===r.ch.id);play(i2>=0?channels:[r.ch],Math.max(0,i2))}}
+function remKey(k){if(k==="ArrowLeft")remF=0;else if(k==="ArrowRight")remF=1;else if(k==="Enter")return remDo(remF),true;else if(k==="Escape"||k==="Backspace")return remDo(1),true;drawRem();return true}
+$("rem").addEventListener("click",e=>{const b=e.target.closest("[data-x]");if(b)remDo(+b.dataset.x)});
+setInterval(()=>{
+  if(sleepAt){if(sleepAt-Date.now()<60000&&!sleepWarned){sleepWarned=true;toast("Sov-timer: TV'et slukker om 1 minut")}
+    if(Date.now()>=sleepAt){sleepAt=0;if(!$("player").hidden)closePlayer();stopPv();$("off").hidden=false}}
+  if(!remCur){const l=Rem.list(),now=Date.now(),due=l.filter(r=>r.st<=now+60000);if(due.length){S.set("rem",l.filter(r=>r.st>now+60000));const d=due.find(r=>r.st>now-600000);if(d)showRem(d)}}
+},15000);
+$("off").onclick=()=>{$("off").hidden=true};
+/* ---------- XMLTV guide data ---------- */
+const EPG={};let epgStatus="ingen guide";
+const norm=s=>String(s||"").toLowerCase().replace(/\(.*?\)|\[.*?\]/g,"").replace(/[^a-z0-9æøå]/g,"");
+const epgKey=c=>c.tvg&&EPG[c.tvg]?c.tvg:EPG["n:"+norm(c.title)]?"n:"+norm(c.title):null;
+const epgNow=(c,t)=>{const k=epgKey(c);return k?EPG[k].find(p=>t>=p.s&&t<p.e):null};
+async function loadEpg(announce){
+  const url=S.get("epg","");if(!url||!channels.length)return;epgStatus="indlæses…";
+  try{const r=await fetch(url);if(!r.ok)throw new Error(r.status);let txt;
+    if(/\.gz(\?|$)/i.test(url)&&window.DecompressionStream)txt=await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).text();else txt=await r.text();
+    const x=new DOMParser().parseFromString(txt,"text/xml"),ids=new Set(channels.map(c=>c.tvg).filter(Boolean)),names=new Set(channels.map(c=>norm(c.title))),map={};
+    for(const c of x.querySelectorAll("channel")){const id=c.getAttribute("id");if(ids.has(id))map[id]=id;else for(const d of c.querySelectorAll("display-name")){const n=norm(d.textContent);if(names.has(n)){map[id]="n:"+n;break}}}
+    const t=s=>{const m=String(s||"").match(/(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\s*([+-]\d{4})?/);if(!m)return 0;return Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7]?m[7].slice(0,3)+":"+m[7].slice(3):"Z"}`)};
+    const now=Date.now(),lo=now-3*3600e3,hi=now+26*3600e3;for(const k in EPG)delete EPG[k];
+    for(const p of x.querySelectorAll("programme")){const k=map[p.getAttribute("channel")];if(!k)continue;const s=t(p.getAttribute("start")),e=t(p.getAttribute("stop"));if(!s||e<lo||s>hi)continue;
+      (EPG[k]=EPG[k]||[]).push({t:(p.querySelector("title")||{}).textContent||"",d:(p.querySelector("desc")||{}).textContent||"",s,e})}
+    for(const k in EPG)EPG[k].sort((a,b)=>a.s-b.s);epgStatus=Object.keys(EPG).length+" kanaler med guide";if(announce)toast("TV-guide: "+epgStatus)
+  }catch(e){epgStatus="kunne ikke hentes (CORS eller adresse)";if(announce)toast("XMLTV-guiden kunne ikke hentes fra browseren")}
+}
+/* ---------- TV guide ---------- */
+const G={rows:[],r:0,pi:0,win:0,rvList:[]};
+async function rangeRv(ch,from,to){let ds=dayStart(from);if(ds<0)ds=nextOpen(from);const out=[];for(let g=0;g<3&&ds<to;g++){for(const s of await dayPlan(ch,ds))if(s.end>from&&s.start<to)out.push(s);ds=nextOpen(ds+3600e3)}return out}
+async function openGuide(){
+  stopPv();const o=$("guide");o.hidden=false;o.innerHTML=`<h1>TV-GUIDE</h1><div class="gi"><b>Indlæser programoversigten…</b></div>`;
+  const now=Date.now();G.win=now-now%1800000;G.rows=[];G.r=0;const from=G.win-2*3600e3,to=G.win+24*3600e3;
+  for(let i=0;i<4;i++){let progs=[];try{progs=(await rangeRv(i,from,to)).map(s=>({t:s.it.title,d:s.it.desc,s:s.start,e:s.end}))}catch(e){}
+    if(i===3&&!progs.length)continue;if(!progs.length)progs=[{t:"Ingen forbindelse til programarkivet",d:"",s:from,e:to}];G.rows.push({ch:rvCh(i),progs})}
+  for(const c of channels){const k=epgKey(c);if(k)G.rows.push({ch:c,progs:EPG[k]})}
+  G.pi=gIdx(Date.now());drawGuide();
+}
+function gIdx(t){const l=G.rows[G.r].progs;const i=l.findIndex(p=>p.e>t);return i<0?l.length-1:i}
+function drawGuide(){
+  const o=$("guide");if(o.hidden)return;const now=Date.now(),SPAN=3*3600e3,k=1480/SPAN,f=G.rows[G.r]&&G.rows[G.r].progs[G.pi];
+  let h=`<h1>TV-GUIDE</h1><div class="now">${hm(now)}</div>`;
+  if(f){const ch=G.rows[G.r].ch,on=f.s<=now&&now<f.e;h+=`<div class="gi"><b>${esc(f.t)}</b><span style="${on?"color:#FF8A7E":""}">${hm(f.s)}–${hm(f.e)} · ${ch.kind==="rvch"?"RV"+ch.num:String(ch.num).padStart(2,"0")} ${esc(ch.title)}${on?" · SENDES NU":""}</span><small>${esc(f.d||"")}</small></div>`}
+  h+=`<div class="grid"><div class="tl">`;for(let t=G.win;t<G.win+SPAN;t+=1800000)h+=`<i style="left:${(t-G.win)*k}px">${hm(t)}</i>`;h+="</div>";
+  const first=Math.max(0,Math.min(G.r-3,G.rows.length-8));
+  G.rows.slice(first,first+8).forEach((g,j)=>{const ri=first+j,y=40+j*80;
+    h+=`<div class="gr${ri===G.r?" f":""}" style="top:${y}px"><div class="cn"><em class="${g.ch.kind==="rvch"?"rv":""}">${g.ch.kind==="rvch"?"RV"+g.ch.num:String(g.ch.num).padStart(2,"0")}</em>${esc(g.ch.title)}</div>`;
+    g.progs.forEach((p,pi)=>{const a=Math.max(0,(p.s-G.win)*k),b=Math.min(1480,(p.e-G.win)*k);if(b<=2||a>=1480)return;
+      const rem=p.s>now&&Rem.has(key(g.ch),p.s);h+=`<div class="pg${p.s<=now&&now<p.e?" on":""}${ri===G.r&&pi===G.pi?" f":""}" data-r="${ri}" data-p="${pi}" style="left:${320+a+3}px;width:${Math.max(0,b-a-6)}px">${rem?"⏰ ":""}${esc(p.t)}<small>${hm(p.s)}</small></div>`});
+    h+="</div>"});
+  if(now>=G.win&&now<G.win+SPAN)h+=`<div class="nowl" style="left:${320+(now-G.win)*k}px"></div>`;
+  h+=`</div><div class="foot">${G.rows.length<=4?"Tilføj en XMLTV-guide under LIVE TV for M3U-kanalerne · ":""}[▲▼] KANAL · [◀▶] PROGRAM · [ENTER] SE NU / PÅMINDELSE · [ESC] LUK</div>`;
+  o.innerHTML=h;
+}
+function guideKey(k){
+  if(!G.rows.length){if(k==="Escape"||k==="Backspace")$("guide").hidden=true;return true}
+  const p=G.rows[G.r].progs[G.pi],ft=p?Math.max(p.s,G.win,Date.now()):Date.now();
+  switch(k){case"Escape":case"Backspace":$("guide").hidden=true;render();return true;
+    case"ArrowUp":if(G.r>0){G.r--;G.pi=gIdx(ft)}break;case"ArrowDown":if(G.r<G.rows.length-1){G.r++;G.pi=gIdx(ft)}break;
+    case"ArrowLeft":if(G.pi>0)G.pi--;break;case"ArrowRight":if(G.pi<G.rows[G.r].progs.length-1)G.pi++;break;
+    case"Enter":guideEnter();return true;default:return false}
+  const q=G.rows[G.r].progs[G.pi];if(q){if(q.s<G.win&&q.e<=G.win+1800000)G.win=Math.max(q.s-q.s%1800000,Date.now()-2*3600e3);if(q.s>=G.win+3*3600e3-1800000)G.win=q.s-q.s%1800000-1800000}
+  drawGuide();return true;
+}
+function guideEnter(){const g=G.rows[G.r],p=g.progs[G.pi],now=Date.now();if(!p)return;
+  if(p.s<=now&&now<p.e){$("guide").hidden=true;if(g.ch.kind==="rvch")play([0,1,2,3].map(rvCh),g.ch.num-1);else play(channels,Math.max(0,channels.indexOf(g.ch)));return}
+  if(p.s>now){toast(Rem.toggle(g.ch,p.t,p.s)?"⏰ Påmindelse sat · kl. "+hm(p.s):"Påmindelse fjernet");drawGuide()}}
+$("guide").addEventListener("click",e=>{const b=e.target.closest("[data-p]");if(b){const r=+b.dataset.r,pi=+b.dataset.p,same=G.r===r&&G.pi===pi;G.r=r;G.pi=pi;drawGuide();if(same)guideEnter()}});
+setInterval(drawGuide,30000);
+/* ---------- Tekst-TV ---------- */
+const TT={page:100,typed:"",pages:{},weather:null,werr:"henter…",news:null,nerr:"henter…"};
+const C={w:"#fff",y:"#FFEB3B",c:"#3BF7FF",g:"#2BE33B",r:"#FF3B30",b:"#2F6BFF",m:"#FF3BFF"};
+const pad=(s,n)=>{s=String(s);return s.length>n?s.slice(0,n-1)+"…":s.padEnd(n)};
+function wmo(c){return c===0?"Klart":c<=2?"Let skyet":c===3?"Overskyet":c===45||c===48?"Tåge":c>=51&&c<=57?"Støvregn":c>=61&&c<=67?"Regn":c>=71&&c<=77?"Sne":c>=80&&c<=82?"Byger":c>=85&&c<=86?"Snebyger":c>=95?"Torden":"Skiftende"}
+function buildTtx(){
+  const P2={},pg=(n,title,band)=>{const l=[[" "+title,C.y,band,true],[""]];P2[n]=l;return l},add=(l,t,c)=>l.push([t,c||C.w]);
+  let l=pg(100,"RETROVISION TEKST-TV",C.b);add(l," Indhold",C.c);add(l,"");
+  for(const [n,t] of [[101,"RetroVision nu & næste"],[200,"Vejret i København"],[300,"Nyheder fra DR"],[500,"VHS-butikken"],[600,"Ugens TV"],[700,"Påmindelser & sov-timer"]])add(l,` ${n}  ${t}`);
+  add(l,"");add(l," Tast et sidenummer · ◀ ▶ blader");
+  l=pg(101,"RETROVISION · NU & NÆSTE",C.r);const now=Date.now();
+  for(let i=0;i<4;i++){add(l," RV"+(i+1)+" "+RV_NAMES[i].toUpperCase(),C.y);const s=peek(i,now,3);
+    if(!s||!s.length)add(l,dayStart(now)<0?"  Godnat – vi sender igen kl. 06.00":i===3?"  Gem favoritter for at fylde kanalen":"  Planlægges…");
+    else for(const x of s)add(l,"  "+hm(x.start)+" "+pad(x.it.title,31),x.start<=now?C.g:C.w)}
+  l=pg(200,"VEJRET I KØBENHAVN",C.b);const W=TT.weather;
+  if(!W)add(l," "+TT.werr);else{const c=W.current;add(l,` NU  ${Math.round(c.temperature_2m)} °C  ${wmo(c.weather_code)}`,C.y);add(l,` Vind ${Math.round(c.wind_speed_10m/3.6)} m/s · fugt ${c.relative_humidity_2m} %`);add(l,"");
+    add(l," DAG        VEJR             MIN  MAX  MM",C.c);const d=W.daily;
+    d.time.forEach((t,i)=>add(l," "+pad(new Date(t).toLocaleDateString("da-DK",{weekday:"short",day:"numeric",month:"numeric"}),10)+" "+pad(wmo(d.weather_code[i]),16)+" "+pad(Math.round(d.temperature_2m_min[i])+"°",4)+" "+pad(Math.round(d.temperature_2m_max[i])+"°",4)+" "+Math.round(d.precipitation_sum[i]),i?C.w:C.y));
+    add(l,"");add(l," Kilde: Open-Meteo",C.c)}
+  l=pg(300,"NYHEDER FRA DR",C.r);
+  if(!TT.news)add(l," "+TT.nerr);else TT.news.forEach((n,i)=>{add(l,` ${301+i} ${pad(n[0],34)}`,i%2?C.c:C.w);const d=pg(301+i,"NYHEDER FRA DR",C.r);wrapT(d,n[0],C.y,4);add(d,"");wrapT(d,n[1],C.w,14)});
+  l=pg(500,"VHS-BUTIKKEN",C.m);const r=Store.rentals();add(l," Udlejet nu: "+r.length+" bånd",C.y);for(const x of r)add(l,"  "+pad(x.title,26)+" "+Math.max(1,Math.floor(Store.rentLeft(x)/3600e3))+" t");add(l,"");add(l," Leje er gratis og varer 48 timer.");add(l," Husk at spole tilbage!",C.c);
+  l=pg(600,"UGENS TV",C.c);for(const x of weekLines())add(l," "+x);
+  l=pg(700,"PÅMINDELSER & SOV-TIMER",C.y);add(l," Sov-timer: "+sleepLabel(),C.y);add(l,"");const rm=Rem.list();add(l," Påmindelser: "+rm.length,C.c);for(const x of rm)add(l,"  "+hm(x.st)+" "+pad(x.t,31));if(!rm.length)add(l,"  Sæt dem i TV-guiden med Enter");
+  TT.pages=P2;if(!P2[TT.page])TT.page=100;
+}
+function wrapT(l,s,c,max){let line="",n=0;for(const w of String(s||"").split(" ")){if((line+" "+w).trim().length>38){l.push([" "+line.trim(),c]);line="";if(++n>=max)return}line+=" "+w}if(line.trim()&&n<max)l.push([" "+line.trim(),c])}
+let ttxSX=0;
+function drawTtx(){
+  const o=$("ttx");if(o.hidden)return;const now=new Date();
+  if(!ttxSX){const cx=document.createElement("canvas").getContext("2d");cx.font='700 39px "Courier New",Courier,monospace';ttxSX=48/cx.measureText("M").width}
+  const dd=["søn","man","tir","ons","tor","fre","lør"][now.getDay()]+" "+String(now.getDate()).padStart(2,"0")+"/"+String(now.getMonth()+1).padStart(2,"0"),clk=dd+" "+now.toLocaleTimeString("da-DK");
+  const head=(TT.typed?"P"+(TT.typed+"---").slice(0,3):"P"+TT.page)+" RETROVISION",row=(t,c,bg,d)=>`<div class="tl" style="${bg?`background:${bg};`:""}${d?"height:86.4px":""}"><div class="${d?"d":"r"}" style="color:${c||"#fff"};transform:scale(${ttxSX},${d?2:1})">${esc(t)}</div></div>`;
+  let h=row(" "+head.padEnd(39-clk.length)+clk,"#fff"),rows=1;
+  for(const [t,c,bg,dbl] of TT.pages[TT.page]||[]){if(rows>22)break;h+=row(pad(t,40),c,bg,dbl);rows+=dbl?2:1}
+  h+=`<div class="fx"><span style="color:${C.r}">RV NU</span><span style="color:${C.g}">VEJR</span><span style="color:${C.y}">NYHEDER</span><span style="color:${C.c}">INDHOLD</span></div>`;
+  if(Store.crt())h+=`<div class="scan"></div>`;o.innerHTML=h;
+}
+async function openTtx(){
+  stopPv();$("ttx").hidden=false;TT.page=100;TT.typed="";buildTtx();drawTtx();
+  const now=Date.now();for(let i=0;i<4;i++)try{await slotAt(i,now)}catch(e){}buildTtx();drawTtx();
+  try{TT.weather=await (await fetch("https://api.open-meteo.com/v1/forecast?latitude=55.676&longitude=12.568&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=Europe%2FCopenhagen&forecast_days=6")).json();TT.werr=null}catch(e){TT.werr="Vejret kunne ikke hentes"}
+  buildTtx();drawTtx();
+  try{const x=new DOMParser().parseFromString(await (await fetch("https://www.dr.dk/nyheder/service/feeds/senestenyt")).text(),"text/xml");TT.news=[...x.querySelectorAll("item")].slice(0,9).map(i=>[(i.querySelector("title")||{}).textContent||"",((i.querySelector("description")||{}).textContent||"").replace(/<[^>]*>/g," ")]);TT.nerr=null}
+  catch(e){TT.nerr="DR's nyheder kan kun hentes i Android TV-appen (browseren blokerer dem)"}
+  buildTtx();drawTtx();
+}
+function ttxKey(k){
+  const keys=Object.keys(TT.pages).map(Number).sort((a,b)=>a-b),i=keys.indexOf(TT.page);
+  if(/^[0-9]$/.test(k)){TT.typed+=k;if(TT.typed.length===3){const n=+TT.typed;TT.typed="";if(TT.pages[n])TT.page=n}}
+  else if(k==="ArrowRight"||k==="ArrowDown")TT.page=keys[(i+1)%keys.length];else if(k==="ArrowLeft"||k==="ArrowUp")TT.page=keys[(i-1+keys.length)%keys.length];
+  else if(k==="Escape"||k==="Backspace"){$("ttx").hidden=true;render();return true}else if(k==="Enter")openTtx();
+  else if("rgyb".includes(k)&&k.length===1)TT.page={r:101,g:200,y:300,b:100}[k];else return false;
+  drawTtx();return true;
+}
+setInterval(drawTtx,1000);
+/* ---------- week statistics ---------- */
+const wkKey=()=>"wk"+new Date().getFullYear()+"_"+week();
+let wAcc=0,wLast=0;
+function watchTick(){const t=Date.now();if(wLast&&!vid.paused&&P.cur)wAcc+=Math.min(5000,t-wLast);wLast=t;if(wAcc>30000)flushWatch()}
+function flushWatch(){if(wAcc&&P.cur){const w=S.get(wkKey(),{total:0,items:{},rents:0}),k=key(P.cur);w.total+=wAcc;w.items[k]=w.items[k]||{t:P.cur.title,k:P.cur.kind,ms:0};w.items[k].ms+=wAcc;S.set(wkKey(),w)}wAcc=0;wLast=0}
+function weekLines(){const w=S.get(wkKey(),{total:0,items:{},rents:0});let bc=null,bt=null,mc=0,mt=0,n=0;
+  for(const e of Object.values(w.items)){const ch=e.k==="rvch"||e.k==="live";if(ch&&e.ms>mc){mc=e.ms;bc=e.t}if(!ch){n++;if(e.ms>mt){mt=e.ms;bt=e.t}}}
+  return["Set i alt: "+Math.floor(w.total/3600e3)+" t "+Math.floor(w.total/60000)%60+" min","Mest sete kanal: "+(bc||"–"),"Mest sete titel: "+(bt||"–"),"Titler set: "+n,"VHS-bånd lejet: "+(w.rents||0)]}
+{const r0=Store.rent;Store.rent=it=>{r0(it);const w=S.get(wkKey(),{total:0,items:{},rents:0});w.rents=(w.rents||0)+1;S.set(wkKey(),w)}}
+/* ---------- install as app ---------- */
+let installEvt=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e});
+/* ---------- new actions ---------- */
+function ext(a){
+  switch(a){
+    case"teletext":openTtx();return true;
+    case"guide":openGuide();return true;
+    case"summary":openOv(info2("Ugens TV","Uge "+week(),weekLines().join(" · ")),["OK"],"");return true;
+    case"sleep":cycleSleep();return true;
+    case"toggle_prev":S.set("prev",!S.get("prev",true));if(!S.get("prev",true))stopPv();load(T.SET);return true;
+    case"set_epg":{const u=prompt("XMLTV-guide (.xml eller .xml.gz):",S.get("epg",""));if(u!==null){S.set("epg",u.trim());loadEpg(true);load(st.tab)}return true}
+    case"plex_login":Plex.login();return true;
+    case"plex_logout":S.set("ptok","");S.set("pbase","");S.set("pname","");st.loaded.fill(false);load(st.tab);toast("Logget ud af Plex");return true;
+    case"install":if(installEvt){installEvt.prompt();installEvt=null}else toast("Brug browserens menu: “Føj til hjemmeskærm” / “Installer app”");return true;
+  }
+  return false;
+}
+
 load(T.NOW);load(T.LIVE);
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
 </html>
