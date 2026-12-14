@@ -16,12 +16,12 @@ Version: `app/build.gradle` (`versionCode`, `versionName`), `scripts\_env.bat` (
 ## Release
 
 1. Bump version (three places above), build, run the regression test.
-2. Commit, push, and create a GitHub release `v<version>` with the APK attached.
+2. Copy the APK to `release/arkiv/`, commit and push (optionally also a GitHub release `v<version>`).
 3. Update `CHANGELOG.md`.
 
 ## Rollback
 
-Every version's APK is attached to its GitHub release. To go back: download the older APK and install it
+Every version's APK is kept in `release/arkiv/` (and in git history). To go back: download the older APK and install it
 with `adb install -r -d <apk>` (`-d` allows a lower version). Data is kept: keys are never renamed, and
 newer data formats are read tolerantly. If needed, restore a backup (below).
 
