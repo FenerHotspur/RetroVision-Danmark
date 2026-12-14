@@ -27,6 +27,7 @@ public final class Endless {
         public long seek, len;     // Plex: start position and length in ms
         public float frac;         // YouTube: where in the video to start (0 = beginning)
         public String src = "plex"; // plex | yt | live | rv
+        public String why = "";     // the brain's reason for this choice
         public String url;          // ready-made stream address (live TV, RetroVision archive films)
     }
 
@@ -91,6 +92,20 @@ public final class Endless {
     public static volatile Item once;
 
     public static Seg next(Context c, String mode) throws Exception {
+        Seg s = nextInner(c, mode);
+        if (s != null && s.it != null) s.why = Brain.why(s.it);
+        return s;
+    }
+
+    static Seg nextInner(Context c, String mode) throws Exception {
+        if (mode.startsWith("theme:")) {                                    // a themed channel built from Plex + Danish YouTube
+            List<Item> p = Brain.themePool(c, mode.substring(6));
+            if (p.isEmpty()) throw new Exception("Intet indhold til dette tema endnu");
+            Item it = pick(p);
+            Seg s = "yt".equals(it.kind) ? ytSeg(it) : plexSeg(it);
+            Store.pushRecent(it.key());
+            return s;
+        }
         boolean ytOnly = mode.startsWith("yt:");
         if (!ytOnly) return mixed(c);
         if (once != null) {                                                // the video picked in DK YOUTUBE, from the start
@@ -136,8 +151,8 @@ public final class Endless {
         List<String> src = new ArrayList<>();
         List<Float> w = new ArrayList<>();
         List<Item> px = plexIndex(c);
-        if (!px.isEmpty()) { src.add("plex"); w.add(0.45f); }
-        if (Store.flag("yt_mix", true)) { src.add("yt"); w.add(0.25f); }
+        if (!px.isEmpty()) { src.add("plex"); w.add(Brain.srcWeight("plex", 0.45f)); }
+        if (Store.flag("yt_mix", true)) { src.add("yt"); w.add(Brain.srcWeight("yt", 0.25f)); }
         if (Store.flag("tv_mix", true)) {
             if (!liveChannels().isEmpty()) { src.add("live"); w.add(0.15f); }
             if (Schedule.dayStart(System.currentTimeMillis()) >= 0) { src.add("rv"); w.add(0.15f); }
@@ -205,17 +220,41 @@ public final class Endless {
     }
 
     /** Random title that has not been shown recently (the window shrinks for small libraries). */
+    /** A fresh title from the pool, weighted by the brain (taste, pinned ×3; blocked and dead never). */
     static Item pick(List<Item> pool) {
         List<String> rec = Store.recent();
         int keep = Math.min(rec.size(), Math.max(0, pool.size() / 2));
         Set<String> avoid = new HashSet<>(rec.subList(0, keep));
-        for (int tries = 0; tries < 40; tries++) {
+        List<Item> cand = new ArrayList<>();
+        List<Double> ws = new ArrayList<>();
+        double tot = 0;
+        for (int tries = 0; tries < 160 && cand.size() < 24; tries++) {
             Item it = pool.get(R.nextInt(pool.size()));
-            if (!avoid.contains(it.key())) return it;
+            if (avoid.contains(it.key()) || cand.contains(it)) continue;
+            double w = Brain.weight(it);
+            if (w <= 0) continue;
+            cand.add(it); ws.add(w); tot += w;
         }
-        List<Item> fresh = new ArrayList<>();
-        for (Item it : pool) if (!avoid.contains(it.key())) fresh.add(it);
-        return (fresh.isEmpty() ? pool : fresh).get(R.nextInt(fresh.isEmpty() ? pool.size() : fresh.size()));
+        if (cand.isEmpty()) {
+            for (Item it : pool) if (Brain.weight(it) > 0) { cand.add(it); ws.add(1.0); tot += 1; }
+            if (cand.isEmpty()) return pool.get(R.nextInt(pool.size()));
+        }
+        double r = R.nextDouble() * tot;
+        for (int i = 0; i < cand.size(); i++) { r -= ws.get(i); if (r <= 0) return cand.get(i); }
+        return cand.get(cand.size() - 1);
+    }
+
+    /** Plex title as a segment: a whole episode now and then, otherwise a random stretch. */
+    static Seg plexSeg(Item it) {
+        Seg s = new Seg();
+        s.src = "plex"; s.it = it;
+        long d = it.duration;
+        if ("episode".equals(it.plexType) && R.nextFloat() < 0.3f) { s.seek = 0; s.len = d; }
+        else {
+            s.seek = (long) (d * (0.04 + R.nextDouble() * 0.76));
+            s.len = Math.min((7 + R.nextInt(16)) * 60_000L, Math.max(90_000, d - s.seek - 20_000));
+        }
+        return s;
     }
 
     public static Item channel() {

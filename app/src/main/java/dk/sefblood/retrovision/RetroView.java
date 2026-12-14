@@ -355,6 +355,10 @@ public class RetroView extends View {
     List<String> wrap(String s, float w, int max) {
         List<String> out = new ArrayList<>();
         if (s == null || s.isEmpty()) return out;
+        if (s.indexOf('\n') >= 0) {                                       // paragraphs: wrap each, keep the breaks
+            for (String part : s.split("\n")) { if (out.size() >= max) break; if (part.isEmpty()) continue; out.addAll(wrap(part, w, max - out.size())); }
+            return out;
+        }
         String[] words = s.split(" ");
         StringBuilder line = new StringBuilder();
         for (String word : words) {

@@ -140,6 +140,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (adMode) { adMode = false; try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; osd.invalidate(); return true; }
             if (inf) {
                 if (seg != null && "plex".equals(seg.src) && !triedTranscode) { triedTranscode = true; tcAt = seg.seek; open(Plex.transcodeUrl(seg.it, true) + "&offset=" + seg.seek / 1000); return true; }
+                if (seg != null && "plex".equals(seg.src)) Brain.markDead(seg.it, "kan ikke afspilles");   // only kept out of Endløs TV; the Plex file is untouched
                 skipSeg();
                 return true;
             }
@@ -343,9 +344,16 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         osd.invalidate();
     }
 
+    /** Tell the brain how long the current segment was watched. */
+    void endSeg() {
+        if (seg != null && prepared && segStart > 0) Brain.watched(seg.it, System.currentTimeMillis() - segStart);
+        segStart = 0;
+    }
+
     /** Between segments: a burst of static and the station ident, then straight on. */
     void transition() {
         if (trans) return;
+        endSeg();
         trans = true; prepared = false; segEnd = 0;
         token++;
         try { vv.stopPlayback(); } catch (Exception ignored) { }
@@ -359,6 +367,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     /** Channel button on 499: like turning the dial — static, then something completely different. */
     void zapInf() {
+        endSeg();
         token++;
         trans = false; prepared = false; segEnd = 0; zapping = true;
         try { vv.stopPlayback(); } catch (Exception ignored) { }
@@ -415,7 +424,10 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             });
         }
         @JavascriptInterface public void ended() { h.post(() -> { if (inf && ytOn && !trans) transition(); }); }
-        @JavascriptInterface public void error(int code) { h.post(() -> { if (inf && ytOn && !trans) skipSeg(); }); }
+        @JavascriptInterface public void error(int code) { h.post(() -> {
+            if (inf && seg != null && (code == 100 || code == 101 || code == 150 || code == 2)) Brain.markDead(seg.it, "YouTube-fejl " + code);   // removed, private or not embeddable
+            if (inf && ytOn && !trans) skipSeg();
+        }); }
     }
 
     void closedown() {
@@ -652,7 +664,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         flush();
         Sfx.toneOff();
         save(false);
-        if (inf) { infPaused = true; token++; trans = false; segEnd = 0; hideYt(); try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; return; }
+        if (inf) { endSeg(); infPaused = true; token++; trans = false; segEnd = 0; hideYt(); try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; return; }
         if (prepared && !paused) { try { vv.pause(); } catch (Exception ignored) { } paused = true; }
     }
 
@@ -895,6 +907,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 if (!tt.equals(n.it.title)) tt += "…";
                 text(c, tt, w / 2, 765, serif, 48, 0xFFF3E6C8, Paint.Align.CENTER);
                 text(c, segLine(n), w / 2, 815, cond, 26, 0xFF8C94A3, Paint.Align.CENTER);
+                if (n.why != null && !n.why.isEmpty()) text(c, "◆ " + n.why, w / 2, 858, cond, 24, 0xFFE8B04A, Paint.Align.CENTER);
             }
             text(c, new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date()), w / 2, 950, condB, 44, 0xFF4CE07A, Paint.Align.CENTER);
         }

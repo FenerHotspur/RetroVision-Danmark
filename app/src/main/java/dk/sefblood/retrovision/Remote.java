@@ -69,6 +69,8 @@ public final class Remote {
             } else if (path.startsWith("/yt")) {
                 body = "YouTube-nøgle: " + (YtApi.on() ? "aktiv" : "MANGLER") + "\nTop 100: " + Top100.status + "\nKategorier i hukommelsen: " + YtApi.mem.keySet()
                         + "\nOpdagede kanaler: " + Store.found().size() + "\n";
+            } else if (path.startsWith("/brain")) {
+                body = Brain.health() + "\n\n" + Store.s("brain_brief", "") + "\n\nLOG:\n" + Brain.logText(60);
             } else if (path.startsWith("/log")) {
                 body = logText();
             } else if (path.startsWith("/t?")) {
