@@ -9,7 +9,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
@@ -72,7 +75,18 @@ public final class Endless {
             for (String[] s : Plex.sections())
                 if ("movie".equals(s[2]) || "show".equals(s[2])) try { for (Item it : PlexTV.pool(s[0], s[2])) { Item x = it.copy(); x.group = s[1]; l.add(x); } } catch (Exception ignored) { }
         } catch (Exception ignored) { }
-        if (l.isEmpty()) return l;
+        if (l.isEmpty()) {                                                   // server did not answer: keep using the last index, however old
+            if (plex != null) return plex;
+            try {
+                if (f.exists()) {
+                    JSONObject o = new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+                    JSONArray a = o.getJSONArray("items");
+                    for (int i = 0; i < a.length(); i++) l.add(Item.fromJson(a.getJSONObject(i)));
+                    plex = l; plexAt = now - INDEX_TTL + 30 * 60_000L; plexFor = base;   // try the server again in 30 min
+                }
+            } catch (Exception ignored) { }
+            return l;
+        }
         plex = l; plexAt = now; plexFor = base;
         try {
             JSONArray a = new JSONArray();
@@ -82,7 +96,8 @@ public final class Endless {
         return l;
     }
 
-    public static void forget(Context c) { plex = null; new File(c.getCacheDir(), "plex_index.json").delete(); }
+    /** Ask for a fresh index next time; the saved one is kept as a fallback, never deleted. */
+    public static void forget(Context c) { plexAt = 0; new File(c.getCacheDir(), "plex_index.json").setLastModified(0); }
 
     /**
      * Next segment for a channel. mode: "all" (Plex, plus Danish YouTube when that is switched on),
@@ -91,10 +106,40 @@ public final class Endless {
     /** A single video chosen by the viewer; its channel carries on with similar ones after it. */
     public static volatile Item once;
 
+    // ---------------------------------------------------------------- the programme plan
+    // Each channel keeps a short plan of what it will send next. The preview shows exactly this plan, and the
+    // player takes from it, so "what RetroVision intends to broadcast" is what it then broadcasts.
+    static final Map<String, ArrayDeque<Seg>> plan = new HashMap<>();
+    static final Map<String, Long> planAt = new HashMap<>();
+
     public static Seg next(Context c, String mode) throws Exception {
+        synchronized (plan) {
+            ArrayDeque<Seg> q = plan.get(mode);
+            Long at = planAt.get(mode);
+            if (q != null && at != null && System.currentTimeMillis() - at > 3 * 3_600_000L) q.clear();   // stale plan
+            while (q != null && !q.isEmpty()) {
+                Seg s = q.poll();
+                if (s.it != null && !Brain.blocked(s.it) && !Brain.cooling(s.it)) return s;
+            }
+        }
+        return fresh(c, mode);
+    }
+
+    static Seg fresh(Context c, String mode) throws Exception {
         Seg s = nextInner(c, mode);
         if (s != null && s.it != null) s.why = Brain.why(s.it);
         return s;
+    }
+
+    /** The next n planned segments of a channel (planned now if needed). Not for single-video modes. */
+    public static List<Seg> preview(Context c, String mode, int n) {
+        synchronized (plan) {
+            ArrayDeque<Seg> q = plan.get(mode);
+            Long at = planAt.get(mode);
+            if (q == null || at == null || System.currentTimeMillis() - at > 3 * 3_600_000L) { q = new ArrayDeque<>(); plan.put(mode, q); planAt.put(mode, System.currentTimeMillis()); }
+            for (int tries = 0; q.size() < n && tries < n * 2; tries++) try { Seg s = fresh(c, mode); if (s != null) q.add(s); } catch (Exception e) { break; }
+            return new ArrayList<>(q);
+        }
     }
 
     static Seg nextInner(Context c, String mode) throws Exception {

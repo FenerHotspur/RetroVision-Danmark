@@ -82,6 +82,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     final Handler h = new Handler(Looper.getMainLooper());
 
     @Override protected void onCreate(Bundle b) {
+        Stats.hook();
         super.onCreate(b);
         Store.init(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -140,7 +141,10 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (adMode) { adMode = false; try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; osd.invalidate(); return true; }
             if (inf) {
                 if (seg != null && "plex".equals(seg.src) && !triedTranscode) { triedTranscode = true; tcAt = seg.seek; open(Plex.transcodeUrl(seg.it, true) + "&offset=" + seg.seek / 1000); return true; }
-                if (seg != null && "plex".equals(seg.src)) Brain.markDead(seg.it, "kan ikke afspilles");   // only kept out of Endløs TV; the Plex file is untouched
+                if (seg != null && "plex".equals(seg.src)) {                 // rest it only if the server itself is fine (an outage is not the title's fault)
+                    final Item bad = seg.it;
+                    Net.IO.execute(() -> { try { if (!Plex.sections().isEmpty()) Brain.markFailed(bad, "kan ikke afspilles", false); } catch (Exception e) { Brain.log("Plex svarer ikke · intet sat på pause"); } });
+                }
                 skipSeg();
                 return true;
             }
@@ -335,6 +339,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     }
 
     void segStarted(long len) {
+        if (seg != null) Brain.markOk(seg.it);
         prepared = true; osd.loading = false; osd.buffering = false; osd.error = false;
         fails = 0; zapping = false;
         segStart = System.currentTimeMillis();
@@ -425,7 +430,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         }
         @JavascriptInterface public void ended() { h.post(() -> { if (inf && ytOn && !trans) transition(); }); }
         @JavascriptInterface public void error(int code) { h.post(() -> {
-            if (inf && seg != null && (code == 100 || code == 101 || code == 150 || code == 2)) Brain.markDead(seg.it, "YouTube-fejl " + code);   // removed, private or not embeddable
+            if (inf && seg != null && (code == 100 || code == 101 || code == 150 || code == 2)) Brain.markFailed(seg.it, "YouTube-fejl " + code, code == 100 || code == 101 || code == 150);   // removed, private or not embeddable
             if (inf && ytOn && !trans) skipSeg();
         }); }
     }

@@ -41,6 +41,7 @@ public final class YtApi {
             {"music", "Dansk musik", "dansk musik musikvideo live koncert"},
             {"doc", "Dokumentar & samfund", "dansk dokumentar samfund kultur"},
             {"tech", "Tech & gaming", "dansk gaming tech anmeldelse"},
+            {"new", "Friskt fra i dag", "dansk"},                       // uploads of the last 2 days, newest first
     };
     static final long TTL = 6 * 3_600_000L, TTL_TREND = 2 * 3_600_000L;
     static final String API = "https://www.googleapis.com/youtube/v3/";
@@ -55,25 +56,62 @@ public final class YtApi {
         return "rising".equals(cat) ? "Nye danske stemmer" : cat;
     }
 
+    /** When the free daily quota is spent, calls stop until it resets (midnight Pacific ≈ 09:00 Danish time). */
+    public static volatile long quotaUntil;
+    public static boolean quotaBlocked() { return System.currentTimeMillis() < quotaUntil; }
+
     static JSONObject get(String path) throws Exception {
-        return new JSONObject(Net.text(API + path + "&key=" + Net.enc(Store.ytKey()), null));
+        if (quotaBlocked()) throw new Exception("YouTube-kvoten er brugt op i dag");
+        int units = path.startsWith("search") ? 100 : 1;                // YouTube's published quota costs
+        try {
+            JSONObject o = new JSONObject(Net.text(API + path + "&key=" + Net.enc(Store.ytKey()), null));
+            Stats.api(units, true);
+            return o;
+        } catch (Exception e) {
+            Stats.api(units, false);
+            if (String.valueOf(e.getMessage()).contains("HTTP 403")) {
+                java.util.Calendar c = java.util.Calendar.getInstance(TimeZone.getTimeZone("America/Los_Angeles"));
+                c.add(java.util.Calendar.DAY_OF_YEAR, 1); c.set(java.util.Calendar.HOUR_OF_DAY, 0); c.set(java.util.Calendar.MINUTE, 5);
+                quotaUntil = c.getTimeInMillis();
+                Brain.log("YouTube svarer 403 (kvote eller nøgle) · gemte hylder bruges indtil i morgen");
+            }
+            throw e;
+        }
     }
 
     /** One category's ranked videos: from memory, the disk cache, or a fresh search. */
     public static synchronized List<Item> list(String cat) throws Exception {
         List<Item> m = mem.get(cat);
         File f = dir == null ? null : new File(dir, "ytapi_" + cat + ".json");
-        long ttl = "trend".equals(cat) ? TTL_TREND : TTL;
+        long ttl = "trend".equals(cat) || "new".equals(cat) ? TTL_TREND : TTL;
         if (m != null && f != null && f.exists() && System.currentTimeMillis() - f.lastModified() < ttl) return m;
         if (m == null && f != null && f.exists() && System.currentTimeMillis() - f.lastModified() < ttl) {
             List<Item> l = fromJson(new JSONArray(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)), cat);
             mem.put(cat, l);
             return l;
         }
-        List<Item> l = "rising".equals(cat) ? rising() : fetch(cat);
-        mem.put(cat, l);
-        if (f != null) try (FileOutputStream o = new FileOutputStream(f)) { o.write(toJson(l).toString().getBytes(StandardCharsets.UTF_8)); }
-        return l;
+        return refresh(cat);
+    }
+
+    /** Fetch now. If YouTube does not answer, the last saved shelf (any age) stays in use. */
+    public static synchronized List<Item> refresh(String cat) throws Exception {
+        File f = dir == null ? null : new File(dir, "ytapi_" + cat + ".json");
+        try {
+            List<Item> l = "rising".equals(cat) ? rising() : fetch(cat);
+            if (l.isEmpty() && f != null && f.exists()) throw new Exception("tomt svar");
+            mem.put(cat, l);
+            if (f != null) try (FileOutputStream o = new FileOutputStream(f)) { o.write(toJson(l).toString().getBytes(StandardCharsets.UTF_8)); }
+            return l;
+        } catch (Exception e) {
+            List<Item> m = mem.get(cat);
+            if (m != null && !m.isEmpty()) return m;
+            if (f != null && f.exists()) {
+                List<Item> l = fromJson(new JSONArray(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)), cat);
+                mem.put(cat, l);
+                return l;
+            }
+            throw e;
+        }
     }
 
     /** Whatever is already cached, for Endless TV mixing without spending quota. */
@@ -90,8 +128,9 @@ public final class YtApi {
         if (q == null) {
             return details(null, cat, true);
         }
-        String after = iso(System.currentTimeMillis() - 75L * 86_400_000L);
-        for (String order : new String[]{"viewCount", "date"}) {          // the popular and the brand new
+        boolean fresh = "new".equals(cat);
+        String after = iso(System.currentTimeMillis() - (fresh ? 2L : 75L) * 86_400_000L);
+        for (String order : fresh ? new String[]{"date"} : new String[]{"viewCount", "date"}) {          // the popular and the brand new
             JSONArray a = get("search?part=id&type=video&maxResults=50&regionCode=DK&relevanceLanguage=da&safeSearch=moderate&videoEmbeddable=true"
                     + "&order=" + order + "&publishedAfter=" + Net.enc(after) + "&q=" + Net.enc(q)).optJSONArray("items");
             if (a != null) for (int i = 0; i < a.length(); i++) {
@@ -146,7 +185,7 @@ public final class YtApi {
         }
         if (trending && l.size() < 12) l.addAll(loose);                     // Trending DK: Danish first, then what Denmark watches
         else if (!trending) l.addAll(loose.subList(0, Math.min(loose.size(), Math.max(0, 25 - l.size()))));   // relevanceLanguage=da already narrowed these
-        Store.addFound(chans);
+        Store.addFound(chans, cat);
         if (trending) rank(l);
         return l;
     }

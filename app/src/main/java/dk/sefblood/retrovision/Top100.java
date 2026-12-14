@@ -73,7 +73,9 @@ public final class Top100 {
                 if (System.currentTimeMillis() - f.lastModified() < TTL || !YtApi.on()) return list;
             }
             if (!YtApi.on()) { status = "mangler YouTube-nøgle"; return list == null ? new ArrayList<>() : list; }
-            List<Item> fresh = build();
+            List<Item> fresh;
+            try { fresh = build(); }
+            catch (Exception e) { status = "opdatering fejlede (" + e.getMessage() + ") · forrige liste bruges"; Brain.log("TOP 100: " + e.getMessage()); return list == null ? new ArrayList<>() : list; }
             if (fresh.size() >= 20) {
                 list = fresh;
                 if (f != null) try (FileOutputStream o = new FileOutputStream(f)) { o.write(toJson(fresh).toString().getBytes(StandardCharsets.UTF_8)); }
@@ -85,7 +87,13 @@ public final class Top100 {
     /** Cached list only, no network (for other parts of the app). */
     public static List<Item> cached() {
         if (list != null) return list;
-        try { File f = file(); if (f != null && f.exists()) list = fromJson(new JSONArray(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8))); } catch (Exception ignored) { }
+        try {
+            File f = file();
+            if (f != null && f.exists()) {
+                list = fromJson(new JSONArray(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)));
+                status = list.size() + " kanaler (gemt " + new java.text.SimpleDateFormat("dd.MM HH:mm", Locale.US).format(new java.util.Date(f.lastModified())) + ")";
+            }
+        } catch (Exception ignored) { }
         return list == null ? new ArrayList<>() : list;
     }
 

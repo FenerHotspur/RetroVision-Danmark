@@ -1,0 +1,118 @@
+@echo off
+rem Regression test: installs the newest RetroVision on the TV, walks every tab, channel 499, a zap,
+rem theme channel 490 and the VHS store, checks the app stays alive and nothing crashed.
+rem Result: test\regression_result.txt (PASS/FAIL per step) + screenshots test\reg_*.png
+chcp 65001 >nul
+call "%~dp0_env.bat"
+cd /d "%~dp0\.."
+set LOG=%cd%\test\tv_log.txt
+echo === %DATE% %TIME% === > "%LOG%"
+set TVIP=192.168.1.
+"%ADB%" start-server >nul 2>&1
+timeout /t 6 /nobreak >nul
+"%ADB%" mdns services > test\tv_mdns.txt 2>&1
+type test\tv_mdns.txt >> "%LOG%"
+set FOUND=
+for /f "tokens=*" %%L in ('findstr /c:"_adb-tls-connect" test\tv_mdns.txt ^| findstr /c:"%TVIP%"') do set FOUND=%%L
+for /f "tokens=3" %%A in ("%FOUND%") do set TV=%%A
+echo TV=%TV% >> "%LOG%"
+"%ADB%" connect %TV% >> "%LOG%" 2>&1
+set S="%ADB%" -s %TV%
+%S% get-state >> "%LOG%" 2>&1
+if errorlevel 1 (echo TV NOT REACHABLE - kablosuz hata ayiklama kapali >> "%LOG%" & echo === BITTI === >> "%LOG%" & exit /b 2)
+for /f "tokens=1 delims=:" %%I in ("%TV%") do set TVIP=%%I
+set RES=%cd%\test\regression_result.txt
+echo RETROVISION REGRESSIONSTEST %VER% · %DATE% %TIME% > "%RES%"
+%S% logcat -c
+%S% install -r release\RetroVisionDanmark-%VER%.apk >> "%LOG%" 2>&1 && (echo PASS  installation >> "%RES%") || (echo FAIL  installation >> "%RES%")
+%S% shell am force-stop %PK%
+%S% shell am start -W -n %PK%/.MainActivity >> "%LOG%" 2>&1
+timeout /t 15 /nobreak >nul
+%S% shell pidof %PK% >nul 2>&1 && (echo PASS  opstart >> "%RES%") || (echo FAIL  opstart - appen koerer ikke >> "%RES%")
+curl -s -m 10 http://%TVIP%:8765/yt > test\reg_yt.txt && (echo PASS  fjernbetjening-server svarer >> "%RES%") || (echo FAIL  fjernbetjening-server svarer ikke >> "%RES%")
+%S% shell input keyevent 19
+%S% shell input keyevent 19
+%S% shell input keyevent 19
+%S% shell input keyevent 19
+%S% shell input keyevent 19
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+%S% shell input keyevent 22
+timeout /t 3 /nobreak >nul
+%S% exec-out screencap -p > test\reg_1_faner.png
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+timeout /t 3 /nobreak >nul
+%S% shell pidof %PK% >nul 2>&1 && (echo PASS  navigation gennem alle faner >> "%RES%") || (echo FAIL  navigation gennem alle faner - appen koerer ikke >> "%RES%")
+%S% shell input keyevent 11
+%S% shell input keyevent 16
+%S% shell input keyevent 16
+timeout /t 30 /nobreak >nul
+%S% exec-out screencap -p > test\reg_2_kanal499.png
+%S% shell pidof %PK% >nul 2>&1 && (echo PASS  kanal 499 Endeloes TV >> "%RES%") || (echo FAIL  kanal 499 Endeloes TV - appen koerer ikke >> "%RES%")
+%S% shell input keyevent 19
+timeout /t 10 /nobreak >nul
+%S% exec-out screencap -p > test\reg_3_zap.png
+%S% shell pidof %PK% >nul 2>&1 && (echo PASS  kanalskift i 499 >> "%RES%") || (echo FAIL  kanalskift i 499 - appen koerer ikke >> "%RES%")
+%S% shell input keyevent 4
+timeout /t 4 /nobreak >nul
+%S% shell input keyevent 11
+%S% shell input keyevent 16
+%S% shell input keyevent 7
+timeout /t 30 /nobreak >nul
+%S% exec-out screencap -p > test\reg_4_tema490.png
+%S% shell pidof %PK% >nul 2>&1 && (echo PASS  temakanal 490 >> "%RES%") || (echo FAIL  temakanal 490 - appen koerer ikke >> "%RES%")
+%S% shell input keyevent 4
+timeout /t 4 /nobreak >nul
+%S% shell input keyevent 19
+%S% shell input keyevent 19
+%S% shell input keyevent 19
+%S% shell input keyevent 19
+%S% shell input keyevent 19
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 21
+%S% shell input keyevent 22
+timeout /t 1 /nobreak >nul
+%S% shell input keyevent 22
+timeout /t 1 /nobreak >nul
+%S% shell input keyevent 20
+timeout /t 8 /nobreak >nul
+%S% exec-out screencap -p > test\reg_5_vhs.png
+%S% shell pidof %PK% >nul 2>&1 && (echo PASS  VHS-butik >> "%RES%") || (echo FAIL  VHS-butik - appen koerer ikke >> "%RES%")
+curl -s -m 20 http://%TVIP%:8765/brain > test\reg_brain.txt && (echo PASS  diagnostik /brain svarer >> "%RES%") || (echo FAIL  diagnostik /brain >> "%RES%")
+%S% logcat -d -b crash > test\reg_crash.txt 2>&1
+findstr /c:"dk.sefblood" test\reg_crash.txt >nul && (echo FAIL  nedbrud fundet - se test\reg_crash.txt >> "%RES%") || (echo PASS  ingen nedbrud >> "%RES%")
+findstr /c:"FAIL" "%RES%" >nul && (echo RESULTAT: FEJL FUNDET >> "%RES%") || (echo RESULTAT: ALT BESTAAET >> "%RES%")
+echo === BITTI === >> "%LOG%"

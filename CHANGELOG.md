@@ -1,0 +1,35 @@
+# Changelog — RetroVision Danmark
+
+## 1.16 — 2026-12-14 · stability, learning and long-term care
+- Learning kept across restarts and updates (same keys as 1.15; old data migrated, backup first).
+- Learns per part of the day; avoids the same show/YouTube channel back to back.
+- Failing sources rest (6 h / 24 h / 7 days; 30 days if YouTube says removed) and return by themselves;
+  a Plex outage no longer blames titles. A title that plays fine is cleared.
+- YouTube: quota protection, saved shelves used when the API fails, new shelf "Friskt fra i dag",
+  discovered channels recorded with first-seen time (fixes 1.15 recording only a few).
+- Plex: last index kept when the server does not answer.
+- Themed channels rebuild their pool every 30 min, including a rotating six TOP 100 channels.
+- Programme preview (the real plan the player follows), real statistics, insights, discoveries, diagnostics.
+- Daily backups, restore, `/backup` + PC backup script, crash recording, adaptive image cache.
+- Regression test script; ARCHITECTURE.md and MAINTENANCE.md.
+
+## Earlier
+- 1.15: RetroVisions hjerne – lærer af seervaner, vægtet Endeløs TV med begrundelse, 7 temakanaler 490–496, blokér/fastgør, døde kilder fjernes, daglig opdagelse + briefing, AI-kontrolrum, /brain-status
+- 1.14: TOP 100 DANSK – 100 danske YouTube-kanaler fundet og verificeret via YouTube Data API (dansk, aktiv, feed svarer), 10 kategorier, søgning, favoritter, senest sete, ugentlig opdatering
+- 1.12: DK YOUTUBE – ny fane med automatisk opdagelse af dansk YouTube (officiel YouTube Data API): Trending DK + 9 kategorier, rangering efter popularitet/engagement/friskhed, nye kanaler huskes, endeløse kategorikanaler 620+
+- 1.11: Kanalskift viser animerede farvebjælker i stedet for sne, blød stationslyd, taktile knapper, blødere fokusramme, skarpere billeder og gradienter (60 fps animation)
+- 1.10: Børne-tv synlig + Plex børnefilm, lysende fane-pille, 'På hylden nu'-liste, glaspaneler (Polar/Rumskib), husker sidste sektion, skjuler Plex-fragmenter og rydder filnavne
+- 1.9.3: Videobutik – Plex film+serier øverst med forsider udad, hele plakaten uden beskæring, titelbånd, ægte filmplakater (Wikipedia) til arkivbånd
+- 1.9.2: XviD/DivX-AVI, WMV og andre gamle formater omkodes altid via Plex (lyd uden billede rettet)
+- 1.9.1: menuen overlapper ikke titlen; DANISH TV får Nyheder & aktuelt (P3 Essensen, TV 2 Kosmopol, TV 2 Fyn); TV-test finder selv porten
+- 1.9: billedtjek – lyd uden billede skifter automatisk til Plex-omkodning (H.264); Dolby Vision omkodes på TV uden DV; log på :8765/log
+- 1.8: fire nye temaer (Polarstation, Rumskib, 90'er-jul, Vilde Vesten) under Indstillinger
+- 1.7: kanalknap på kanal 499 skifter til nyt tilfældigt indhold (Plex, DANISH TV, live TV, RV)
+- 1.6: Endeløs TV (kanal 499) og DANISH TV (YouTube-kanaler via officielle feeds og indlejret afspiller)
+- 1.5: Plex TV – Plex-biblioteker som døgnkanaler under LIVE TV + Plex Zap
+- 1.4 APK
+- 1.4: Plex-film i VHS-butikken med originalplakater, studie, aldersgrænse og scenebilleder
+- RetroVision Danmark 1.3: Tekst-TV, reklamepauser, RV4 Min kanal, live-forhåndsvisning, taltaster, sov-timer, påmindelser, startskærm-kanaler, ugens TV, børnetid
+- Web 1.3: Tekst-TV, TV-guide med påmindelser, Plex-login, reklamepauser og ident, RV4 Min kanal, kanalvalg med tal, sov-timer, live-forhåndsvisning, ugens TV, installerbar (PWA)
+- Web: menu og afspiller-tekst overlapper ikke længere
+- RetroVision Danmark 1.2: Android TV-app + web-version (GitHub Pages i docs/)

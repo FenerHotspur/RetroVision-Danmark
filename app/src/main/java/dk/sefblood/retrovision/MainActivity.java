@@ -58,6 +58,9 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         super.onCreate(b);
         Store.init(this);
         YtApi.dir = getCacheDir();
+        Stats.hook();
+        Remote.appCtx = getApplicationContext();
+        Backup.migrate(this);
         h.postDelayed(dailyCheck, 20_000);
         for (int i = 0; i < data.length; i++) data[i] = new ArrayList<>();
         v = new RetroView(this, this);
@@ -516,13 +519,17 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             case T_SET: {
                 Row ai = new Row("AI-kontrolrum · RetroVisions hjerne");
                 ai.items.add(Item.action("brain_brief", "Dagens briefing", "Nyt på Plex · Trending DK · din smag", "☀"));
-                ai.items.add(Item.action("brain_health", "Systemstatus", "Plex · YouTube · TOP 100 · fejl", "♥"));
-                ai.items.add(Item.action("brain_taste", "Din smag", Brain.tasteText(2), "◆"));
+                ai.items.add(Item.action("brain_plan", "Programoversigt", "Hvad Endeløs TV sender de næste timer", "▦"));
+                ai.items.add(Item.action("brain_health", "Diagnostik & statistik", "Målte tal · API · hukommelse · nedbrud", "♥"));
+                ai.items.add(Item.action("brain_insight", "Indsigt", Brain.tasteText(2), "◆"));
+                ai.items.add(Item.action("brain_found", "Opdagelser", Store.foundCount() + " danske kanaler fundet", "✦"));
                 ai.items.add(Item.action("brain_log", "Aktivitetslog", "Hvad hjernen har gjort", "≡"));
                 ai.items.add(Item.action("brain_run", "Kør opdagelse nu", "Plex + Trending DK + TOP 100", "↻"));
                 ai.items.add(Item.action("brain_unpin", "Fastgjorte: " + Brain.count(Brain.PIN), "OK = fjern alle", "★"));
                 ai.items.add(Item.action("brain_unblock", "Blokerede: " + Brain.count(Brain.BLOCK), "OK = fjern alle blokeringer", "⊘"));
-                ai.items.add(Item.action("brain_undead", "Fjernede kilder: " + Brain.count(Brain.DEAD), "OK = giv dem en chance til", "✕"));
+                ai.items.add(Item.action("brain_undead", "Hvilende kilder: " + Brain.count(Brain.DEAD), "Kommer selv tilbage · OK = nu", "✕"));
+                ai.items.add(Item.action("brain_backup", "Tag backup nu", "Indstillinger, historik og læring", "⇩"));
+                ai.items.add(Item.action("brain_restore", "Gendan backup", Backup.latest(this) == null ? "Ingen backup endnu" : Backup.latest(this).getName(), "⇧"));
                 ai.items.add(Item.action("brain_reset", "Nulstil læring", "Glem din smag og start forfra", "⌫"));
                 l.add(ai);
                 Row a = new Row("Kilder");
@@ -542,7 +549,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.15", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.16", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -793,6 +800,12 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override public void onButton(String b, Item it) {
         switch (b) {
             case "LUK": v.closeOverlay(); break;
+            case "GENDAN NU": {
+                v.closeOverlay();
+                java.io.File f = Backup.latest(this);
+                if (f != null) try { int n = Backup.restore(this, f); v.toast("Gendannet: " + n + " indstillinger · genstarter"); h.postDelayed(this::recreate, 1500); } catch (Exception e) { v.toast("Gendannelse fejlede: " + e.getMessage()); }
+                break;
+            }
             case "FASTGØR": case "LØSN":
                 v.toast(Brain.toggle(Brain.PIN, it) ? "Fastgjort · vises oftere i Endeløs TV" : "Ikke længere fastgjort");
                 v.closeOverlay(); break;
@@ -888,10 +901,31 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 v.openOverlay(info("Dagens briefing", "AI-KONTROLRUM", b0.isEmpty() ? "Briefingen skrives ved den daglige kørsel · vælg 'Kør opdagelse nu'" : b0), Arrays.asList("OK"), "");
                 break;
             }
-            case "brain_health": Net.IO.execute(() -> { String hs = Brain.health(); h.post(() -> v.openOverlay(info("Systemstatus", "AI-KONTROLRUM", hs), Arrays.asList("OK"), "")); }); break;
+            case "brain_health": Net.IO.execute(() -> { String hs = Hunter.health(this); h.post(() -> v.openOverlay(info("Diagnostik & statistik", "AI-KONTROLRUM", hs), Arrays.asList("OK"), "")); }); break;
+            case "brain_insight":
+                v.openOverlay(info("Indsigt", "AI-KONTROLRUM", "DIN SMAG: " + Brain.tasteText(6) + "\n\nEFTER TID PÅ DØGNET:\n" + Brain.daypartText()
+                        + "\nHVILENDE KILDER (kommer selv tilbage):\n" + Brain.restingText(6)), Arrays.asList("OK"), "");
+                break;
+            case "brain_found":
+                v.openOverlay(info("Opdagelser", "AI-KONTROLRUM", "SIDSTE 24 TIMER: " + Hunter.discoveries(8, 86_400_000L) + "\n\nSIDSTE 7 DAGE: " + Hunter.discoveries(12, 7L * 86_400_000L)
+                        + "\n\nI ALT: " + Store.foundCount() + " danske kanaler opdaget · " + Top100.status), Arrays.asList("OK"), "");
+                break;
+            case "brain_plan": {
+                v.toast("Lægger programmet…");
+                Net.IO.execute(() -> { String pt = planText(); h.post(() -> v.openOverlay(info("Programoversigt", "ENDELØS TV · DET SENDES", pt), Arrays.asList("OK"), "")); });
+                break;
+            }
+            case "brain_backup": Net.IO.execute(() -> { java.io.File f = Backup.write(this, "manuel"); h.post(() -> v.toast(f == null ? "Backup fejlede" : "Backup gemt: " + f.getName())); }); break;
+            case "brain_restore": {
+                java.io.File f = Backup.latest(this);
+                if (f == null) { v.toast("Ingen backup fundet"); break; }
+                Item r = info("Gendan backup", "AI-KONTROLRUM", "Gendan indstillinger, favoritter, historik og læring fra " + f.getName() + "? Nuværende Plex-login og YouTube-nøgle bevares.");
+                v.openOverlay(r, Arrays.asList("GENDAN NU", "LUK"), "");
+                break;
+            }
             case "brain_taste": v.openOverlay(info("Din smag", "AI-KONTROLRUM", "Hjernen lærer af hvad du ser: minutter tæller op, at zappe væk inden 45 sekunder tæller ned, og alt glemmes langsomt (3 % om dagen).\n\n" + Brain.tasteText(8)), Arrays.asList("OK"), ""); break;
             case "brain_log": v.openOverlay(info("Aktivitetslog", "AI-KONTROLRUM", Brain.logText(12)), Arrays.asList("OK"), ""); break;
-            case "brain_run": Brain.runNow(this); v.toast("Opdagelse kører i baggrunden · se Aktivitetslog"); break;
+            case "brain_run": Hunter.runNow(this); v.toast("Opdagelse kører i baggrunden · se Aktivitetslog"); break;
             case "brain_unpin": Brain.clear(Brain.PIN); v.toast("Alle fastgørelser fjernet"); load(T_SET); break;
             case "brain_unblock": Brain.clear(Brain.BLOCK); v.toast("Alle blokeringer fjernet"); load(T_SET); break;
             case "brain_undead": Brain.clear(Brain.DEAD); v.toast("Fjernede kilder får en chance til"); load(T_SET); break;
@@ -1274,8 +1308,28 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
 
     String dkQuery = "";
 
+    /** The real plan: the next segments of channel 499 and the first of each themed channel, with estimated times. */
+    String planText() {
+        StringBuilder b = new StringBuilder();
+        java.text.SimpleDateFormat hmF = new java.text.SimpleDateFormat("HH:mm", Locale.US);
+        long t = System.currentTimeMillis();
+        b.append("KANAL 499 · RETROVISION ∞\n");
+        for (Endless.Seg s : Endless.preview(this, "all", 8)) {
+            b.append("ca. ").append(hmF.format(new java.util.Date(t))).append("  ").append(s.it.title).append("  · ").append(s.yt ? "YouTube" : "plex".equals(s.src) ? "Plex" : "live".equals(s.src) ? "Live TV" : "RetroVision")
+                    .append(s.why.isEmpty() ? "" : " · " + s.why).append('\n');
+            t += s.len > 0 && s.len < 3 * 3_600_000L ? s.len : 20 * 60_000L;
+        }
+        for (Item ch : Brain.themeChannels()) {
+            List<Endless.Seg> p = Endless.preview(this, ch.id, 2);
+            if (p.isEmpty()) continue;
+            b.append('\n').append(ch.num).append(" ").append(ch.title).append(": ").append(p.get(0).it.title);
+            if (p.size() > 1) b.append(" → ").append(p.get(1).it.title);
+        }
+        return b.toString();
+    }
+
     /** The brain's daily run: checked 20 s after start and every 3 hours while the app is open. */
-    final Runnable dailyCheck = new Runnable() { @Override public void run() { Brain.maybeDaily(MainActivity.this); h.postDelayed(this, 3 * 3_600_000L); } };
+    final Runnable dailyCheck = new Runnable() { @Override public void run() { Hunter.maybeDaily(MainActivity.this); h.postDelayed(this, 3 * 3_600_000L); } };
 
     void remoteText(String mode, String val) {
         switch (mode) {

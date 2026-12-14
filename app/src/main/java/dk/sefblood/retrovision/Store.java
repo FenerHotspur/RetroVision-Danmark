@@ -178,20 +178,49 @@ public final class Store {
     public static String ytKey() { return s("ytkey", "").trim(); }
     public static void setYtKey(String k) { put("ytkey", k == null ? "" : k.trim()); }
 
-    /** Danish channels the discovery has come across: "id\tname", newest first, at most 400. */
+    /**
+     * Danish channels the discovery has come across (since 1.16 under "ytfound2"):
+     * {channelId: {n: name, c: category, t: first seen, f: failed checks}}, at most 600.
+     */
+    static JSONObject foundCache;
+    public static synchronized JSONObject foundObj() { if (foundCache == null) foundCache = obj("ytfound2"); return foundCache; }
+    public static synchronized int foundCount() { return foundObj().length(); }
     public static synchronized List<String[]> found() {
-        JSONArray a = arr("ytfound");
+        JSONObject o = foundObj();
         List<String[]> l = new ArrayList<>();
-        for (int i = 0; i < a.length(); i++) { String[] p = a.optString(i).split("\t", 2); if (p.length == 2) l.add(p); }
+        for (Iterator<String> k = o.keys(); k.hasNext(); ) { String id = k.next(); JSONObject e = o.optJSONObject(id); if (e != null) l.add(new String[]{id, e.optString("n", id)}); }
         return l;
     }
-    public static synchronized void addFound(java.util.Collection<String> chans) {
-        JSONArray a = arr("ytfound"), b = new JSONArray();
-        java.util.Set<String> ids = new java.util.HashSet<>();
-        for (String c : chans) if (ids.add(c.split("\t", 2)[0])) b.put(c);
-        for (int i = 0; i < a.length() && b.length() < 400; i++) if (ids.add(a.optString(i).split("\t", 2)[0])) b.put(a.optString(i));
-        put("ytfound", b);
+    /** True if the channel was new. */
+    public static synchronized boolean foundAdd(String id, String name, String cat, long firstSeen) {
+        if (id == null || id.isEmpty()) return false;
+        JSONObject o = foundObj();
+        if (o.has(id)) return false;
+        try {
+            if (o.length() >= 600) { Iterator<String> k = o.keys(); if (k.hasNext()) o.remove(k.next()); }
+            o.put(id, new JSONObject().put("n", name).put("c", cat).put("t", firstSeen));
+        } catch (Exception ignored) { }
+        put("ytfound2", o);
+        return true;
     }
+    public static synchronized void addFound(java.util.Collection<String> chans, String cat) {
+        for (String c : chans) { String[] p = c.split("\t", 2); if (p.length == 2) foundAdd(p[0], p[1], cat, System.currentTimeMillis()); }
+    }
+    /** Record a feed check; returns true if the channel was dropped (3 failed checks in a row). */
+    public static synchronized boolean foundFail(String id, boolean failed) {
+        JSONObject o = foundObj(), e = o.optJSONObject(id);
+        if (e == null) return false;
+        try {
+            int f = failed ? e.optInt("f") + 1 : 0;
+            if (f >= 3) { o.remove(id); put("ytfound2", o); return true; }
+            e.put("f", f);
+        } catch (Exception ignored) { }
+        put("ytfound2", o);
+        return false;
+    }
+
+    /** Written at once (for crash records and migrations, where apply() might not get the chance). */
+    public static void putNow(String k, String v) { sp.edit().putString(k, v).commit(); }
 
     /** Channels watched lately from TOP 100 / DK YOUTUBE, newest first. */
     public static List<Item> recentChannels() {

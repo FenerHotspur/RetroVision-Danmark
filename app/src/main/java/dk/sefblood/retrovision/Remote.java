@@ -29,6 +29,7 @@ public final class Remote {
     public static volatile int port;
     static volatile WeakReference<Activity> top = new WeakReference<>(null);
     static Text handler;
+    static volatile android.content.Context appCtx;
     static final Handler main = new Handler(Looper.getMainLooper());
 
     public static void setTop(Activity a) { top = new WeakReference<>(a); }
@@ -70,7 +71,10 @@ public final class Remote {
                 body = "YouTube-nøgle: " + (YtApi.on() ? "aktiv" : "MANGLER") + "\nTop 100: " + Top100.status + "\nKategorier i hukommelsen: " + YtApi.mem.keySet()
                         + "\nOpdagede kanaler: " + Store.found().size() + "\n";
             } else if (path.startsWith("/brain")) {
-                body = Brain.health() + "\n\n" + Store.s("brain_brief", "") + "\n\nLOG:\n" + Brain.logText(60);
+                body = (appCtx == null ? "" : Hunter.health(appCtx)) + "\n\n" + Store.s("brain_brief", "") + "\n\nLOG:\n" + Brain.logText(60);
+            } else if (path.startsWith("/backup")) {
+                body = appCtx == null ? "{}" : Backup.export(appCtx).toString(1);
+                type = "application/json; charset=utf-8";
             } else if (path.startsWith("/log")) {
                 body = logText();
             } else if (path.startsWith("/t?")) {
