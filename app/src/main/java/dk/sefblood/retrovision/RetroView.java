@@ -46,7 +46,7 @@ public class RetroView extends View {
 
     public static class Row {
         public final String title;
-        public boolean vhs, face;      // face: covers turned out, like the new-releases wall in a rental store
+        public boolean vhs, face, rank;   // rank: numbered like a top chart (cinema layout)      // face: covers turned out, like the new-releases wall in a rental store
         public final List<Item> items = new ArrayList<>();
         int col; float sx;
         public Row(String t) { title = t; }
@@ -237,7 +237,7 @@ public class RetroView extends View {
     }
 
     // ------------------------------------------------------------------ layout helpers
-    static int rowH(Row r) { return r.vhs ? 376 : CINE ? 318 : 262; }
+    static int rowH(Row r) { return r.vhs ? 376 : CINE ? 346 : 262; }
     static int cardW(Row r) { return r.vhs ? 156 : CINE ? 384 : 288; }
     static int cardH(Row r) { return r.vhs ? 234 : CINE ? 216 : 162; }
 
@@ -476,7 +476,7 @@ public class RetroView extends View {
 
     void drawImage(Canvas c, Item it, float x, float y, float w, float h, float r, boolean hero) {
         cur = c;
-        Bitmap b = it == null ? null : Img.get(hero && !it.art.isEmpty() ? it.art : it.img, this);
+        Bitmap b = it == null ? null : hero ? Img.get(!it.art.isEmpty() ? it.art : it.img, this) : Img.get(it.img, this, w > 600 || h > 400 ? 960 : 480);
         rf.set(x, y, x + w, y + h);
         if ("live".equals(it == null ? "" : it.kind)) {
             p.setStyle(Paint.Style.FILL);
@@ -670,7 +670,7 @@ public class RetroView extends View {
             boolean rf0 = r == focusRow && !inTabs && ov == null && !(cinema && cine.heroFocus);
             if (cinema) text(c, r.title, 62, y + 26, cine.bold, 30, rf0 ? 0xFFFFFFFF : 0xD9FFFFFF, Paint.Align.LEFT);
             else text(c, r.title.toUpperCase(DA), 62, y + 26, condB, 25, rf0 ? GOLD : th.rowTitle, Paint.Align.LEFT);
-            if (r.items.size() > 1) text(c, (r.col + 1) + " / " + r.items.size(), W - 60, y + 26, cond, 21, DIM, Paint.Align.RIGHT);
+            if (r.items.size() > 1 && !cinema) text(c, (r.col + 1) + " / " + r.items.size(), W - 60, y + 26, cond, 21, DIM, Paint.Align.RIGHT);
             if (r.vhs) { anim |= drawShelf(c, r, y, rf0, rf0 ? fa : 0); y += rh; continue; }
             int cw = cardW(r), ch = cardH(r), step = cw + 26;
             float tsx = Math.max(0, r.col * step - step);
@@ -681,6 +681,7 @@ public class RetroView extends View {
                 if (cx > W) break;
                 if (cx + cw < 0) continue;
                 boolean foc = rf0 && j == r.col;
+                cardRank = r.rank ? j + 1 : 0;
                 drawCard(c, r.items.get(j), cx, y + 44, cw, ch, r.vhs, foc, foc ? fa : 0);
             }
             y += rh;
@@ -689,7 +690,53 @@ public class RetroView extends View {
         return anim;
     }
 
+    int cardRank;
+
+    /** Cinema card (1.18): no frames or gold; the focused card lifts, grows and gets a soft shadow and a thin light rim. */
+    void drawCardCine(Canvas c, Item it, float x, float y, float w, float h, boolean foc, float fa) {
+        c.save();
+        float s = 1f + (foc ? 0.085f * fa : 0);
+        c.scale(s, s, x + w / 2, y + h / 2);
+        if (foc) {
+            p.setShader(null); p.setStyle(Paint.Style.FILL);
+            for (int k = 3; k >= 1; k--) { rf.set(x - k * 4, y + 10 + k * 3, x + w + k * 4, y + h + 14 + k * 6); p.setColor((int) (0x1C * fa) << 24); c.drawRoundRect(rf, 22 + k * 4, 22 + k * 4, p); }
+        }
+        drawImage(c, it, x, y, w, h, 18, false);
+        if (foc) {
+            rf.set(x, y, x + w, y + h);
+            p.setShader(new LinearGradient(x, y, x + w * 0.6f, y + h, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawRoundRect(rf, 18, 18, p); p.setShader(null);   // glass sheen
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor((int) (0x70 * fa) << 24 | 0xFFFFFF); c.drawRoundRect(rf, 18, 18, p); p.setStyle(Paint.Style.FILL);
+        }
+        if (cardRank > 0) {                                                // top-chart number, like the big boxes
+            tp.setShadowLayer(14, 0, 3, 0xAA000000);
+            text(c, String.valueOf(cardRank), x + 20, y + 74, cine.bold, 72, 0xFFFFFFFF, Paint.Align.LEFT);
+            tp.clearShadowLayer();
+        }
+        if ("live".equals(it.kind) || "rvch".equals(it.kind) || "pxch".equals(it.kind) || "inf".equals(it.kind) || "ytch".equals(it.kind)) {
+            boolean rv = "rvch".equals(it.kind);
+            String n = rv ? "RV" + it.num : String.format(Locale.US, "%02d", it.num);
+            tp.setTypeface(cine.bold); tp.setTextSize(22);
+            rf.set(x + 12, y + 12, x + 32 + tp.measureText(n), y + 44); p.setColor(0x99000000); c.drawRoundRect(rf, 16, 16, p);
+            text(c, n, rf.centerX(), y + 36, cine.bold, 22, 0xFFFFFFFF, Paint.Align.CENTER);
+        }
+        if (Store.isFav(it)) {
+            p.setColor(0x99000000); c.drawCircle(x + w - 30, y + 30, 18, p);
+            text(c, "✓", x + w - 30, y + 39, cine.bold, 24, 0xFFFFFFFF, Paint.Align.CENTER);
+        }
+        long pos = Store.resumePos(it), dur = Store.resumeDur(it);
+        if (pos > 0 && dur > 0) {
+            rf.set(x + 18, y + h - 20, x + w - 18, y + h - 13); p.setColor(0x66FFFFFF); c.drawRoundRect(rf, 4, 4, p);
+            rf.right = rf.left + (w - 36) * Math.min(1f, pos / (float) dur); p.setColor(0xFFFFFFFF); c.drawRoundRect(rf, 4, 4, p);
+        }
+        tp.setTypeface(cine.med); tp.setTextSize(24);
+        text(c, ell(it.title, w - 4), x + 4, y + h + 34, cine.med, 24, foc ? 0xFFFFFFFF : 0xE6FFFFFF, Paint.Align.LEFT);
+        tp.setTypeface(cine.reg); tp.setTextSize(20);
+        text(c, ell(it.sub, w - 4), x + 4, y + h + 60, cine.reg, 20, 0x99FFFFFF, Paint.Align.LEFT);
+        c.restore();
+    }
+
     void drawCard(Canvas c, Item it, float x, float y, float w, float h, boolean vhs, boolean foc, float fa) {
+        if (cinema && !vhs) { drawCardCine(c, it, x, y, w, h, foc, fa); return; }
         c.save();
         if (foc) { float s = 1f + 0.07f * fa; c.scale(s, s, x + w / 2, y + h / 2); }
         if (foc) {
@@ -910,7 +957,7 @@ public class RetroView extends View {
         tp.setTypeface(condB); tp.setTextSize(Math.max(10, 13 * k));
         text(c, ell(studio, w - 2 * m - 10), x + w / 2, y + m + band * 0.68f, condB, Math.max(10, 13 * k), ink(base), Paint.Align.CENTER);
         cur = c;
-        Bitmap b = Img.get(it.img, this);
+        Bitmap b = Img.get(it.img, this, 480);
         float ix = x + m, iy = y + m + band, iw = w - 2 * m, ih = h - 2 * m - band - strip;
         if (b != null) centerCrop(b, ix, iy, iw, ih, 0, false); else testCard(c, ix, iy, iw, ih, 0);
         p.setShader(new LinearGradient(0, iy + ih * 0.45f, 0, iy + ih, 0x00000000, 0xE6000000, Shader.TileMode.CLAMP));
@@ -978,7 +1025,7 @@ public class RetroView extends View {
         p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF0B0B0F); c.drawRoundRect(rf, 5 * k, 5 * k, p);
         float ix = x + m, iy = y + m, iw = w - 2 * m, ih = h - 2 * m - strip;
         cur = c;
-        Bitmap b = Img.get(it.img, this);
+        Bitmap b = Img.get(it.img, this, 480);
         if (b != null) {                                              // the whole poster, never cropped or stretched
             String T = it.title.toUpperCase(DA);                        // printed title block below the artwork
             float ts = 15 * k;

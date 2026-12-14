@@ -106,6 +106,7 @@ public final class Brain {
         save(TASTE);
         Stats.watched(it, ms, skip);
         recentSeries(it);
+        if (!skip) Store.pushHistory(it);
         if (skip) log("zappet væk efter " + ms / 1000 + " s: " + it.title);
     }
 

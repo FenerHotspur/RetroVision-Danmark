@@ -236,6 +236,20 @@ public final class Store {
         put(pfx("ytcrec"), b);
     }
 
+    /** Watch history (1.18): what was actually watched for 45 s or more, newest first, per profile. Key "whist". */
+    public static synchronized void pushHistory(Item it) {
+        if (it == null || it.title.isEmpty() || "action".equals(it.kind) || "msg".equals(it.kind)) return;
+        JSONArray a = arr(pfx("whist")), b = new JSONArray();
+        try { JSONObject o = it.toJson(); o.put("_t", System.currentTimeMillis()); b.put(o); } catch (Exception e) { return; }
+        for (int i = 0; i < a.length() && b.length() < 60; i++) { JSONObject o = a.optJSONObject(i); if (o != null && !it.key().equals(o.optString("k") + ":" + o.optString("id"))) b.put(o); }
+        put(pfx("whist"), b);
+    }
+    public static List<Item> history() {
+        JSONArray a = arr(pfx("whist")); List<Item> l = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null) l.add(Item.fromJson(o)); }
+        return l;
+    }
+
     public static List<String> recent() {
         JSONArray a = arr("ehist");
         List<String> l = new ArrayList<>();

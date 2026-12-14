@@ -1,5 +1,19 @@
 # Changelog — RetroVision Danmark
 
+## 1.18 — 2026-12-15 · four-category sidebar
+- Sidebar reduced to four categories that fold open when selected: Opdag (Hjem, Trending, Anbefalet, Dansk opdagelse),
+  Se (Endeløs TV, Film, Serier, YouTube, Live TV, Børn, Musik, Dokumentar), Mit bibliotek (Plex-bibliotek, VHS-butik,
+  Ønskeliste, Fortsæt med at se, Historik, Arkiv), Mit RetroVision (AI-hjernen, Personalisering, Dagens briefing,
+  Systemstatus, Indstillinger). Profile and search are small controls at the top. Every earlier screen is still reachable.
+- Entries open their screen at the right row (rows are found by title), so nothing is duplicated.
+- Glass panel: blurred copy of the backdrop, deep-blue tint, thin rim, soft shadow; light pill for the focused item.
+- Hero buttons: Afspil/Fortsæt, Mere info, Ønskeliste (+/✓), Næste; focused button white, others dark glass.
+  Director shown on the right when Plex has it.
+- Cards in the cinema layout: no gold frames; the focused card lifts with a shadow and light rim; "Trending i Danmark"
+  numbered like a top chart. Taller rows so titles no longer touch the row below.
+- Fix: card pictures are decoded small (480 px, RGB_565) and the image cache is larger, so rows no longer flash while pictures are dropped and reloaded.
+- New: real watch history (key `whist`, per profile, 60 titles, only after 45 s of watching), shown under Bibliotek.
+
 ## 1.17 — 2026-12-14 · Biograf layout
 - New default layout: full-screen cinematic home screen (artwork, big title, meta, Play/Fortsæt, +, info, next,
   carousel dots, rows underneath) and a sliding deep-blue glass sidebar on the left (profile, clock, 15 sections).

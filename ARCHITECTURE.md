@@ -20,7 +20,7 @@ Everything below is meant to be understood by a developer who has never seen the
 
 | Area | Files | What it does |
 |---|---|---|
-| UI | `MainActivity`, `RetroView`, `Cinema` (Biograf layout: hero + sidebar, 1.17), `Theme`, `GuideActivity`, `TeletextActivity` | The whole menu is drawn on one Canvas (`RetroView`, 1920×1080 design units, scaled). D-pad navigation, tabs, rows, overlays. `Theme` holds the 5 themes. |
+| UI | `MainActivity`, `RetroView`, `Cinema` (Biograf layout: hero + four-category sidebar, 1.17–1.18; sidebar entries open a tab and a row found by title via `MainActivity.navTo`), `Theme`, `GuideActivity`, `TeletextActivity` | The whole menu is drawn on one Canvas (`RetroView`, 1920×1080 design units, scaled). D-pad navigation, tabs, rows, overlays. `Theme` holds the 5 themes. |
 | Playback | `PlayerActivity`, `Subs`, `Sfx` | VideoView for Plex/archive/live, a WebView with YouTube's official IFrame player for YouTube. The OSD (channel ident, lower thirds, colour-bar zap) is drawn on a canvas. |
 | Sources | `Plex`, `PlexTV`, `Archive`, `M3U`, `Epg`, `DanishTV`, `YtApi`, `Top100`, `Posters` | One class per source. All network goes through `Net`. |
 | Channels | `Schedule` (RV1–RV4), `PlexTV` (500+), `Endless` (499, 490–496, 600+, 620+, 700+) | `Endless` builds segments (a title + where to start + how long) and keeps a **plan** per channel; the programme preview shows exactly that plan. |
@@ -46,7 +46,7 @@ Everything below is meant to be understood by a developer who has never seen the
 
 `brain_taste`, `brain_block`, `brain_pin`, `brain_dead`, `brain_log`, `brain_daily`, `brain_brief`, `stats`,
 `ytfound2` (discovered channels), `ytkey` (secret), `ptok` (secret), `pbase`, `pname`, `theme`, `fav*`, `ytcrec*`,
-`ehist`, `schema`, `crash_last`, `crash_n`, `nav_tab`, `nav_row`. Profile-specific keys get a `_<profile>` suffix (see `Store.pfx`).
+`ehist`, `whist` (1.18), `schema`, `crash_last`, `crash_n`, `nav_tab`, `nav_row`. Profile-specific keys get a `_<profile>` suffix (see `Store.pfx`).
 
 ## External endpoints (one place each)
 

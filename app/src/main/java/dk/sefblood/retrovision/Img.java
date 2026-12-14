@@ -13,25 +13,33 @@ import java.util.concurrent.Executors;
 
 /** Small async image cache: downsampled, memory-bounded. */
 public final class Img {
-    static final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>((int) Math.min(40L << 20, Runtime.getRuntime().maxMemory() / 6)) {   // smaller on low-memory TVs
+    static final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>((int) Math.min(64L << 20, Runtime.getRuntime().maxMemory() / 4)) {   // smaller on low-memory TVs
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
     };
     static final Set<String> pending = Collections.synchronizedSet(new HashSet<>());
     static final Set<String> failed = Collections.synchronizedSet(new HashSet<>());
     static final ExecutorService EX = Executors.newFixedThreadPool(3);
 
-    public static Bitmap get(String url, View v) {
+    /** Full-screen art: decoded to at least 960 px wide. */
+    public static Bitmap get(String url, View v) { return get(url, v, 960); }
+
+    /**
+     * 1.18: cards ask for a small copy (maxW ≈ 480, RGB_565), so a screen full of rows fits in the cache.
+     * Before, every card was decoded as large as hero art; the cache overflowed and pictures kept vanishing and reloading (flashing).
+     */
+    public static Bitmap get(String url, View v, int maxW) {
         if (url == null || url.isEmpty()) return null;
-        Bitmap b = cache.get(url);
+        final String key = maxW >= 960 ? url : url + "#" + maxW;
+        Bitmap b = cache.get(key);
         if (b != null) return b;
-        if (failed.contains(url) || !pending.add(url)) return null;
+        if (failed.contains(url) || !pending.add(key)) return null;
         EX.execute(() -> {
             try {
                 if (url.startsWith("content://")) {
                     Bitmap t = null;
                     if (android.os.Build.VERSION.SDK_INT >= 29)
                         t = v.getContext().getContentResolver().loadThumbnail(android.net.Uri.parse(url), new android.util.Size(384, 216), null);
-                    if (t != null) cache.put(url, t); else failed.add(url);
+                    if (t != null) cache.put(key, t); else failed.add(url);
                     return;
                 }
                 byte[] d = Net.bytes(url, 4_000_000);
@@ -39,15 +47,21 @@ public final class Img {
                 o.inJustDecodeBounds = true;
                 BitmapFactory.decodeByteArray(d, 0, d.length, o);
                 int s = 1;
-                while (o.outWidth / (s * 2) >= 960) s *= 2;                  // keep hero art sharp on big screens
+                while (o.outWidth / (s * 2) >= maxW) s *= 2;                 // hero art stays sharp, cards stay small
                 BitmapFactory.Options o2 = new BitmapFactory.Options();
                 o2.inSampleSize = s;
+                if (maxW < 960) o2.inPreferredConfig = Bitmap.Config.RGB_565;
                 Bitmap bm = BitmapFactory.decodeByteArray(d, 0, d.length, o2);
-                if (bm != null) cache.put(url, bm); else failed.add(url);
+                if (bm != null && maxW < 960 && bm.getWidth() > maxW * 1.4f) {
+                    Bitmap sc = Bitmap.createScaledBitmap(bm, maxW, Math.max(1, maxW * bm.getHeight() / bm.getWidth()), true);
+                    if (sc != bm) bm.recycle();
+                    bm = sc;
+                }
+                if (bm != null) cache.put(key, bm); else failed.add(url);
             } catch (Throwable e) {
                 failed.add(url);
             } finally {
-                pending.remove(url);
+                pending.remove(key);
                 v.postInvalidate();
             }
         });

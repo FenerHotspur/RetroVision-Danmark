@@ -327,6 +327,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 if (i < 0) return;
                 Row n = new Row(title);
                 n.vhs = vhs && fr != null && !fr.isEmpty();
+                n.rank = r.rank;
                 if (fr == null) n.items.add(Item.msg("Ingen forbindelse til kilden", "OK: prøv igen", "retry:" + t));
                 else if (fr.isEmpty()) n.items.add(Item.msg(empty, "", ""));
                 else n.items.addAll(fr);
@@ -517,6 +518,11 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                     r.vhs = e.getKey().startsWith("Ønskeliste");
                     l.add(r);
                 }
+                {                                  // 1.18: real watch history (45 s or more), then channels
+                    l.add(row("Historik · senest sete", Store.history(), "Historikken fyldes, når du har set noget i mindst 45 sekunder"));
+                    if (!Store.liveHistory().isEmpty()) l.add(row("Historik · kanaler", Store.liveHistory(), ""));
+                    if (!Store.recentChannels().isEmpty()) l.add(row("Historik · YouTube-kanaler", Store.recentChannels(), ""));
+                }
                 break;
             }
             case T_SET: {
@@ -552,7 +558,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.17", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.18", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -851,6 +857,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     }
 
     void doAction(String a) {
+        if (a.startsWith("nav:")) { String[] p = a.split(":", 3); navTo(Integer.parseInt(p[1]), p.length > 2 ? p[2] : ""); return; }
         switch (a) {
             case "set_m3u":
                 input("M3U-playliste", "https://…/playlist.m3u", Store.m3u(), s -> {
@@ -1350,7 +1357,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         l.add(async(t, "Anbefalet til dig", false, this::recommended, "Hjernen lærer stadig · se lidt TV først"));
         if (Plex.configured()) l.add(async(t, "Nyligt tilføjet", false, () -> Plex.items("/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=30", "Nyligt tilføjet"), "Intet nyt på Plex"));
         if (YtApi.on()) {
-            l.add(async(t, "Trending i Danmark", false, () -> YtApi.list("trend"), "Trending DK svarer ikke lige nu"));
+            Row tr = async(t, "Trending i Danmark", false, () -> YtApi.list("trend"), "Trending DK svarer ikke lige nu");
+            tr.rank = true; l.add(tr);
             l.add(async(t, "Dansk YouTube · nyt i dag", false, () -> YtApi.list("new"), "Intet nyt i dag endnu"));
         }
         l.add(row("Endeløs TV · kanaler", endlessList(), ""));
@@ -1363,6 +1371,16 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         sv.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
         if (!Plex.configured()) sv.items.add(Item.action("plex_login", "Forbind Plex", "Log ind med kode", "P"));
         l.add(sv);
+    }
+
+    /** Sidebar (1.18): open a tab, then the first row whose title contains key (empty key = the hero at the top). */
+    void navTo(int t, String key) {
+        if (!v.isVisible(t)) return;
+        if (!loaded[t]) load(t);
+        if (v.tab != t) v.setTab(t); else v.cine.onTab();
+        if (key.isEmpty()) { v.invalidate(); return; }
+        List<Row> l = data[t];
+        for (int i = 0; i < l.size(); i++) if (l.get(i).title.contains(key)) { v.focusRow(t, i); return; }
     }
 
     /** "Recommended for you": the brain's weighting over Plex and Danish YouTube, nothing recently watched, one per show/channel. */

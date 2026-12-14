@@ -43,38 +43,92 @@ final class Cinema {
 
     Cinema(RetroView v) { this.v = v; }
 
-    // ---------------------------------------------------------------- sidebar entries
+    // ---------------------------------------------------------------- sidebar: four categories (1.18)
     static final class Entry {
-        final String label, icon, action; final int tab; final boolean small;
-        Entry(String l, String i, int t, String a, boolean s) { label = l; icon = i; tab = t; action = a; small = s; }
+        final String label, key, action; final int tab;
+        Entry(String l, int t, String k, String a) { label = l; tab = t; key = k; action = a; }
+        String act() { return action != null ? action : "nav:" + tab + ":" + key; }
     }
 
-    List<Entry> entries() {
-        List<Entry> e = new ArrayList<>();
-        e.add(new Entry("Søg", "search", -1, "search_all", false));
-        add(e, "Hjem", "home", RetroView.T_NOW, false);
-        add(e, "RetroVision TV", "tv", RetroView.T_LIVE, false);
-        if (v.isVisible(RetroView.T_LIVE)) e.add(new Entry("Endeløs TV", "inf", -1, "endless", false));
-        add(e, "Film", "film", RetroView.T_FILM, false);
-        add(e, "Serier", "series", RetroView.T_SERIES, false);
-        add(e, "YouTube", "yt", RetroView.T_DKYT, false);
-        add(e, "VHS-butik", "vhs", RetroView.T_VHS, false);
-        add(e, "Bibliotek", "lib", RetroView.T_FAV, false);
-        add(e, "Børn", "kids", RetroView.T_KIDS, true);
-        add(e, "Musik", "music", RetroView.T_MUSIC, true);
-        add(e, "Dokumentar", "doc", RetroView.T_DOC, true);
-        add(e, "Arkiv", "arch", RetroView.T_ARCH, true);
-        if (v.isVisible(RetroView.T_SET)) e.add(new Entry("AI-hjernen", "brain", -1, "brain_open", true));
-        add(e, "Indstillinger", "set", RetroView.T_SET, true);
-        return e;
+    static final class Cat {
+        final String label, icon; final List<Entry> subs = new ArrayList<>();
+        Cat(String l, String i) { label = l; icon = i; }
     }
 
-    void add(List<Entry> e, String l, String icon, int tab, boolean small) { if (v.isVisible(tab)) e.add(new Entry(l, icon, tab, null, small)); }
+    void nav(Cat c, String l, int tab, String key) { if (v.isVisible(tab)) c.subs.add(new Entry(l, tab, key, null)); }
+    void act(Cat c, String l, String action) { c.subs.add(new Entry(l, -1, "", action)); }
+
+    /** Everything the app can do, in four places. Rows are found by title, so nothing here duplicates a screen. */
+    List<Cat> cats() {
+        List<Cat> out = new ArrayList<>();
+        boolean kid = Store.kid();
+        Cat d = new Cat("Opdag", "discover");
+        nav(d, "Hjem", RetroView.T_NOW, "");
+        if (!kid && YtApi.on()) nav(d, "Trending", RetroView.T_NOW, "Trending");
+        if (!kid) nav(d, "Anbefalet", RetroView.T_NOW, "Anbefalet");
+        nav(d, "Dansk opdagelse", RetroView.T_DKYT, "TOP 100 DANSK");
+        Cat w = new Cat("Se", "watch");
+        if (v.isVisible(RetroView.T_LIVE)) act(w, "Endeløs TV", "endless");
+        nav(w, "Film", RetroView.T_FILM, "");
+        nav(w, "Serier", RetroView.T_SERIES, "");
+        nav(w, "YouTube", RetroView.T_DKYT, "");
+        nav(w, "Live TV", RetroView.T_LIVE, "");
+        nav(w, "Børn", RetroView.T_KIDS, "");
+        nav(w, "Musik", RetroView.T_MUSIC, "");
+        nav(w, "Dokumentar", RetroView.T_DOC, "");
+        Cat l = new Cat("Mit bibliotek", "library");
+        if (v.isVisible(RetroView.T_FILM)) { if (Plex.configured()) nav(l, "Plex-bibliotek", RetroView.T_FILM, "Plex"); else act(l, "Plex-bibliotek", "plex_login"); }
+        nav(l, "VHS-butik", RetroView.T_VHS, "");
+        nav(l, "Ønskeliste", RetroView.T_FAV, "");
+        nav(l, "Fortsæt med at se", RetroView.T_NOW, "Fortsæt");
+        nav(l, "Historik", RetroView.T_FAV, "Historik");
+        nav(l, "Arkiv", RetroView.T_ARCH, "");
+        Cat m = new Cat("Mit RetroVision", "me");
+        if (v.isVisible(RetroView.T_SET)) {
+            nav(m, "AI-hjernen", RetroView.T_SET, "AI-kontrolrum");
+            nav(m, "Personalisering", RetroView.T_SET, "Tema");
+            act(m, "Dagens briefing", "brain_brief");
+            act(m, "Systemstatus", "brain_health");
+            nav(m, "Indstillinger", RetroView.T_SET, "Kilder");
+        }
+        for (Cat c : new Cat[]{d, w, l, m}) if (!c.subs.isEmpty()) out.add(c);
+        return out;
+    }
+
+    // focus inside the sidebar: 0 profile · 1 search · 2 a category · 3 one of its entries
+    int fk = 3, fc, fs;
+    String cur = "Opdag/Hjem";                                            // the entry whose screen is showing
+    int expC = -1, prevC = -1; long expAt;
+
+    int curCat(List<Cat> cs) {
+        for (int i = 0; i < cs.size(); i++) for (Entry e : cs.get(i).subs) if ((cs.get(i).label + "/" + e.label).equals(cur) && (e.tab < 0 || e.tab == v.tab)) return i;
+        for (int i = 0; i < cs.size(); i++) for (Entry e : cs.get(i).subs) if (e.tab == v.tab && e.key.isEmpty()) return i;
+        return 0;
+    }
+
+    int openCat(List<Cat> cs) { return fk >= 2 ? fc : curCat(cs); }
 
     void openSide() {
         v.inTabs = true; sideAt = SystemClock.uptimeMillis();
-        List<Entry> e = entries();
-        for (int i = 0; i < e.size(); i++) if (e.get(i).tab == v.tab) sideSel = i;
+        List<Cat> cs = cats();
+        fk = 2; fc = 0; fs = 0;
+        int c0 = curCat(cs);
+        if (c0 < cs.size()) {
+            List<Entry> sub = cs.get(c0).subs;
+            for (int j = 0; j < sub.size(); j++) if ((cs.get(c0).label + "/" + sub.get(j).label).equals(cur)) { fk = 3; fc = c0; fs = j; }
+            if (fk == 2) for (int j = 0; j < sub.size(); j++) if (sub.get(j).tab == v.tab && sub.get(j).key.isEmpty()) { fk = 3; fc = c0; fs = j; break; }
+        }
+        expC = openCat(cs); prevC = -1; expAt = 0;
+    }
+
+    void activate(List<Cat> cs) {
+        v.inTabs = false; sideAt = SystemClock.uptimeMillis();
+        if (fk == 0) { v.host.onActivate(Item.action("nav:" + RetroView.T_SET + ":Profiler", "Profil", "", "")); return; }
+        if (fk == 1) { v.host.onActivate(Item.action("search_all", "Søg", "", "")); return; }
+        Cat c = cs.get(fc);
+        Entry e = c.subs.get(fk == 2 ? 0 : fs);
+        cur = c.label + "/" + e.label;
+        v.host.onActivate(Item.action(e.act(), e.label, "", ""));
     }
 
     void onTab() { heroFocus = true; heroBtn = 0; featIdx = 0; featAt = SystemClock.uptimeMillis(); }
@@ -100,21 +154,27 @@ final class Cinema {
     boolean key(int code) {
         List<RetroView.Row> l = v.rows[v.tab];
         if (v.inTabs) {
-            List<Entry> e = entries();
-            sideSel = Math.max(0, Math.min(e.size() - 1, sideSel));
+            List<Cat> cs = cats();
+            if (cs.isEmpty()) { v.inTabs = false; return true; }
+            fc = Math.max(0, Math.min(cs.size() - 1, fc));
+            int n = cs.get(fc).subs.size();
+            fs = Math.max(0, Math.min(n - 1, fs));
             switch (code) {
-                case KeyEvent.KEYCODE_DPAD_UP: sideSel = Math.max(0, sideSel - 1); break;
-                case KeyEvent.KEYCODE_DPAD_DOWN: sideSel = Math.min(e.size() - 1, sideSel + 1); break;
-                case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: {
-                    Entry x = e.get(sideSel);
-                    v.inTabs = false; sideAt = SystemClock.uptimeMillis();
-                    if (x.tab >= 0) { if (x.tab != v.tab) v.setTab(x.tab); else onTab(); }
-                    else v.host.onActivate(Item.action(x.action, x.label, "", ""));
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    if (fk == 3) { if (fs > 0) fs--; else fk = 2; }
+                    else if (fk == 2) { if (fc > 0) fc--; else fk = 1; }
                     break;
-                }
-                case KeyEvent.KEYCODE_DPAD_LEFT: break;
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    if (fk <= 1) { fk = 2; fc = 0; }
+                    else if (fk == 2) { fk = 3; fs = 0; }
+                    else if (fs < n - 1) fs++;
+                    else if (fc < cs.size() - 1) { fc++; fk = 2; }
+                    break;
+                case KeyEvent.KEYCODE_DPAD_LEFT: if (fk == 1) fk = 0; else if (fk == 3) fk = 2; break;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: if (fk == 0) fk = 1; else activate(cs); break;
+                case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: activate(cs); break;
                 case KeyEvent.KEYCODE_BACK:
-                    if (v.tab != v.vis[0]) { v.setTab(v.vis[0]); openSide(); } else v.host.onExit();
+                    if (v.tab != v.vis[0]) { cur = "Opdag/Hjem"; v.setTab(v.vis[0]); openSide(); } else v.host.onExit();
                     break;
                 default: return false;
             }
@@ -132,8 +192,8 @@ final class Cinema {
                     if (heroBtn == 3) { featIdx++; featAt = SystemClock.uptimeMillis(); break; }
                     if (it == null) break;
                     if (heroBtn == 0) v.host.onActivate(it);
-                    else if (heroBtn == 1) v.host.onButton(Store.isFav(it) ? "FJERN FAVORIT" : it.vhs ? "♥ ØNSKELISTE" : "♥ FAVORIT", it);
-                    else v.host.onDetails(it);
+                    else if (heroBtn == 1) v.host.onDetails(it);
+                    else v.host.onButton(Store.isFav(it) ? "FJERN FAVORIT" : it.vhs ? "♥ ØNSKELISTE" : "♥ FAVORIT", it);
                     break;
                 case KeyEvent.KEYCODE_MENU: case KeyEvent.KEYCODE_INFO: if (it != null) v.host.onDetails(it); break;
                 case KeyEvent.KEYCODE_BACK: openSide(); break;
@@ -274,30 +334,37 @@ final class Cinema {
         float dy = 586;
         for (String s : v.wrap(d.replace('\n', ' '), 860, 2)) { v.text(c, s, x, dy, med, 31, (A * 0xE6 / 255) << 24 | 0xFFFFFF, Paint.Align.LEFT); dy += 42; }
 
-        // buttons: play pill, favourite, info, next
+        // buttons (1.18): Play · More info · Watchlist · Next. Focused = white, the rest dark glass, like the big boxes.
         boolean on = heroFocus && !v.inTabs;
         float by = 670, bx = x;
-        String play = playLabel(it);
-        v.tp.setTypeface(med); v.tp.setTextSize(32);
-        float pw = v.tp.measureText(play) + 120;
-        float s0 = on && heroBtn == 0 ? 1.06f : 1f;
-        dst.set(bx, by - 36, bx + pw, by + 36); scale(dst, s0);
-        bp.setColor(on && heroBtn == 0 ? 0x66000000 : 0x33000000); RectF sh = new RectF(dst); sh.offset(0, 8); c.drawRoundRect(sh, 36, 36, bp);
-        bp.setColor((A << 24) | (on && heroBtn == 0 ? 0xFFFFFF : 0xEDEDED)); c.drawRoundRect(dst, 36 * s0, 36 * s0, bp);
-        triangle(c, dst.left + 50, dst.centerY(), 17, (A << 24) | 0x111316);
-        v.text(c, play, dst.left + 82, dst.centerY() + 11, med, 32, (A << 24) | 0x111316, Paint.Align.LEFT);
-        bx = dst.right + 30;
-        String[] icons = {Store.isFav(it) ? "✓" : "+", "i", "›"};
-        for (int i = 0; i < 3; i++) {
-            boolean f = on && heroBtn == i + 1;
-            float cx = bx + 36, cy = by, r = f ? 40 : 36;
-            bp.setColor(f ? (A << 24) | 0xFFFFFF : (A * 0x99 / 255) << 24 | 0x2A2D33); c.drawCircle(cx, cy, r, bp);
-            if (!f) { bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(2); bp.setColor((A * 0x55 / 255) << 24 | 0xFFFFFF); c.drawCircle(cx, cy, r, bp); bp.setStyle(Paint.Style.FILL); }
-            if (i == 1) {                                                    // info: ring with an i
-                bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(3); bp.setColor(f ? 0xFF111316 : (A << 24) | 0xFFFFFF); c.drawCircle(cx, cy, 17, bp); bp.setStyle(Paint.Style.FILL);
-                v.text(c, "i", cx, cy + 9, bold, 24, f ? 0xFF111316 : (A << 24) | 0xFFFFFF, Paint.Align.CENTER);
-            } else v.text(c, icons[i], cx, cy + (i == 2 ? 14 : 12), bold, i == 2 ? 46 : 36, f ? 0xFF111316 : (A << 24) | 0xFFFFFF, Paint.Align.CENTER);
-            bx += 96;
+        String[] pills = {playLabel(it), "Mere info"};
+        for (int i = 0; i < 2; i++) {
+            boolean f = on && heroBtn == i;
+            v.tp.setTypeface(med); v.tp.setTextSize(30);
+            float pw = v.tp.measureText(pills[i]) + 112, s0 = f ? 1.06f : 1f;
+            dst.set(bx, by - 35, bx + pw, by + 35); scale(dst, s0);
+            pill(c, dst, f, A);
+            int fg = f ? (A << 24) | 0x15171C : (A << 24) | 0xFFFFFF;
+            if (i == 0) triangle(c, dst.left + 46, dst.centerY(), 15, fg);
+            else infoGlyph(c, dst.left + 46, dst.centerY(), 15, fg);
+            v.text(c, pills[i], dst.left + 76, dst.centerY() + 10, med, 30, fg, Paint.Align.LEFT);
+            bx = dst.right + 22;
+        }
+        for (int i = 2; i < 4; i++) {
+            boolean f = on && heroBtn == i;
+            float r = f ? 38 : 35, cx = bx + 35;
+            dst.set(cx - r, by - r, cx + r, by + r);
+            pill(c, dst, f, A);
+            int fg = f ? (A << 24) | 0x15171C : (A << 24) | 0xFFFFFF;
+            if (i == 2) v.text(c, Store.isFav(it) ? "✓" : "+", cx, by + 12, bold, 36, fg, Paint.Align.CENTER);
+            else chevron(c, cx + 3, by, 11, fg);
+            bx += 92;
+        }
+
+        // credits on the right, when Plex knows them
+        if ("plex".equals(it.kind) && !it.director.isEmpty()) {
+            v.tp.setTypeface(med); v.tp.setTextSize(26);
+            v.text(c, v.ell("Instruktør  " + it.director, 620), RetroView.W - 110, 690, med, 26, (A * 0xD0 / 255) << 24 | 0xFFFFFF, Paint.Align.RIGHT);
         }
 
         // carousel position
@@ -319,6 +386,28 @@ final class Cinema {
         v.tp.setShadowLayer(18, 0, 4, (A * 0x99 / 255) << 24);
         v.text(c, s, x, y, tf, size, (A << 24) | 0xFFFFFF, Paint.Align.LEFT);
         v.tp.clearShadowLayer();
+    }
+
+    /** One hero button: white when focused, otherwise a dark translucent glass with a faint rim. */
+    void pill(Canvas c, RectF r, boolean f, int A) {
+        float rad = r.height() / 2;
+        bp.setShader(null);
+        if (f) { bp.setColor((A * 0x55 / 255) << 24); RectF sh = new RectF(r); sh.offset(0, 8); c.drawRoundRect(sh, rad, rad, bp); }
+        bp.setColor(f ? (A << 24) | 0xFFFFFF : (A * 0x8C / 255) << 24 | 0x23262D); c.drawRoundRect(r, rad, rad, bp);
+        if (!f) { bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(1.5f); bp.setColor((A * 0x40 / 255) << 24 | 0xFFFFFF); c.drawRoundRect(r, rad, rad, bp); bp.setStyle(Paint.Style.FILL); }
+    }
+
+    void infoGlyph(Canvas c, float cx, float cy, float r, int color) {
+        bp.setColor(color); bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(2.6f); c.drawCircle(cx, cy, r, bp); bp.setStyle(Paint.Style.FILL);
+        c.drawCircle(cx, cy - r * 0.45f, 2.4f, bp);
+        bp.setStrokeWidth(3f); bp.setStyle(Paint.Style.STROKE); bp.setStrokeCap(Paint.Cap.ROUND); c.drawLine(cx, cy - r * 0.05f, cx, cy + r * 0.5f, bp);
+        bp.setStyle(Paint.Style.FILL); bp.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    void chevron(Canvas c, float cx, float cy, float s, int color) {
+        bp.setColor(color); bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(4f); bp.setStrokeCap(Paint.Cap.ROUND); bp.setStrokeJoin(Paint.Join.ROUND);
+        path.reset(); path.moveTo(cx - s * 0.5f, cy - s); path.lineTo(cx + s * 0.5f, cy); path.lineTo(cx - s * 0.5f, cy + s); c.drawPath(path, bp);
+        bp.setStyle(Paint.Style.FILL); bp.setStrokeCap(Paint.Cap.BUTT);
     }
 
     static void scale(RectF r, float s) { float cx = r.centerX(), cy = r.centerY(), w = r.width() * s / 2, h = r.height() * s / 2; r.set(cx - w, cy - h, cx + w, cy + h); }
@@ -355,60 +444,119 @@ final class Cinema {
     }
 
     String tabName() {
-        for (Entry e : entries()) if (e.tab == v.tab) return e.label;
+        for (Cat c : cats()) for (Entry e : c.subs) if (e.tab == v.tab && e.key.isEmpty()) return e.label;
         return "RetroVision";
     }
 
-    // ---------------------------------------------------------------- the glass sidebar
+    // ---------------------------------------------------------------- the glass sidebar (1.18)
+    Bitmap blurSrc, blurBmp;
+    final Path clip = new Path();
+    static final float CAT_H = 74, SUB_H = 52;
+
+    /** A soft copy of the backdrop for the glass: scaled far down and back up (bilinear), made once per picture. */
+    Bitmap blur() {
+        if (heroBmp == null) return null;
+        if (heroBmp != blurSrc) {
+            try {
+                Bitmap s1 = Bitmap.createScaledBitmap(heroBmp, 96, Math.max(1, 96 * heroBmp.getHeight() / heroBmp.getWidth()), true);
+                Bitmap s2 = Bitmap.createScaledBitmap(s1, 24, Math.max(1, 24 * heroBmp.getHeight() / heroBmp.getWidth()), true);
+                blurBmp = Bitmap.createScaledBitmap(s2, 192, Math.max(1, 192 * heroBmp.getHeight() / heroBmp.getWidth()), true);
+            } catch (Throwable t) { blurBmp = null; }
+            blurSrc = heroBmp;
+        }
+        return blurBmp;
+    }
+
     boolean drawSidebar(Canvas c, long now) {
         boolean open = v.inTabs && v.ov == null;
         if (open != wasSide) { wasSide = open; sideAt = now; }
-        float t = ease((now - sideAt) / 240f);
+        float t = ease((now - sideAt) / 260f);
         float k = open ? t : 1 - t;
         if (k <= 0.001f) return false;
+        boolean anim = t < 1;
         final float H = RetroView.H;
-        bp.setShader(null); bp.setColor(((int) (0x88 * k) << 24)); c.drawRect(0, 0, RetroView.W, H, bp);   // dim the screen behind
-        float w = 460, x = 40 - (w + 60) * (1 - k), y = 30, h = H - 60;
+        bp.setShader(null); bp.setColor(((int) (0x70 * k) << 24)); c.drawRect(0, 0, RetroView.W, H, bp);   // dim the screen behind
+        float w = 470, x = 36 - (w + 70) * (1 - k), y = 36, h = H - 72, R = 44;
         dst.set(x, y, x + w, y + h);
-        bp.setColor(0x55000000); RectF shd = new RectF(dst); shd.offset(0, 14); c.drawRoundRect(shd, 46, 46, bp);
-        bp.setColor(0xFF000000);                                          // opaque paint: the gradient alone decides the glass alpha
-        bp.setShader(new LinearGradient(0, y, 0, y + h, 0xF22E4A6E, 0xF21C2F4B, Shader.TileMode.CLAMP)); c.drawRoundRect(dst, 46, 46, bp);   // deep blue glass
-        bp.setShader(new LinearGradient(x, y, x + w * 0.8f, y + h * 0.35f, 0x22FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawRoundRect(dst, 46, 46, bp);   // soft highlight
+        for (int i = 3; i >= 1; i--) { RectF sh = new RectF(dst); sh.inset(-i * 3, -i * 3); sh.offset(0, 10 + i * 4); bp.setColor(0x18000000); c.drawRoundRect(sh, R + i * 3, R + i * 3, bp); }
+
+        // the glass: blurred backdrop, a deep-blue tint, a faint light from the top, a thin rim
+        c.save();
+        clip.reset(); clip.addRoundRect(new RectF(dst), R, R, Path.Direction.CW); c.clipPath(clip);
+        Bitmap bl = blur();
+        if (bl != null) { bp.setAlpha(255); fill(c, bl, 0, 0, RetroView.W, H); }
+        bp.setColor(0xFF000000);
+        bp.setShader(new LinearGradient(0, y, 0, y + h, 0xB8203450, 0xD00D1626, Shader.TileMode.CLAMP)); c.drawRect(dst, bp);
+        bp.setShader(new LinearGradient(0, y, 0, y + 260, 0x1CFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawRect(dst, bp);
         bp.setShader(null);
-        bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(2); bp.setColor(0x40FFFFFF); c.drawRoundRect(dst, 46, 46, bp); bp.setStyle(Paint.Style.FILL);
+        c.restore();
+        bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(1.5f); bp.setColor(0x3DFFFFFF); c.drawRoundRect(dst, R, R, bp); bp.setStyle(Paint.Style.FILL);
 
-        // profile, clock
+        int LIGHT = 0xFFF2F0EC, DARK = 0xFF161A24;
+        // header: profile (avatar, name, clock) and a search button
         String name = Store.profileName();
-        float ax = x + 62, ay = y + 70;
-        bp.setShader(new LinearGradient(ax - 34, ay - 34, ax + 34, ay + 34, 0xFF5E8FD0, 0xFF2E5C97, Shader.TileMode.CLAMP)); c.drawCircle(ax, ay, 34, bp); bp.setShader(null);
-        v.text(c, name.isEmpty() ? "R" : name.substring(0, 1).toUpperCase(Locale.ROOT), ax, ay + 13, bold, 36, 0xFFFFFFFF, Paint.Align.CENTER);
-        v.tp.setTypeface(bold); v.tp.setTextSize(34);
-        v.text(c, v.ell(name, 210), ax + 52, ay + 12, bold, 34, 0xFFFFFFFF, Paint.Align.LEFT);
-        v.text(c, v.clockF.format(new Date()), x + w - 34, ay + 12, med, 32, 0xFFFFFFFF, Paint.Align.RIGHT);
+        float ax = x + 66, ay = y + 74;
+        boolean fp = open && fk == 0, fsr = open && fk == 1;
+        if (fp) { dst.set(x + 18, ay - 46, x + w - 100, ay + 46); bp.setColor(LIGHT); c.drawRoundRect(dst, 46, 46, bp); }
+        bp.setColor(0xFF3B6AA8); c.drawCircle(ax, ay, 32, bp);
+        v.text(c, name.isEmpty() ? "R" : name.substring(0, 1).toUpperCase(Locale.ROOT), ax, ay + 12, bold, 32, 0xFFFFFFFF, Paint.Align.CENTER);
+        v.tp.setTypeface(bold); v.tp.setTextSize(30);
+        v.text(c, v.ell(name.isEmpty() ? "Profil" : name, 230), ax + 50, ay - 4, bold, 30, fp ? DARK : 0xFFFFFFFF, Paint.Align.LEFT);
+        v.text(c, v.clockF.format(new Date()), ax + 50, ay + 28, med, 22, fp ? 0xAA161A24 : 0x99FFFFFF, Paint.Align.LEFT);
+        float sx = x + w - 58;
+        bp.setColor(fsr ? LIGHT : 0x24FFFFFF); c.drawCircle(sx, ay, fsr ? 34 : 31, bp);
+        icon(c, "search", sx + 2, ay + 2, 0.95f, fsr ? DARK : 0xFFFFFFFF);
 
-        // entries
-        List<Entry> e = entries();
-        float ey = y + 140;
-        for (int i = 0; i < e.size(); i++) {
-            Entry en = e.get(i);
-            if (en.small && i > 0 && !e.get(i - 1).small) { bp.setColor(0x26FFFFFF); c.drawRect(x + 40, ey + 2, x + w - 40, ey + 4, bp); ey += 14; }
-            float rh = en.small ? 48 : 64;
-            boolean sel = i == sideSel && open;
-            boolean cur = en.tab == v.tab && en.tab >= 0;
-            if (sel) {
-                dst.set(x + 16, ey, x + w - 16, ey + rh - 8);
-                bp.setColor(0x33000000); RectF s2 = new RectF(dst); s2.offset(0, 6); c.drawRoundRect(s2, 22, 22, bp);
-                bp.setColor(0xFFF1EEE8); c.drawRoundRect(dst, 22, 22, bp);
+        // four categories; the open one shows its entries
+        List<Cat> cs = cats();
+        int oc = Math.min(openCat(cs), cs.size() - 1);
+        if (oc != expC) { prevC = expC; expC = oc; expAt = now; }
+        float et = ease((now - expAt) / 220f); if (et < 1) anim = true;
+        float ey = y + 152;
+        for (int i = 0; i < cs.size(); i++) {
+            Cat cat = cs.get(i);
+            boolean fcFocus = open && fk == 2 && fc == i;
+            boolean isOpen = i == oc;
+            float cy = ey + CAT_H / 2;
+            if (fcFocus) {
+                dst.set(x + 18, ey + 4, x + w - 18, ey + CAT_H - 4);
+                bp.setColor(0x30000000); RectF s2 = new RectF(dst); s2.offset(0, 6); c.drawRoundRect(s2, 33, 33, bp);
+                bp.setColor(LIGHT); c.drawRoundRect(dst, 33, 33, bp);
             }
-            float cy = ey + (rh - 8) / 2, ix = x + 66;
-            int fg = sel ? 0xFF2B2F3A : 0xFFFFFFFF;
-            bp.setColor(sel ? 0x1A000000 : 0x26FFFFFF); c.drawCircle(ix, cy, en.small ? 18 : 24, bp);
-            icon(c, en.icon, ix, cy, en.small ? 0.7f : 0.9f, fg);
-            v.text(c, en.label, ix + (en.small ? 38 : 46), cy + (en.small ? 9 : 11), sel ? med : bold, en.small ? 25 : 31, fg, Paint.Align.LEFT);
-            if (cur && !sel) { bp.setColor(0xFFFFFFFF); c.drawCircle(x + w - 46, cy, 5, bp); }
-            ey += rh;
+            int fg = fcFocus ? DARK : isOpen ? 0xFFFFFFFF : 0xC8FFFFFF;
+            icon(c, cat.icon, x + 64, cy, 0.95f, fg);
+            v.text(c, cat.label, x + 104, cy + 11, isOpen || fcFocus ? bold : med, 31, fg, Paint.Align.LEFT);
+            if (!isOpen && !fcFocus) chevronDown(c, x + w - 52, cy, 0x66FFFFFF);
+            ey += CAT_H;
+            float g = i == expC ? et : i == prevC ? 1 - et : 0;           // how far this group is unfolded
+            if (g <= 0.001f) continue;
+            float bh = (cat.subs.size() * SUB_H + 10) * g;
+            c.save(); c.clipRect(x, ey, x + w, ey + bh);
+            float sy = ey + 2;
+            for (int j = 0; j < cat.subs.size(); j++) {
+                Entry en = cat.subs.get(j);
+                boolean sf = open && fk == 3 && fc == i && fs == j;
+                boolean active = (cat.label + "/" + en.label).equals(cur) && (en.tab < 0 || en.tab == v.tab);
+                if (sf) {
+                    dst.set(x + 70, sy + 3, x + w - 22, sy + SUB_H - 3);
+                    bp.setColor(LIGHT); c.drawRoundRect(dst, 23, 23, bp);
+                }
+                if (active && !sf) { bp.setColor(0xFFFFFFFF); c.drawCircle(x + 82, sy + SUB_H / 2, 4.5f, bp); }
+                int a = (int) (255 * g);
+                int col = sf ? DARK : active ? (a << 24) | 0xFFFFFF : (a * 0xB8 / 255) << 24 | 0xFFFFFF;
+                v.text(c, en.label, x + 100, sy + SUB_H / 2 + 9, sf || active ? med : reg, 26, col, Paint.Align.LEFT);
+                sy += SUB_H;
+            }
+            c.restore();
+            ey += bh;
         }
-        return t < 1;
+        return anim;
+    }
+
+    void chevronDown(Canvas c, float cx, float cy, int color) {
+        bp.setColor(color); bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(3f); bp.setStrokeCap(Paint.Cap.ROUND); bp.setStrokeJoin(Paint.Join.ROUND);
+        path.reset(); path.moveTo(cx - 7, cy - 3); path.lineTo(cx, cy + 4); path.lineTo(cx + 7, cy - 3); c.drawPath(path, bp);
+        bp.setStyle(Paint.Style.FILL); bp.setStrokeCap(Paint.Cap.BUTT);
     }
 
     /** Simple line icons drawn with the canvas (no image files, sharp at any resolution). */
@@ -417,6 +565,17 @@ final class Cinema {
         float u = 11 * s;
         path.reset();
         switch (id) {
+            case "discover":                                                  // compass
+                c.drawCircle(cx, cy, u, bp); bp.setStyle(Paint.Style.FILL);
+                path.moveTo(cx + u * 0.5f, cy - u * 0.5f); path.lineTo(cx + u * 0.12f, cy + u * 0.12f); path.lineTo(cx - u * 0.5f, cy + u * 0.5f); path.lineTo(cx - u * 0.12f, cy - u * 0.12f); path.close(); c.drawPath(path, bp); break;
+            case "watch":                                                     // screen with a play mark
+                dst.set(cx - u, cy - u * 0.72f, cx + u, cy + u * 0.62f); c.drawRoundRect(dst, 5, 5, bp); c.drawLine(cx - u * 0.4f, cy + u, cx + u * 0.4f, cy + u, bp);
+                bp.setStyle(Paint.Style.FILL); triangle(c, cx + u * 0.08f, cy - u * 0.05f, u * 0.32f, color); break;
+            case "library":                                                   // three standing books
+                c.drawLine(cx - u * 0.75f, cy - u, cx - u * 0.75f, cy + u, bp); c.drawLine(cx - u * 0.2f, cy - u, cx - u * 0.2f, cy + u, bp);
+                c.drawLine(cx + u * 0.25f, cy - u * 0.85f, cx + u * 0.85f, cy + u, bp); c.drawLine(cx - u, cy + u, cx + u, cy + u, bp); break;
+            case "me":                                                        // person
+                c.drawCircle(cx, cy - u * 0.42f, u * 0.45f, bp); dst.set(cx - u * 0.9f, cy + u * 0.15f, cx + u * 0.9f, cy + u * 1.9f); c.drawArc(dst, 200, 140, false, bp); break;
             case "search": c.drawCircle(cx - u * 0.25f, cy - u * 0.25f, u * 0.75f, bp); c.drawLine(cx + u * 0.3f, cy + u * 0.3f, cx + u, cy + u, bp); break;
             case "home": path.moveTo(cx - u, cy); path.lineTo(cx, cy - u); path.lineTo(cx + u, cy); path.moveTo(cx - u * 0.7f, cy - u * 0.2f); path.lineTo(cx - u * 0.7f, cy + u); path.lineTo(cx + u * 0.7f, cy + u); path.lineTo(cx + u * 0.7f, cy - u * 0.2f); c.drawPath(path, bp); break;
             case "tv": dst.set(cx - u, cy - u * 0.75f, cx + u, cy + u * 0.55f); c.drawRoundRect(dst, 4, 4, bp); c.drawLine(cx - u * 0.45f, cy + u, cx + u * 0.45f, cy + u, bp); break;
