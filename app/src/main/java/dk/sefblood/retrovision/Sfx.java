@@ -17,7 +17,10 @@ public final class Sfx {
                 int sr = 22050, n = sr * ms / 1000;
                 short[] b = new short[n];
                 Random r = new Random();
-                for (int i = 0; i < n; i++) b[i] = (short) ((r.nextFloat() * 2 - 1) * 5000 * (1f - (float) i / n));
+                for (int i = 0; i < n; i++) {                       // soft two-note station chime instead of hiss
+                    double f = i < n / 2 ? 880 : 1318.5, env = Math.sin(Math.PI * (i % (n / 2)) / (n / 2.0));
+                    b[i] = (short) (Math.sin(2 * Math.PI * f * i / sr) * 1800 * env);
+                }
                 AudioTrack t = new AudioTrack(AudioManager.STREAM_MUSIC, sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, n * 2, AudioTrack.MODE_STATIC);
                 t.write(b, 0, n);
                 t.play();

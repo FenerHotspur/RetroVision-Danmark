@@ -261,9 +261,9 @@ public class RetroView extends View {
     }
 
     void buildBg(int w, int h) {
-        bg = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+        bg = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bg);
-        Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint g = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
         g.setShader(new LinearGradient(0, 0, 0, h, th.bgTop, th.bgBot, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, g);
         g.setShader(new RadialGradient(w * 0.25f, h * 0.1f, w * 0.6f, th.glowA, 0x00000000, Shader.TileMode.CLAMP));
@@ -784,9 +784,14 @@ public class RetroView extends View {
         return anim;
     }
 
+    static int lighten(int c, float k) { int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return 0xFF000000 | ((int) (r + (255 - r) * k)) << 16 | ((int) (g + (255 - g) * k)) << 8 | (int) (b + (255 - b) * k); }
+    static int darken(int c, float k) { int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return 0xFF000000 | ((int) (r * (1 - k))) << 16 | ((int) (g * (1 - k))) << 8 | (int) (b * (1 - k)); }
+
     void focusFrame(Canvas c, float x, float y, float w, float h) {
         p.setShader(null); p.setStyle(Paint.Style.STROKE);
-        rf.set(x - 8, y - 8, x + w + 8, y + h + 8); p.setStrokeWidth(14); p.setColor(0x40E8B04A); c.drawRoundRect(rf, 12, 12, p);
+        rf.set(x - 14, y - 14, x + w + 14, y + h + 14); p.setStrokeWidth(10); p.setColor((GOLD & 0x00FFFFFF) | 0x18000000); c.drawRoundRect(rf, 16, 16, p);   // soft outer bloom
+        rf.set(x - 8, y - 8, x + w + 8, y + h + 8); p.setStrokeWidth(14); p.setColor((GOLD & 0x00FFFFFF) | 0x40000000); c.drawRoundRect(rf, 12, 12, p);
+        rf.set(x + 3, y + 3, x + w - 3, y + h - 3); p.setStrokeWidth(1.5f); p.setColor(0x55FFFFFF); c.drawRoundRect(rf, 4, 4, p);                                 // inner glint
         rf.set(x, y, x + w, y + h); p.setStrokeWidth(4); p.setColor(GOLD); c.drawRoundRect(rf, 5, 5, p);
         p.setStyle(Paint.Style.FILL);
     }
@@ -1307,9 +1312,16 @@ public class RetroView extends View {
             float bw = tp.measureText(s) + 64;
             rf.set(bx, by, bx + bw, by + 64);
             boolean f = i == ovFocus;
-            p.setColor(f ? GOLD : 0xFF18212F); c.drawRoundRect(rf, 14, 14, p);
+            float lift = f ? 3 : 0;                                         // a physical key: shadow, bevel, lift when focused
+            rf.offset(0, -lift);
+            p.setShader(null);
+            if (f) { for (int g = 3; g >= 1; g--) { rf.inset(-g * 4, -g * 4); p.setColor((GOLD & 0x00FFFFFF) | (0x14 << 24)); c.drawRoundRect(rf, 14 + g * 4, 14 + g * 4, p); rf.inset(g * 4, g * 4); } }
+            rf.offset(0, 6 + lift); p.setColor(0x88000000); c.drawRoundRect(rf, 14, 14, p); rf.offset(0, -6 - lift);
+            int top = f ? lighten(GOLD, 0.28f) : 0xFF26324A, bot = f ? darken(GOLD, 0.22f) : 0xFF101723;
+            p.setShader(new LinearGradient(0, rf.top, 0, rf.bottom, top, bot, Shader.TileMode.CLAMP)); c.drawRoundRect(rf, 14, 14, p); p.setShader(null);
+            p.setColor(f ? 0x66FFFFFF : 0x22FFFFFF); c.drawRect(rf.left + 14, rf.top + 2, rf.right - 14, rf.top + 4, p);   // top highlight
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(f ? 0xFFFFE7B0 : STROKE); c.drawRoundRect(rf, 14, 14, p); p.setStyle(Paint.Style.FILL);
-            text(c, s, rf.centerX(), by + 42, condB, 26, f ? 0xFF15100A : TXT, Paint.Align.CENTER);
+            text(c, s, rf.centerX(), rf.top + 42, condB, 26, f ? 0xFF15100A : TXT, Paint.Align.CENTER);
             tp.setTypeface(condB); tp.setTextSize(26);
             bx += bw + 20;
         }

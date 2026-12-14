@@ -687,7 +687,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
         void reset() { loading = true; buffering = false; error = false; errText = ""; show(); }
         void show() { shownAt = SystemClock.uptimeMillis(); invalidate(); }
-        void zap() { zapAt = SystemClock.uptimeMillis(); staticUntil = zapAt + 350; }
+        void zap() { zapAt = SystemClock.uptimeMillis(); staticUntil = zapAt + 900; }   // colour-bar ident instead of static
         void flash(String s) { flashText = s; flashAt = SystemClock.uptimeMillis(); invalidate(); }
         void fail(String why) { error = true; loading = false; buffering = false; errText = why; show(); }
 
@@ -707,19 +707,17 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             c.save();
             if (offAir) drawTestCard(c, W, H);
             else if (interlude && !adMode) { p.setColor(0xFF0A0F18); c.drawRect(0, 0, W, H, p); }
-            boolean infIdent = inf && !error && !zapping && (trans || !prepared);
-            if (error || now < staticUntil || (inf && zapping && !prepared)) {
-                for (int i = 0; i < px.length; i++) { int g = rnd.nextInt(200); px[i] = 0xFF000000 | g << 16 | g << 8 | g; }
-                noise.setPixels(px, 0, 192, 0, 0, 192, 108);
-                dst.set(0, 0, (int) W, (int) H);
-                c.drawBitmap(noise, null, dst, null);
-                anim = true;
-            }
+            boolean infIdent = inf && !error && (trans || !prepared);
+            boolean bars = !error && !inf && now < staticUntil;
+            if (error) { p.setShader(null); p.setColor(0xFF06090F); c.drawRect(0, 0, W, H, p); }
             if (mode43 || Store.crt()) { c.drawRect(0, 0, W, H, scan); if (vig != null) c.drawRect(0, 0, W, H, vig); }
             c.scale(k, k);
             float w = W / k;
             if (infIdent) {
                 drawInfIdent(c, w, now);
+                anim = true;
+            } else if (bars) {
+                drawZapBars(c, w, now);
                 anim = true;
             } else if (offAir) {
                 rf.set(w / 2 - 470, 700, w / 2 + 470, 960);
@@ -870,7 +868,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (shutAt > 0) drawOff(c, w, now);
             c.restore();
             if (shutAt > 0) { postInvalidateOnAnimation(); return; }
-            if (anim) postInvalidateDelayed(error || now < staticUntil ? 66 : 120);
+            if (anim) postInvalidateDelayed(bars || infIdent ? 16 : 120);
         }
 
         String segLine(Endless.Seg s) {
@@ -884,14 +882,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         /** Endless TV station ident: test-card bars, the RetroVision mark and what is coming up. */
         void drawInfIdent(Canvas c, float w, long now) {
             p.setShader(null); p.setColor(0xFF06090F); c.drawRect(0, 0, w, 1080, p);
-            int[] bars = {0xFFC0C0C0, 0xFFC0C000, 0xFF00C0C0, 0xFF00C000, 0xFFC000C0, 0xFFC00000, 0xFF0000C0};
-            float t = (now % 3000) / 3000f, bw = 56;
-            for (int i = 0; i < 7; i++) {
-                float a = (float) (0.55 + 0.45 * Math.sin((t + i / 7f) * Math.PI * 2));
-                p.setColor(bars[i]); p.setAlpha((int) (255 * a));
-                c.drawRect(w / 2 - 196 + i * bw, 290, w / 2 - 196 + (i + 1) * bw - 5, 410, p);
-            }
-            p.setAlpha(255);
+            drawBars(c, w / 2, 350, 56, 120, now);
             text(c, "RETROVISION", w / 2, 540, serif, 104, 0xFFF3E6C8, Paint.Align.CENTER);
             boolean ytc = "ytch".equals(cur.kind);
             text(c, ytc ? cur.title.toUpperCase(Locale.ROOT) : "∞   E N D E L Ø S   T V", w / 2, 600, condB, 36, 0xFFE8B04A, Paint.Align.CENTER);
@@ -906,6 +897,36 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 text(c, segLine(n), w / 2, 815, cond, 26, 0xFF8C94A3, Paint.Align.CENTER);
             }
             text(c, new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date()), w / 2, 950, condB, 44, 0xFF4CE07A, Paint.Align.CENTER);
+        }
+
+        final int[] BARS = {0xFFC0C0C0, 0xFFC0C000, 0xFF00C0C0, 0xFF00C000, 0xFFC000C0, 0xFFC00000, 0xFF0000C0};
+
+        /** The seven test-card bars: they rise in one after another, then breathe, with a light sweeping across. */
+        void drawBars(Canvas c, float cx, float cy, float bw, float bh, long now) {
+            long t0 = now - Math.max(zapAt, transAt);
+            float t = (now % 3000) / 3000f, x0 = cx - bw * 3.5f;
+            for (int i = 0; i < 7; i++) {
+                float e = Math.max(0, Math.min(1, (t0 - i * 55) / 280f));
+                e = 1 - (1 - e) * (1 - e) * (1 - e);                          // ease out
+                float a = (float) (0.62 + 0.38 * Math.sin((t + i / 7f) * Math.PI * 2));
+                float hh = bh * e;
+                p.setColor(BARS[i]); p.setAlpha((int) (255 * a * e));
+                c.drawRect(x0 + i * bw, cy - hh / 2, x0 + (i + 1) * bw - 5, cy + hh / 2, p);
+            }
+            float sx = x0 - 60 + ((now % 2200) / 2200f) * (bw * 7 + 120);       // soft light sweep
+            p.setShader(new LinearGradient(sx - 40, 0, sx + 40, 0, new int[]{0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
+            p.setAlpha(255); c.drawRect(Math.max(x0, sx - 40), cy - bh / 2, Math.min(x0 + bw * 7 - 5, sx + 40), cy + bh / 2, p);
+            p.setShader(null); p.setAlpha(255);
+        }
+
+        /** Channel change: the colour bars and the station name instead of static. */
+        void drawZapBars(Canvas c, float w, long now) {
+            float a = Math.min(1f, (staticUntil - now) / 220f);
+            p.setShader(null); p.setColor(0xFF06090F); p.setAlpha((int) (255 * Math.max(0.0f, a))); c.drawRect(0, 0, w, 1080, p); p.setAlpha(255);
+            drawBars(c, w / 2, 430, 64, 140, now);
+            text(c, "RETROVISION", w / 2, 610, serif, 92, 0xFFF3E6C8, Paint.Align.CENTER);
+            String ch = (cur.num > 0 ? cur.num + "  ·  " : "") + cur.title.toUpperCase(Locale.ROOT);
+            text(c, ch, w / 2, 670, condB, 34, 0xFFE8B04A, Paint.Align.CENTER);
         }
 
         /** VHS-style programme identification, bottom left, for the first seconds of every segment. */

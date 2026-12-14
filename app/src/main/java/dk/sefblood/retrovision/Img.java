@@ -39,7 +39,7 @@ public final class Img {
                 o.inJustDecodeBounds = true;
                 BitmapFactory.decodeByteArray(d, 0, d.length, o);
                 int s = 1;
-                while (o.outWidth / (s * 2) >= 480) s *= 2;
+                while (o.outWidth / (s * 2) >= 960) s *= 2;                  // keep hero art sharp on big screens
                 BitmapFactory.Options o2 = new BitmapFactory.Options();
                 o2.inSampleSize = s;
                 Bitmap bm = BitmapFactory.decodeByteArray(d, 0, d.length, o2);
