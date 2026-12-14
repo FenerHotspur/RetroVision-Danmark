@@ -153,7 +153,7 @@ input{width:82%;padding:13px;border-radius:12px;border:1px solid #2b3547;backgro
 <div class="row"><button data-k="4">Tilbage</button><button data-k="82">Menu</button><button data-k="85">&#9654;&#10074;&#10074;</button></div>
 <div class="row"><button data-k="166">Kanal +</button><button data-k="167">Kanal &minus;</button></div>
 <div class="row"><button class="c" style="background:#e5483b" data-k="183"></button><button class="c" style="background:#4caf6a" data-k="184"></button><button class="c" style="background:#e8c33a" data-k="185"></button><button class="c" style="background:#3d7be0" data-k="186"></button></div>
-<input id="q" placeholder="Tekst eller adresse&hellip;"><div class="row t"><button data-m="search">S&oslash;g i VHS</button><button data-m="m3u">S&aelig;t M3U</button><button data-m="epg">S&aelig;t TV-guide</button></div>
+<input id="q" placeholder="Tekst eller adresse&hellip;"><div class="row t"><button data-m="search">S&oslash;g i VHS</button><button data-m="m3u">S&aelig;t M3U</button><button data-m="epg">S&aelig;t TV-guide</button><button data-m="ytkey">YouTube-n&oslash;gle</button></div>
 <script>
 document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>fetch('/k?c='+b.dataset.k));
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const v=document.getElementById('q').value.trim();if(!v)return;

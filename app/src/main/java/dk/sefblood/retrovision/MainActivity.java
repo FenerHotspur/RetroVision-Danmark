@@ -25,6 +25,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +57,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Store.init(this);
+        YtApi.dir = getCacheDir();
         for (int i = 0; i < data.length; i++) data[i] = new ArrayList<>();
         v = new RetroView(this, this);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
@@ -390,7 +392,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 l.add(async(t, "RetroVision-kanaler", false, this::rvChannels, "Kanalerne kunne ikke planlægges"));
                 if (!Store.kid()) l.add(endlessRow());
                 if (Plex.configured() && !Store.kid()) l.add(async(t, "Plex TV · dine film og serier døgnet rundt", false, PlexTV::channels, "Ingen film- eller TV-biblioteker på din Plex"));
-                if (!Store.kid() && Store.flag("dktv", true)) l.add(async(t, "DANISH TV · danske YouTube-kanaler døgnet rundt", false, DanishTV::channels, "DANISH TV kunne ikke hentes fra YouTube lige nu"));
+                if (!Store.kid() && Store.flag("dktv", true)) l.add(async(t, "DANISH TV · danske YouTube-kanaler døgnet rundt", false, () -> { List<Item> ch = DanishTV.channels(); if (YtApi.on()) ch.addAll(YtApi.channels()); return ch; }, "DANISH TV kunne ikke hentes fra YouTube lige nu"));
                 l.add(asyncRows(t, "Kanaler", this::liveRows));
                 Row src = new Row("Guide & kilde");
                 src.items.add(Item.action("guide", "TV-guide", "Programoversigt", "▦"));
@@ -457,6 +459,22 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 yt.items.add(Item.action("yt:https://www.youtube.com/results?search_query=dansk+80er+musik", "Dansk 80'er-musik", "Søgning på YouTube", "♫"));
                 l.add(yt);
                 break;
+            case T_DKYT: {
+                Row top = new Row(YtApi.on() ? "DK YOUTUBE · endeløse kanaler" : "DK YOUTUBE · automatisk opdagelse");
+                if (YtApi.on()) top.items.addAll(YtApi.channels());
+                top.items.add(Item.action("yt_key", YtApi.on() ? "YouTube-nøgle: aktiv" : "Tilføj YouTube-nøgle", YtApi.on() ? "Skift eller fjern nøglen" : "Gratis · låser op for Trending DK og 10 kategorier", "▶"));
+                top.items.add(Item.action("yt_add", "Tilføj dansk kanal", Store.found().size() + " kanaler opdaget · " + Store.ytUser().size() + " egne", "+"));
+                l.add(top);
+                if (YtApi.on()) {
+                    for (String[] c : YtApi.CATS) { final String id = c[0]; l.add(async(t, c[1], false, () -> YtApi.list(id), "Intet fundet lige nu")); }
+                    l.add(async(t, "Nye danske stemmer · mindre kanaler", false, () -> YtApi.list("rising"), "Ingen nye kanaler endnu"));
+                }
+                for (String th : DanishTV.THEMES) {
+                    final String x = th;
+                    l.add(async(t, th + " · danske kanaler", false, () -> { List<Item> p = DanishTV.pool(x); Collections.shuffle(p); return p; }, "Ingen videoer her endnu"));
+                }
+                break;
+            }
             case T_KIDS:
                 if (Plex.configured()) l.add(asyncRows(t, "Børn · fra din Plex", Plex::kidsShelves));
                 l.add(async(t, "Tegnefilm", false, arch("collection:classic_cartoons", "downloads desc", 40, "Tegnefilm", false), "Ingen tegnefilm"));
@@ -497,7 +515,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.11", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.12", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -620,6 +638,13 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 else if (!it.action.isEmpty()) doAction(it.action);
                 break;
             case "action": doAction(it.action); break;
+            case "yt": {                                                   // one Danish video; its channel carries on with more like it
+                Endless.once = it;
+                String mode = it.url.startsWith("yt:") ? it.url : "yt:" + it.group;
+                Item ch = DanishTV.chan(mode, "DK YOUTUBE · " + it.group, 619, it.studio, it.img);
+                play(single(ch), 0);
+                break;
+            }
             case "local": play(single(it), 0); break;
             case "rvch": {
                 Row r = v.curRow();
@@ -814,6 +839,15 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 v.toast("Tema: " + Theme.ALL[id].name);
                 break;
             }
+            case "yt_key":
+                input("YouTube API-nøgle", "Gratis nøgle fra console.cloud.google.com (YouTube Data API v3) · tom = fjern", "", val -> {
+                    String k = val.trim();
+                    if (!k.isEmpty() && !k.startsWith("AIza")) { v.toast("Det ligner ikke en YouTube API-nøgle (begynder med AIza…)"); return; }
+                    Store.setYtKey(k); YtApi.mem.clear();
+                    loaded[T_DKYT] = false; loaded[T_LIVE] = false; load(T_DKYT);
+                    v.toast(k.isEmpty() ? "YouTube-nøgle fjernet" : "Nøgle gemt · henter dansk YouTube…");
+                });
+                break;
             case "yt_clear": Store.clearYtUser(); loaded[T_LIVE] = false; v.toast("Egne YouTube-kanaler fjernet"); load(T_SET); break;
             case "endless_reset": Store.clearRecent(); Store.clearBadCodecs(); Endless.forget(this); v.toast("Endeløs TV nulstillet · Plex scannes ved næste start"); break;
             case "tvhome": TvHome.lastRun = 0; Net.IO.execute(() -> { try { TvHome.update(this, rvChannels(), Store.resumeList()); } catch (Exception ignored) { } h.post(() -> { v.toast("Android TV-hjem: " + TvHome.status); load(T_SET); }); }); break;
@@ -1188,6 +1222,11 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             case "m3u":
                 if (Store.kid()) return;
                 Store.setM3u(val); load(T_LIVE); v.toast("Playliste fra telefonen gemt");
+                break;
+            case "ytkey":
+                if (Store.kid()) return;
+                Store.setYtKey(val); YtApi.mem.clear(); loaded[T_DKYT] = false; loaded[T_LIVE] = false;
+                v.setTab(T_DKYT); load(T_DKYT); v.toast("YouTube-nøgle fra telefonen gemt");
                 break;
             case "epg":
                 if (Store.kid()) return;

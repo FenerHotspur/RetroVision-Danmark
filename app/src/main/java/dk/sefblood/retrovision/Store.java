@@ -174,6 +174,25 @@ public final class Store {
     public static void setTheme(int t) { sp.edit().putInt("theme", t).apply(); }
 
     /** The last things endless TV showed, newest first, so it does not repeat itself. */
+    /** The viewer's own YouTube Data API key (free from Google Cloud); empty = discovery off. */
+    public static String ytKey() { return s("ytkey", "").trim(); }
+    public static void setYtKey(String k) { put("ytkey", k == null ? "" : k.trim()); }
+
+    /** Danish channels the discovery has come across: "id\tname", newest first, at most 400. */
+    public static synchronized List<String[]> found() {
+        JSONArray a = arr("ytfound");
+        List<String[]> l = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) { String[] p = a.optString(i).split("\t", 2); if (p.length == 2) l.add(p); }
+        return l;
+    }
+    public static synchronized void addFound(java.util.Collection<String> chans) {
+        JSONArray a = arr("ytfound"), b = new JSONArray();
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (String c : chans) if (ids.add(c.split("\t", 2)[0])) b.put(c);
+        for (int i = 0; i < a.length() && b.length() < 400; i++) if (ids.add(a.optString(i).split("\t", 2)[0])) b.put(a.optString(i));
+        put("ytfound", b);
+    }
+
     public static List<String> recent() {
         JSONArray a = arr("ehist");
         List<String> l = new ArrayList<>();

@@ -26,7 +26,7 @@ public final class DanishTV {
             {"UCLxs4arZs46ZBsZ6VvDRkTw", "Nyheder & aktuelt", "TV 2 Kosmopol"},
             {"UChiwp58EZ4UKYIB9WfcKltg", "Nyheder & aktuelt", "TV 2 Fyn"},
     };
-    public static final String[] THEMES = {"Kultur & historie", "Viden & teknologi", "Rejser & Danmark", "Nyheder & aktuelt", "Underholdning & interviews", "Mine kanaler"};
+    public static final String[] THEMES = {"Kultur & historie", "Viden & teknologi", "Rejser & Danmark", "Nyheder & aktuelt", "Underholdning & interviews", "Opdaget på YouTube", "Mine kanaler"};
     static final long TTL = 3 * 3_600_000L;
     static final Map<String, List<Item>> feeds = Collections.synchronizedMap(new HashMap<>());
     static final Map<String, Long> fetched = Collections.synchronizedMap(new HashMap<>());
@@ -46,6 +46,9 @@ public final class DanishTV {
             for (String[] b : BUILTIN) dup |= b[0].equals(u[0]);
             if (!dup) l.add(u);
         }
+        List<String[]> f = new ArrayList<>(Store.found());                    // channels the discovery found: a different 20 each day
+        Collections.shuffle(f, new java.util.Random(System.currentTimeMillis() / 86_400_000L));
+        for (int i = 0; i < f.size() && i < 20; i++) l.add(new String[]{f.get(i)[0], "Opdaget på YouTube", f.get(i)[1]});
         return l;
     }
 

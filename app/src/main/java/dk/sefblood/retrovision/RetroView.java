@@ -52,9 +52,9 @@ public class RetroView extends View {
         public Row(String t) { title = t; }
     }
 
-    public static final String[] TABS = {"NU", "LIVE TV", "VHS-BUTIK", "FILM", "SERIER", "MUSIK", "DOKUMENTAR", "ARKIV", "FAVORITTER", "INDSTILLINGER", "BØRNE-TV"};
-    public static final int T_NOW = 0, T_LIVE = 1, T_VHS = 2, T_FILM = 3, T_SERIES = 4, T_MUSIC = 5, T_DOC = 6, T_ARCH = 7, T_FAV = 8, T_SET = 9, T_KIDS = 10;
-    public static final int[] ADULT = {0, 1, 2, 3, 4, 10, 5, 6, 7, 8, 9}, KIDS = {T_NOW, T_KIDS, T_FAV};
+    public static final String[] TABS = {"NU", "LIVE TV", "VHS-BUTIK", "FILM", "SERIER", "MUSIK", "DOKUMENTAR", "ARKIV", "FAVORITTER", "INDSTILLINGER", "BØRNE-TV", "DK YOUTUBE"};
+    public static final int T_NOW = 0, T_LIVE = 1, T_VHS = 2, T_FILM = 3, T_SERIES = 4, T_MUSIC = 5, T_DOC = 6, T_ARCH = 7, T_FAV = 8, T_SET = 9, T_KIDS = 10, T_DKYT = 11;
+    public static final int[] ADULT = {0, 1, 2, 3, 4, 11, 10, 5, 6, 7, 8, 9}, KIDS = {T_NOW, T_KIDS, T_FAV};
     static final long SAVER_MS = 5 * 60_000L;
     static final int W = 1920, H = 1080;
     static int GOLD = 0xFFE8B04A, CREAM = 0xFFF3E6C8, TXT = 0xFFE6E0D2, DIM = 0xFF8C94A3, STROKE = 0xFF2B3547;

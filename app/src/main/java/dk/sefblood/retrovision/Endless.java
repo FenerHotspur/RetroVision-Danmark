@@ -87,9 +87,23 @@ public final class Endless {
      * Next segment for a channel. mode: "all" (Plex, plus Danish YouTube when that is switched on),
      * "plex", "yt:all" or "yt:<theme>".
      */
+    /** A single video chosen by the viewer; its channel carries on with similar ones after it. */
+    public static volatile Item once;
+
     public static Seg next(Context c, String mode) throws Exception {
         boolean ytOnly = mode.startsWith("yt:");
         if (!ytOnly) return mixed(c);
+        if (once != null) {                                                // the video picked in DK YOUTUBE, from the start
+            Seg s = ytSeg(once); once = null;
+            s.frac = 0; s.len = 6 * 3_600_000L;
+            Store.pushRecent(s.it.key());
+            return s;
+        }
+        if (mode.startsWith("yt:@")) {                                      // a discovery category
+            Seg s = ytSeg(YtApi.pick(mode.substring(4)));
+            Store.pushRecent(s.it.key());
+            return s;
+        }
         List<Item> yt = DanishTV.pool("yt:all".equals(mode) ? null : mode.substring(3));
         if (yt.isEmpty()) throw new Exception("DANISH TV kunne ikke hentes fra YouTube");
         Seg s = ytSeg(pick(yt));
@@ -141,6 +155,7 @@ public final class Endless {
         switch (which) {
             case "yt": {
                 List<Item> yt = DanishTV.pool(null);
+                yt.addAll(YtApi.cachedAll());
                 return yt.isEmpty() ? null : ytSeg(pick(yt));
             }
             case "live": {

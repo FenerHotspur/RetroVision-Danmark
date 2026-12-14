@@ -7,8 +7,8 @@ android {
         applicationId 'dk.sefblood.retrovision'
         minSdk 24
         targetSdk 34
-        versionCode 15
-        versionName '1.11'
+        versionCode 16
+        versionName '1.12'
     }
     buildTypes {
         release {
