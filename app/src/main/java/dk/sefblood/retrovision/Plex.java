@@ -55,11 +55,11 @@ public final class Plex {
             Item it = toItem(m, group);
             if (it == null) continue;
             if (vhs) {
-                if (!"movie".equals(it.plexType)) continue;
+                if (!"movie".equals(it.plexType) && !"show".equals(it.plexType)) continue;
                 it.vhs = true;
                 String th = m.optString("thumb"), art = m.optString("art");
                 if (!th.isEmpty()) it.img = photo(th, 360, 540);
-                if (!art.isEmpty()) it.art = photo(art, 960, 540);
+                if (!art.isEmpty()) it.art = photo(art, 1280, 720);
             }
             l.add(it);
         }

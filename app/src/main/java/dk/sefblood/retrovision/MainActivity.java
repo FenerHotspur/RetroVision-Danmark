@@ -397,6 +397,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 l.add(src);
                 break;
             case T_VHS: {
+                if (Plex.configured() && !Store.kid()) l.add(asyncRows(t, "Fra din Plex", this::plexShelves));
                 Row shop = new Row("Butikken");
                 shop.items.add(Item.action("search_vhs", "Søg i butikken", "Find en titel", "⌕"));
                 shop.items.add(Item.action("about_vhs", "Sådan lejer du", "Gratis · 48 timer", "?"));
@@ -408,7 +409,6 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 if (!gone.isEmpty()) v.toast("'" + gone.get(0) + "' blev afleveret efter 48 t · bøde: 0 kr. (vi er flinke)");
                 rent.vhs = !Store.rentals().isEmpty();
                 l.add(rent);
-                if (Plex.configured()) l.add(asyncRows(t, "Fra din Plex", this::plexShelves));
                 l.add(async(t, "Gys & science fiction", true, arch("collection:SciFi_Horror", "downloads desc", 40, "Gys & Sci-Fi", true), "Hylden er tom"));
                 l.add(async(t, "Film noir", true, arch("collection:Film_Noir", "downloads desc", 40, "Film noir", true), "Hylden er tom"));
                 l.add(async(t, "Komedie", true, arch("collection:Comedy_Films", "downloads desc", 40, "Komedie", true), "Hylden er tom"));
@@ -493,7 +493,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.9.2", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.9.3", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -555,19 +555,31 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     }
 
     /** The user's own Plex films as tapes: one shelf with the newest, then the whole collection A–Å. */
+    /** Plex in the video store: newest films and series face-out on the top shelf, then each library A–Å on spines. */
     List<Row> plexShelves() throws Exception {
-        List<Row> out = new ArrayList<>();
+        List<Row> out = new ArrayList<>(), libs = new ArrayList<>();
+        List<List<Item>> fresh = new ArrayList<>();
         int n = 0;
         for (String[] s : Plex.sections()) {
-            if (!"movie".equals(s[2]) || n++ >= 3) continue;
-            String base = "/library/sections/" + s[0] + "/all?type=1&X-Plex-Container-Start=0&X-Plex-Container-Size=";
-            List<Item> fresh = Plex.items(base + "40&sort=addedAt:desc", "Plex · " + s[1], true);
-            if (fresh.isEmpty()) continue;
-            Row r = new Row("Nyt på hylden · " + s[1] + " (Plex)"); r.vhs = true; r.items.addAll(fresh); out.add(r);
-            List<Item> all = Plex.items(base + "150&sort=titleSort", "Plex · " + s[1], true);
-            if (all.size() > fresh.size()) { Row a = new Row(s[1] + " A–Å (Plex)"); a.vhs = true; a.items.addAll(all); out.add(a); }
+            boolean show = "show".equals(s[2]);
+            if ((!"movie".equals(s[2]) && !show) || n++ >= 4) continue;
+            String base = "/library/sections/" + s[0] + "/all?type=" + (show ? 2 : 1) + "&X-Plex-Container-Start=0&X-Plex-Container-Size=";
+            List<Item> nw = Plex.items(base + "24&sort=addedAt:desc", "Plex · " + s[1], true);
+            if (nw.isEmpty()) continue;
+            fresh.add(nw);
+            List<Item> all = Plex.items(base + "200&sort=titleSort", "Plex · " + s[1], true);
+            if (!all.isEmpty()) { Row a = new Row(s[1] + " A–Å (Plex)"); a.vhs = true; a.items.addAll(all); libs.add(a); }
         }
-        if (out.isEmpty()) { Row e = new Row("Fra din Plex"); e.items.add(Item.msg("Ingen film på din Plex-server", "", "")); out.add(e); }
+        Row top = new Row("Nyt i videobutikken · fra din Plex");
+        top.vhs = true; top.face = true;
+        for (int i = 0; top.items.size() < 40; i++) {                     // films and series taking turns
+            boolean any = false;
+            for (List<Item> l : fresh) if (i < l.size()) { top.items.add(l.get(i)); any = true; }
+            if (!any) break;
+        }
+        if (!top.items.isEmpty()) out.add(top);
+        out.addAll(libs);
+        if (out.isEmpty()) { Row e = new Row("Fra din Plex"); e.items.add(Item.msg("Ingen film eller serier på din Plex-server", "", "")); out.add(e); }
         return out;
     }
 
@@ -646,8 +658,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 else play(single(it), 0);
                 break;
             case "plex":
-                if ("show".equals(it.plexType)) episodes(it);
-                else if (it.vhs && Store.rentLeft(it) <= 0) onDetails(it);
+                if (it.vhs && Store.rentLeft(it) <= 0) onDetails(it);
+                else if ("show".equals(it.plexType)) episodes(it);
                 else play(single(it), 0);
                 break;
         }
@@ -714,7 +726,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override public void onButton(String b, Item it) {
         switch (b) {
             case "LUK": v.closeOverlay(); break;
-            case "AFSPIL": case "SE KANAL": v.closeOverlay(); if (it.vhs) play(single(it), 0); else onActivate(it); break;
+            case "AFSPIL": case "SE KANAL": v.closeOverlay(); if (it.vhs && "show".equals(it.plexType)) episodes(it); else if (it.vhs) play(single(it), 0); else onActivate(it); break;
             case "START FORFRA": v.closeOverlay(); Store.clearResume(it); it.offset = 0; play(single(it), 0); break;
             case "EPISODER": v.closeOverlay(); episodes(it); break;
             case "LEJ BÅNDET":

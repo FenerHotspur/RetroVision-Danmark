@@ -161,6 +161,10 @@ public final class Store {
     }
     public static void clearBadCodecs() { sp.edit().remove("badvc").apply(); }
 
+    /** Wikipedia poster per archive film: "" = looked up, none found; null = not looked up yet. */
+    public static String posterFor(String id) { return sp.contains("wp2_" + id) ? sp.getString("wp2_" + id, "") : null; }
+    public static void setPoster(String id, String url) { sp.edit().putString("wp2_" + id, url).apply(); }
+
     public static int theme() { return sp.getInt("theme", 0); }
     public static void setTheme(int t) { sp.edit().putInt("theme", t).apply(); }
 

@@ -46,7 +46,7 @@ public class RetroView extends View {
 
     public static class Row {
         public final String title;
-        public boolean vhs;
+        public boolean vhs, face;      // face: covers turned out, like the new-releases wall in a rental store
         public final List<Item> items = new ArrayList<>();
         int col; float sx;
         public Row(String t) { title = t; }
@@ -713,7 +713,7 @@ public class RetroView extends View {
         float top = y + 46, bottom = top + TH;
         shade(wallSh, 0, top - 10); c.drawRect(0, top - 10, W, bottom + 2, shelfP);
         float off = 0;
-        for (int j = 0; j < r.col && j < r.items.size(); j++) off += (r.items.get(j).tape() || "arch".equals(r.items.get(j).kind) ? SP : CV) + GAP;
+        for (int j = 0; j < r.col && j < r.items.size(); j++) off += (!r.face && (r.items.get(j).tape() || "arch".equals(r.items.get(j).kind)) ? SP : CV) + (r.face ? 22 : GAP);
         float tsx = Math.max(0, off - 560);
         r.sx += (tsx - r.sx) * 0.3f;
         if (Math.abs(tsx - r.sx) > 0.6f) anim = true; else r.sx = tsx;
@@ -722,9 +722,15 @@ public class RetroView extends View {
             Item it = r.items.get(j);
             boolean tape = it.tape() || "arch".equals(it.kind);
             boolean foc = rowFocus && j == r.col;
-            float w = !tape ? CV : foc ? SP + (CV - SP) * fa : SP;
+            float w = !tape || r.face ? CV : foc ? SP + (CV - SP) * fa : SP;
             if (x + w >= 0) {
-                if (!tape) {
+                if (r.face && tape) {                                  // covers face out, standing on the shelf
+                    float lift = foc ? 8 * fa : 0;
+                    p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0x77000000);
+                    rf.set(x + 4, bottom - 4, x + w + 8, bottom + 5); c.drawRoundRect(rf, 6, 6, p);
+                    drawTape(c, it, x, top - lift, CV, TH);
+                    if (foc) focusFrame(c, x, top - lift, w, TH);
+                } else if (!tape) {
                     drawImage(c, it, x, top, CV, TH, 6, false);
                     if (foc) focusFrame(c, x, top, CV, TH);
                 } else if (foc) {
@@ -739,7 +745,7 @@ public class RetroView extends View {
                     focusFrame(c, x, top - lift, w, TH);
                 } else drawSpine(c, it, x, top, SP, TH);
             }
-            x += w + GAP;
+            x += w + (r.face ? 22 : GAP);
         }
         shade(aoSh, 0, bottom - 46); c.drawRect(0, bottom - 46, W, bottom, shelfP);
         shade(lightSh, 0, top - 10); c.drawRect(0, top - 10, W, top + 140, shelfP);
@@ -835,6 +841,9 @@ public class RetroView extends View {
     /** Front of the VHS box: studio band, cover art, retro title block, format strip, sheen and shelf wear. */
     void drawTape(Canvas c, Item it, float x, float y, float w, float h) {
         if ("plex".equals(it.kind) && it.vhs) { drawPosterTape(c, it, x, y, w, h); return; }
+        Posters.apply(it, this);
+        String wp = Posters.mem.get(it.id);
+        if (wp != null && !wp.isEmpty()) { drawPosterTape(c, it, x, y, w, h); return; }   // the film's real poster
         if (!"arch".equals(it.kind)) { drawImage(c, it, x, y, w, h, 6, false); return; }
         shelfShaders();
         int hs = Math.abs(it.id.hashCode());
@@ -917,8 +926,21 @@ public class RetroView extends View {
         float ix = x + m, iy = y + m, iw = w - 2 * m, ih = h - 2 * m - strip;
         cur = c;
         Bitmap b = Img.get(it.img, this);
-        if (b != null) centerCrop(b, ix, iy, iw, ih, 0, false);
-        else {                                                        // poster still loading: a plain box with the title
+        if (b != null) {                                              // the whole poster, never cropped or stretched
+            String T = it.title.toUpperCase(DA);                        // printed title block below the artwork
+            float ts = 15 * k;
+            tp.setTypeface(condB); tp.setTextSize(ts);
+            while (tp.measureText(T) > iw - 10 * k && ts > 11 * k) { ts -= 0.5f * k; tp.setTextSize(ts); }
+            List<String> tl = tp.measureText(T) <= iw - 10 * k ? java.util.Collections.singletonList(T) : fitLines(T, iw - 10 * k, 2);
+            float band = (tl.size() == 1 ? 20 : 34) * k;
+            float ph = Math.min(ih - band, iw * b.getHeight() / (float) b.getWidth());   // whole poster, never cropped
+            float pw = ph * b.getWidth() / (float) b.getHeight();
+            float px0 = ix + (iw - pw) / 2, py0 = iy + (ih - band - ph) / 2;
+            p.setColor(0xFF0B0B0F); c.drawRect(ix, iy, ix + iw, iy + ih, p);
+            c.drawBitmap(b, null, new RectF(px0, py0, px0 + pw, py0 + ph), ip);
+            float ty = iy + ih - band / 2 - (tl.size() - 1) * ts / 2 + ts * 0.36f;
+            for (String l : tl) { text(c, l, x + w / 2, ty, condB, ts, 0xFFF3E6C8, Paint.Align.CENTER); ty += ts * 1.02f; }
+        } else {                                                      // poster still loading: a plain box with the title
             p.setColor(it.tint != 0 ? spineTint(it.tint) : TAPE[hs % TAPE.length]); c.drawRect(ix, iy, ix + iw, iy + ih, p);
             tp.setTypeface(serif); tp.setTextSize(20 * k);
             List<String> ls = fitLines(it.title.toUpperCase(DA), iw - 16 * k, 4);

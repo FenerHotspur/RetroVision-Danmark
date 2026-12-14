@@ -13,7 +13,7 @@ import java.util.concurrent.Executors;
 
 /** Small async image cache: downsampled, memory-bounded. */
 public final class Img {
-    static final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    static final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(40 * 1024 * 1024) {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
     };
     static final Set<String> pending = Collections.synchronizedSet(new HashSet<>());
