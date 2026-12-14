@@ -6,13 +6,13 @@ call "%~dp0_env.bat"
 cd /d "%~dp0\.."
 set LOG=%cd%\test\tv_log.txt
 echo === %DATE% %TIME% === > "%LOG%"
-set TVIP=192.168.1.186
+set TVIP=192.168.1.
 "%ADB%" start-server >nul 2>&1
 timeout /t 6 /nobreak >nul
 "%ADB%" mdns services > test\tv_mdns.txt 2>&1
 type test\tv_mdns.txt >> "%LOG%"
 set FOUND=
-for /f "tokens=*" %%L in ('findstr /c:"_adb-tls-connect" test\tv_mdns.txt ^| findstr /c:"%TVIP%:"') do set FOUND=%%L
+for /f "tokens=*" %%L in ('findstr /c:"_adb-tls-connect" test\tv_mdns.txt ^| findstr /c:"%TVIP%"') do set FOUND=%%L
 for /f "tokens=3" %%A in ("%FOUND%") do set TV=%%A
 echo TV=%TV% >> "%LOG%"
 "%ADB%" connect %TV% >> "%LOG%" 2>&1

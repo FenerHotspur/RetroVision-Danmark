@@ -155,6 +155,10 @@ public final class Plex {
         if (it.vc.isEmpty()) return false;
         String v = it.vc.toLowerCase();
         if (v.contains("dovi") && !dolbyVisionOk) return true;      // Dolby Vision on a set without it plays black
+        // Old PC formats Android TV has no video decoder for (XviD/DivX in AVI, WMV/ASF, MPEG-1/2, VC-1, Real):
+        // the sound plays over a black screen, so these always go through Plex's converter.
+        for (String old : new String[]{"mpeg4", "msmpeg4", "divx", "xvid", "wmv", "vc1", "mpeg1", "mpeg2", "rv", "h263"})
+            if (v.startsWith(old)) return true;
         return Store.badCodecs().contains(v);
     }
 
