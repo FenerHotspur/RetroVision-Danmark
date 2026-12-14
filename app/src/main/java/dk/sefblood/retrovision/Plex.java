@@ -103,6 +103,10 @@ public final class Plex {
                 if (!th.isEmpty()) it.img = photo(th, 400, 600);
                 if (!art.isEmpty()) it.art = photo(art, 1280, 720);
             }
+            if (it.art.isEmpty()) {                                          // backdrop for the cinema home screen (episodes: the show's)
+                String art = m.optString("art", m.optString("grandparentArt", ""));
+                if (!art.isEmpty()) it.art = photo(art, 1920, 1080);
+            }
             l.add(it);
         }
         return l;

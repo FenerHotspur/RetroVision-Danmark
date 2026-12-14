@@ -20,7 +20,7 @@ Everything below is meant to be understood by a developer who has never seen the
 
 | Area | Files | What it does |
 |---|---|---|
-| UI | `MainActivity`, `RetroView`, `Theme`, `GuideActivity`, `TeletextActivity` | The whole menu is drawn on one Canvas (`RetroView`, 1920×1080 design units, scaled). D-pad navigation, tabs, rows, overlays. `Theme` holds the 5 themes. |
+| UI | `MainActivity`, `RetroView`, `Cinema` (Biograf layout: hero + sidebar, 1.17), `Theme`, `GuideActivity`, `TeletextActivity` | The whole menu is drawn on one Canvas (`RetroView`, 1920×1080 design units, scaled). D-pad navigation, tabs, rows, overlays. `Theme` holds the 5 themes. |
 | Playback | `PlayerActivity`, `Subs`, `Sfx` | VideoView for Plex/archive/live, a WebView with YouTube's official IFrame player for YouTube. The OSD (channel ident, lower thirds, colour-bar zap) is drawn on a canvas. |
 | Sources | `Plex`, `PlexTV`, `Archive`, `M3U`, `Epg`, `DanishTV`, `YtApi`, `Top100`, `Posters` | One class per source. All network goes through `Net`. |
 | Channels | `Schedule` (RV1–RV4), `PlexTV` (500+), `Endless` (499, 490–496, 600+, 620+, 700+) | `Endless` builds segments (a title + where to start + how long) and keeps a **plan** per channel; the programme preview shows exactly that plan. |

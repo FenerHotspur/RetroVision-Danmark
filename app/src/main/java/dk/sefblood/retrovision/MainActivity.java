@@ -80,6 +80,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         Alerts.start();
         v.setVisible(Store.kid() ? KIDS : ADULT);
         v.setTheme(Store.theme());
+        v.setCinema(Store.flag("cinema", true));
         load(T_NOW);
         if (!Store.kid()) load(T_LIVE);
         int lt = Store.lastTab();                                       // reopen where the viewer left off
@@ -118,6 +119,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     // ------------------------------------------------------------------ live preview in the hero screen
     @Override public void onFocusChange(Item it) {
         stopPreview();
+        if (v.cinema) return;                                               // the cinema layout uses the full-screen artwork instead
         if (!Store.preview() || it == null || v.overlayOpen() || isFinishing()) return;
         if (!"rvch".equals(it.kind) && !"live".equals(it.kind) && !"pxch".equals(it.kind)) return;
         final long tk = pvTok;
@@ -367,6 +369,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         l.clear();
         switch (t) {
             case T_NOW:
+                if (v.cinema && !Store.kid()) { cinemaHome(t, l); break; }
                 l.add(async(t, "RetroVision-kanaler · døgnet rundt", false, this::rvChannels, "Kanalerne kunne ikke planlægges"));
                 if (Store.kid()) {
                     l.add(row("Fortsæt hvor du slap", Store.resumeList(), "Intet i gang endnu"));
@@ -549,13 +552,15 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.16", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.17", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
                 String[] what = {"Det originale RetroVision-look", "Is, frost og nødlys", "Grøn skærm og advarselsstriber", "Julelys, kristtorn og sne", "Pergament, træ og sheriffstjerne"};
                 for (int i = 0; i < Theme.ALL.length; i++)
                     tr.items.add(Item.action("theme:" + i, (Store.theme() == i ? "✓ " : "") + Theme.ALL[i].name, what[i], glyph[i]));
+                tr.items.add(0, Item.action("tg:cinema", "Biograf-layout: " + (Store.flag("cinema", true) ? "TIL" : "FRA"), "Fuldskærm + sidemenu · FRA = klassisk menu", "▣"));
+                tr.items.add(1, Item.action("toggle_crt", "VHS/CRT-linjer: " + (Store.crt() ? "TIL" : "FRA"), "Scanlinjer over billedet", "≡"));
                 l.add(tr);
                 Row en = new Row("Endeløs TV & DANISH TV");
                 en.items.add(Item.action("tg:auto_endless", "Tænd i Endeløs TV: " + (Store.flag("auto_endless", false) ? "TIL" : "FRA"), "Appen starter direkte på kanal 499", "∞"));
@@ -864,6 +869,24 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             }
             case "sleep": { int m = Alerts.cycleSleep(); v.toast(m == 0 ? "Sov-timer slået fra" : "TV'et slukker om " + m + " min"); load(v.tab); break; }
             case "toggle_prev": Store.setPreview(!Store.preview()); if (!Store.preview()) stopPreview(); load(T_SET); break;
+            case "tg:cinema": {
+                boolean on = !Store.flag("cinema", true);
+                Store.setFlag("cinema", on);
+                v.setCinema(on);
+                v.toast(on ? "Biograf-layout · VENSTRE åbner menuen" : "Klassisk RetroVision-menu");
+                load(T_SET);
+                break;
+            }
+            case "endless": play(endlessList(), 0); break;
+            case "brain_open": v.setTab(T_SET); load(T_SET); v.focusRow(T_SET, 0); break;
+            case "search_all":
+                input("Søg i RetroVision", "Film, serie, kanal eller emne · tom = ryd søgning", homeQuery, val -> {
+                    homeQuery = val.trim();
+                    loaded[T_NOW] = false;
+                    v.setTab(T_NOW); load(T_NOW);
+                    if (!homeQuery.isEmpty()) v.focusRow(T_NOW, 0);
+                });
+                break;
             case "tg:auto_endless": case "tg:yt_mix": case "tg:tv_mix": case "tg:dktv": case "tg:bug": case "tg:resume": {
                 String k = a.substring(3);
                 boolean def = !"auto_endless".equals(k);
@@ -1306,7 +1329,61 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         });
     }
 
-    String dkQuery = "";
+    String dkQuery = "", homeQuery = "";
+
+    /** Home in the cinema layout: the rows the big screen is built from (all real sources, nothing invented). */
+    void cinemaHome(int t, List<Row> l) {
+        if (!homeQuery.isEmpty()) {
+            final String q = homeQuery, ql = homeQuery.toLowerCase(Locale.ROOT);
+            if (Plex.configured()) l.add(async(t, "Søgning på Plex · " + q, false, () -> Plex.items("/search?query=" + Net.enc(q), "Søgning"), "Intet på Plex matcher \"" + q + "\""));
+            if (YtApi.on()) l.add(async(t, "Søgning på dansk YouTube · " + q, false, () -> {
+                org.json.JSONArray a = YtApi.get("search?part=id&type=video&maxResults=25&regionCode=DK&relevanceLanguage=da&videoEmbeddable=true&q=" + Net.enc(q)).optJSONArray("items");
+                List<String> ids = new ArrayList<>();
+                if (a != null) for (int i = 0; i < a.length(); i++) { org.json.JSONObject id = a.getJSONObject(i).optJSONObject("id"); if (id != null && !id.optString("videoId").isEmpty()) ids.add(id.optString("videoId")); }
+                return ids.isEmpty() ? new ArrayList<>() : YtApi.details(ids, "trend", false);
+            }, "Intet på YouTube matcher \"" + q + "\""));
+            l.add(async(t, "Søgning i TOP 100 · " + q, false, () -> { List<Item> r = new ArrayList<>(); for (Item c : Top100.get()) if ((c.title + " " + c.group).toLowerCase(Locale.ROOT).contains(ql)) r.add(c); return r; }, "Ingen kanaler matcher"));
+            l.add(async(t, "Søgning i VHS & arkiv · " + q, false, arch("title:(" + q.replace("\"", "") + ")", "downloads desc", 30, "Søgning", false), "Intet i arkivet matcher"));
+        }
+        if (Plex.configured()) l.add(async(t, "Fortsæt med at se", false, () -> Plex.items("/library/onDeck", "Fortsæt"), "Intet i gang på Plex"));
+        if (!Store.resumeList().isEmpty()) l.add(row("Fortsæt hvor du slap", Store.resumeList(), ""));
+        l.add(async(t, "Anbefalet til dig", false, this::recommended, "Hjernen lærer stadig · se lidt TV først"));
+        if (Plex.configured()) l.add(async(t, "Nyligt tilføjet", false, () -> Plex.items("/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=30", "Nyligt tilføjet"), "Intet nyt på Plex"));
+        if (YtApi.on()) {
+            l.add(async(t, "Trending i Danmark", false, () -> YtApi.list("trend"), "Trending DK svarer ikke lige nu"));
+            l.add(async(t, "Dansk YouTube · nyt i dag", false, () -> YtApi.list("new"), "Intet nyt i dag endnu"));
+        }
+        l.add(row("Endeløs TV · kanaler", endlessList(), ""));
+        l.add(async(t, "RetroVision-kanaler · døgnet rundt", false, this::rvChannels, "Kanalerne kunne ikke planlægges"));
+        l.add(async(t, "Aftenens bio · dagens udvalg", false, () -> Archive.daily(Archive.search(Q_FILM, "downloads desc", 120, "Aftenens bio", false), 14), "Ingen film i dag"));
+        l.add(row("Senest sete kanaler", Store.liveHistory(), "Ingen kanaler set endnu"));
+        Row sv = new Row("Tekst-TV & tjenester");
+        sv.items.add(Item.action("teletext", "Tekst-TV", "Vejr · nyheder · sport", "T"));
+        sv.items.add(Item.action("guide", "TV-guide", "Programoversigt & påmindelser", "▦"));
+        sv.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
+        if (!Plex.configured()) sv.items.add(Item.action("plex_login", "Forbind Plex", "Log ind med kode", "P"));
+        l.add(sv);
+    }
+
+    /** "Recommended for you": the brain's weighting over Plex and Danish YouTube, nothing recently watched, one per show/channel. */
+    List<Item> recommended() {
+        List<Item> pool = new ArrayList<>();
+        try { pool.addAll(Endless.plexIndex(this)); } catch (Exception ignored) { }
+        pool.addAll(YtApi.cachedAll());
+        java.util.Set<String> seen = new java.util.HashSet<>(Store.recent());
+        List<Item> c = new ArrayList<>();
+        for (Item it : pool) if (!seen.contains(it.key()) && (!it.img.isEmpty() || !it.art.isEmpty())) c.add(it);
+        Collections.shuffle(c);
+        if (c.size() > 500) c = new ArrayList<>(c.subList(0, 500));
+        final java.util.Map<Item, Double> sc = new java.util.HashMap<>();
+        java.util.Random R = new java.util.Random();
+        for (Item it : c) sc.put(it, Brain.weight(it) * (0.6 + R.nextDouble() * 0.8));
+        Collections.sort(c, (a, b) -> Double.compare(sc.get(b), sc.get(a)));
+        List<Item> out = new ArrayList<>();
+        java.util.Set<String> series = new java.util.HashSet<>();
+        for (Item it : c) { if (sc.get(it) <= 0) break; if (series.add(Brain.series(it))) out.add(it.copy()); if (out.size() >= 24) break; }
+        return out;
+    }
 
     /** The real plan: the next segments of channel 499 and the first of each themed channel, with estimated times. */
     String planText() {

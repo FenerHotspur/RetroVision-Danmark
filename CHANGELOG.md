@@ -1,5 +1,14 @@
 # Changelog — RetroVision Danmark
 
+## 1.17 — 2026-12-14 · Biograf layout
+- New default layout: full-screen cinematic home screen (artwork, big title, meta, Play/Fortsæt, +, info, next,
+  carousel dots, rows underneath) and a sliding deep-blue glass sidebar on the left (profile, clock, 15 sections).
+- Remote: LEFT opens the sidebar, UP from the first row to the hero buttons, BACK to the top and then the sidebar.
+- Home rows: Fortsæt med at se, Anbefalet til dig (Hjernen), Nyligt tilføjet, Trending i Danmark, Dansk YouTube nyt i dag,
+  Endeløs TV-kanaler, RetroVision-kanaler. Global search (Plex, Danish YouTube, TOP 100, archive).
+- Settings: "Biograf-layout" TIL/FRA (the classic menu is kept), "VHS/CRT-linjer" TIL/FRA.
+- Scripts: TV discovery now tries every advertised port and uses the one that answers.
+
 ## 1.16 — 2026-12-14 · stability, learning and long-term care
 - Learning kept across restarts and updates (same keys as 1.15; old data migrated, backup first).
 - Learns per part of the day; avoids the same show/YouTube channel back to back.

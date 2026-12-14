@@ -74,6 +74,14 @@ public class RetroView extends View {
     float scrollY;
     boolean crt = true;
     int[] vis = ADULT;
+    /** "Biograf" layout (1.17): full-screen hero + sliding sidebar. The classic layout is untouched when off. */
+    public boolean cinema;
+    static boolean CINE;
+    final Cinema cine = new Cinema(this);
+    int rowsClipTop = 655, rowsClipBot = 1034;
+    float rowsY0 = 668;
+
+    public void setCinema(boolean on) { cinema = on; CINE = on; inTabs = false; cine.onTab(); invalidate(); }
     boolean ovBack, saver;
     long lastInput;
     Item rwItem; long rwAt;
@@ -127,6 +135,7 @@ public class RetroView extends View {
         tab = t;
         scrollY = rowY(t, rowIdx[t]);
         tabSwitchAt = SystemClock.uptimeMillis();
+        if (cinema) cine.onTab();
         host.onTab(t);
         invalidate();
     }
@@ -147,7 +156,7 @@ public class RetroView extends View {
         postDelayed(() -> { rwItem = null; done.run(); invalidate(); }, 1800);
     }
 
-    public void focusRow(int t, int r) { rowIdx[t] = r; inTabs = false; focusAt = SystemClock.uptimeMillis(); invalidate(); }
+    public void focusRow(int t, int r) { rowIdx[t] = r; inTabs = false; cine.heroFocus = false; focusAt = SystemClock.uptimeMillis(); invalidate(); }
 
     public Row curRow() { List<Row> l = rows[tab]; return l.isEmpty() ? null : l.get(Math.min(rowIdx[tab], l.size() - 1)); }
 
@@ -192,6 +201,7 @@ public class RetroView extends View {
             invalidate();
             return true;
         }
+        if (cinema) return cine.key(code);
         List<Row> l = rows[tab];
         if (inTabs) {
             switch (code) {
@@ -227,9 +237,9 @@ public class RetroView extends View {
     }
 
     // ------------------------------------------------------------------ layout helpers
-    static int rowH(Row r) { return r.vhs ? 376 : 262; }
-    static int cardW(Row r) { return r.vhs ? 156 : 288; }
-    static int cardH(Row r) { return r.vhs ? 234 : 162; }
+    static int rowH(Row r) { return r.vhs ? 376 : CINE ? 318 : 262; }
+    static int cardW(Row r) { return r.vhs ? 156 : CINE ? 384 : 288; }
+    static int cardH(Row r) { return r.vhs ? 234 : CINE ? 216 : 162; }
 
     float rowY(int t, int idx) {
         float y = 0;
@@ -312,16 +322,19 @@ public class RetroView extends View {
             return;
         }
 
-        drawTop(c);
-        Item f = focused();
-        drawHero(c, f, pv);
-        drawInfo(c, f);
-        if (th.id != Theme.CLASSIC) themeDeco(c);
-        anim |= drawRows(c, now);
-        drawFooter(c);
-
         float fade = Math.min(1f, (now - tabSwitchAt) / 240f);
-        if (fade < 1f) {
+        if (cinema) anim |= cine.draw(c, now);
+        else {
+            rowsClipTop = 655; rowsClipBot = 1034; rowsY0 = 668;
+            drawTop(c);
+            Item f = focused();
+            drawHero(c, f, pv);
+            drawInfo(c, f);
+            if (th.id != Theme.CLASSIC) themeDeco(c);
+            anim |= drawRows(c, now);
+            drawFooter(c);
+        }
+        if (fade < 1f && !cinema) {
             p.setShader(null); p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (200 * (1 - fade)), 10, 15, 24));
             c.drawRect(0, 160, W, 1035, p);
@@ -640,22 +653,23 @@ public class RetroView extends View {
     boolean drawRows(Canvas c, long now) {
         boolean anim = false;
         List<Row> l = rows[tab];
-        float target = rowY(tab, rowIdx[tab]);
+        float target = cinema && cine.heroFocus ? 0 : rowY(tab, rowIdx[tab]);
         scrollY += (target - scrollY) * 0.28f;
         if (Math.abs(target - scrollY) > 0.6f) anim = true; else scrollY = target;
         c.save();
-        c.clipRect(0, 655, W, 1034);
-        float y = 668 - scrollY;
+        c.clipRect(0, rowsClipTop, W, rowsClipBot);
+        float y = rowsY0 - scrollY;
         Row focusRow = curRow();
         float fa = Math.min(1f, (now - focusAt) / 160f);
         if (fa < 1f) anim = true;
         for (int i = 0; i < l.size(); i++) {
             Row r = l.get(i);
             int rh = rowH(r);
-            if (y > 1034) break;
-            if (y + rh < 655) { y += rh; continue; }
-            boolean rf0 = r == focusRow && !inTabs && ov == null;
-            text(c, r.title.toUpperCase(DA), 62, y + 26, condB, 25, rf0 ? GOLD : th.rowTitle, Paint.Align.LEFT);
+            if (y > rowsClipBot) break;
+            if (y + rh < rowsClipTop) { y += rh; continue; }
+            boolean rf0 = r == focusRow && !inTabs && ov == null && !(cinema && cine.heroFocus);
+            if (cinema) text(c, r.title, 62, y + 26, cine.bold, 30, rf0 ? 0xFFFFFFFF : 0xD9FFFFFF, Paint.Align.LEFT);
+            else text(c, r.title.toUpperCase(DA), 62, y + 26, condB, 25, rf0 ? GOLD : th.rowTitle, Paint.Align.LEFT);
             if (r.items.size() > 1) text(c, (r.col + 1) + " / " + r.items.size(), W - 60, y + 26, cond, 21, DIM, Paint.Align.RIGHT);
             if (r.vhs) { anim |= drawShelf(c, r, y, rf0, rf0 ? fa : 0); y += rh; continue; }
             int cw = cardW(r), ch = cardH(r), step = cw + 26;
