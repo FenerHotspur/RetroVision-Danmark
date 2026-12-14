@@ -22,6 +22,9 @@ public final class DanishTV {
             {"UCvcKAjtJAzVr0vgLNR5w7Fg", "Rejser & Danmark", "VisitDenmark"},
             {"UCZ-DZ1LPs0rC7fdTGgDiZJA", "Rejser & Danmark", "Global Journeys"},
             {"UCIUuU-8gFNhpcr1XFEo5YWg", "Underholdning & interviews", "BA. Dågæn"},
+            {"UC8tSbn8Q4rnsSQPY-1kzXuw", "Nyheder & aktuelt", "P3 Essensen (DR)"},
+            {"UCLxs4arZs46ZBsZ6VvDRkTw", "Nyheder & aktuelt", "TV 2 Kosmopol"},
+            {"UChiwp58EZ4UKYIB9WfcKltg", "Nyheder & aktuelt", "TV 2 Fyn"},
     };
     public static final String[] THEMES = {"Kultur & historie", "Viden & teknologi", "Rejser & Danmark", "Nyheder & aktuelt", "Underholdning & interviews", "Mine kanaler"};
     static final long TTL = 3 * 3_600_000L;

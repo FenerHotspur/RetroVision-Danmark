@@ -3,7 +3,7 @@
 **Et retro-futuristisk TV fra en alternativ fremtid.** 1970'ernes TV-grafik, 80'ernes VHS-kultur og 90'ernes TV-nostalgi – bygget til Android TV og fjernbetjening.
 
 ▶ **Web-version:** https://fenerhotspur.github.io/RetroVision-Danmark/
-⬇ **Android TV-app:** [release/RetroVisionDanmark-1.9.apk](release/RetroVisionDanmark-1.9.apk)
+⬇ **Android TV-app:** [release/RetroVisionDanmark-1.9.1.apk](release/RetroVisionDanmark-1.9.1.apk)
 
 ![VHS-butikken](docs/screenshot-vhs.jpg)
 ![NU – RetroVision-kanaler](docs/screenshot-nu.jpg)

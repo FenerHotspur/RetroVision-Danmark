@@ -408,7 +408,9 @@ public class RetroView extends View {
         text(c, th.title, 168, 82, serif, tsz, CREAM, Paint.Align.LEFT);
         text(c, th.subtitle, 170, 112, cond, 21, DIM, Paint.Align.LEFT);
         String[] TABS = th.tabs;
-        float size = 24, gap = 30, x0 = classic ? 640 : 660, avail = W - 60 - x0;
+        tp.setTypeface(serif); tp.setTextSize(tsz);
+        float x0 = Math.max(classic ? 640 : 660, 168 + tp.measureText(th.title) + 36);   // tabs start after the title, never on top of it
+        float size = 24, gap = 30, avail = W - 60 - x0;
         tp.setTypeface(condB); tp.setTextSize(size);
         float total = 0;
         for (int t : vis) total += tp.measureText(TABS[t]);
