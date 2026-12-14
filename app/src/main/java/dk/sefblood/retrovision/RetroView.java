@@ -295,6 +295,14 @@ public class RetroView extends View {
 
     // ------------------------------------------------------------------ drawing
     @Override protected void onDraw(Canvas c) {
+        long t0 = System.nanoTime();
+        try { drawAll(c); } finally { Perf.frame(System.nanoTime() - t0); }
+    }
+
+    /** Section timer for the frame meter (Perf). */
+    long sect(String name, long t) { long n = System.nanoTime(); Perf.add(TABS[tab] + " · " + name, n - t); return n; }
+
+    void drawAll(Canvas c) {
         long now = SystemClock.uptimeMillis();
         boolean anim = false;
         c.save();
@@ -323,6 +331,7 @@ public class RetroView extends View {
         }
 
         float fade = Math.min(1f, (now - tabSwitchAt) / 240f);
+        long ts = System.nanoTime();
         if (cinema) anim |= cine.draw(c, now);
         else {
             rowsClipTop = 655; rowsClipBot = 1034; rowsY0 = 668;
@@ -334,6 +343,7 @@ public class RetroView extends View {
             anim |= drawRows(c, now);
             drawFooter(c);
         }
+        ts = sect(cinema ? "biograf (alt)" : "klassisk (alt)", ts);
         if (fade < 1f && !cinema) {
             p.setShader(null); p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (200 * (1 - fade)), 10, 15, 24));
@@ -341,7 +351,7 @@ public class RetroView extends View {
             anim = true;
         }
         palette(true);
-        if (ov != null) drawOverlay(c);
+        if (ov != null) { drawOverlay(c); ts = sect("overlay", ts); }
         if (!digitText.isEmpty()) text(c, digitText, 1204, 330, condB, 110, 0xFF4CE07A, Paint.Align.RIGHT);
         if (rwItem != null) { drawRewind(c, now); anim = true; }
         if (toast != null && now < toastUntil) drawToast(c);
@@ -651,6 +661,12 @@ public class RetroView extends View {
     }
 
     boolean drawRows(Canvas c, long now) {
+        spineNs = 0; coverNs = 0;
+        try { return drawRowsInner(c, now); }
+        finally { if (spineNs > 0) Perf.add(TABS[tab] + " · bånd-rygge", spineNs); if (coverNs > 0) Perf.add(TABS[tab] + " · bånd-forsider", coverNs); }
+    }
+
+    boolean drawRowsInner(Canvas c, long now) {
         boolean anim = false;
         List<Row> l = rows[tab];
         float target = cinema && cine.heroFocus ? 0 : rowY(tab, rowIdx[tab]);
@@ -823,7 +839,9 @@ public class RetroView extends View {
                     float lift = foc ? 8 * fa : 0;
                     p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0x77000000);
                     rf.set(x + 4, bottom - 4, x + w + 8, bottom + 5); c.drawRoundRect(rf, 6, 6, p);
+                    long tc = System.nanoTime();
                     drawTape(c, it, x, top - lift, CV, TH);
+                    coverNs += System.nanoTime() - tc;
                     if (foc) focusFrame(c, x, top - lift, w, TH);
                 } else if (!tape) {
                     drawImage(c, it, x, top, CV, TH, 6, false);
@@ -862,7 +880,45 @@ public class RetroView extends View {
     }
 
     /** A tape seen from the shelf: its own colour, label style, studio mark, title along the spine and a store sticker. */
+    /**
+     * 1.20: spines are drawn once into a small bitmap at screen resolution and then only copied.
+     * Same drawing code, same pixels; before this, a VHS shelf page cost 250–400 ms per frame on the Thomson TV
+     * (hundreds of spines, each re-measuring and rotating its title every frame). 16 MB cap.
+     */
+    final android.util.LruCache<String, Bitmap> spines = new android.util.LruCache<String, Bitmap>(16 << 20) {
+        @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
+    };
+    final Paint spineP = new Paint(Paint.FILTER_BITMAP_FLAG);
+
     void drawSpine(Canvas c, Item it, float x, float y, float w, float h) {
+        long t0 = System.nanoTime();
+        float s = getWidth() / (float) W;
+        long now = SystemClock.uptimeMillis();
+        if (it.spineKey == null || it.tint != it.keyTint || now - it.rentChk > 1000) {             // no string building and no settings read per spine per frame
+            boolean rent = Store.rentLeft(it) > 0;
+            if (it.spineKey == null || rent != it.rentOn || it.tint != it.keyTint)
+                it.spineKey = it.kind + ":" + it.id + "|" + it.title + "|" + it.tint + "|" + it.studio + "|" + it.rating + "|" + it.group + "|" + rent + "|" + Math.round(w * 10) + "x" + Math.round(h * 10) + "@" + s;
+            it.rentOn = rent; it.rentChk = now; it.keyTint = it.tint;
+        }
+        String k = it.spineKey;
+        Bitmap b = spines.get(k);
+        if (b == null) {
+            try {
+                b = Bitmap.createBitmap(Math.max(1, (int) Math.ceil(w * s)), Math.max(1, (int) Math.ceil(h * s)), Bitmap.Config.ARGB_8888);
+                Canvas bc = new Canvas(b);
+                bc.scale(s, s);
+                drawSpineRaw(bc, it, 0, 0, w, h);
+                spines.put(k, b);
+            } catch (Throwable t) { drawSpineRaw(c, it, x, y, w, h); return; }   // out of memory: draw directly, as before
+        }
+        rf.set(x, y, x + w, y + h);
+        c.drawBitmap(b, null, rf, spineP);
+        spineNs += System.nanoTime() - t0;
+    }
+
+    long spineNs, coverNs;                                                  // per-frame totals for the frame meter
+
+    void drawSpineRaw(Canvas c, Item it, float x, float y, float w, float h) {
         int hs = Math.abs(it.id.hashCode());
         boolean px = "plex".equals(it.kind);
         int base = px && it.tint != 0 ? spineTint(it.tint) : TAPE[hs % TAPE.length], accent = SPINES[(hs / 13) % SPINES.length], style = px ? (hs / 7) % 3 : (hs / 7) % 4;

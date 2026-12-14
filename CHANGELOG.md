@@ -1,5 +1,15 @@
 # Changelog — RetroVision Danmark
 
+## 1.20 — 2026-12-15 · measured performance + engineering baseline
+- Spine bitmap cache: each VHS spine is drawn once to a bitmap and blitted (key built once per item). VHS store onDraw
+  p50 103 → 3.6 ms, p90 131 → 16 ms on the Thomson TV; screenshots pixel-identical (mean diff 0.12/255).
+- Image loads coalesce redraws (max one per 120 ms) instead of one full redraw per picture.
+- New in-app frame meter (`Perf`, http://<tv>:8765/perf, `/perf?reset`): onDraw p50/p90/p99 and per-section times per tab.
+- Regression test: +2 checks (VHS shelf perf budget p90 ≤ 50 ms, film-catalog search); fixed host bug
+  (`192.168.1.` prefix was used instead of the TV's address); new `31_tv_maaling.bat` measurement script.
+- Engineering docs: CLAUDE.md, KNOWN_ISSUES.md (+ roadmap), PERFORMANCE_BASELINE.md, LEARNING_LOG.md;
+  project skills in `.claude/skills` (retrovision-tv-verify, anr-audit-and-fix, android-profiler, security-audit).
+
 ## 1.19 — 2026-12-15 · film catalog (Stremio/Nuvio addon protocol)
 - New `Addons`: client for the open addon protocol (Stremio; Nuvio reads the same manifests): manifest, catalog
   (genre/search/skip), meta, stream, subtitles. Install/remove/test in Indstillinger → Tilføjelser or from the phone page.

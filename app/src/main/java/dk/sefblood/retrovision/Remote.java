@@ -75,6 +75,9 @@ public final class Remote {
             } else if (path.startsWith("/backup")) {
                 body = appCtx == null ? "{}" : Backup.export(appCtx).toString(1);
                 type = "application/json; charset=utf-8";
+            } else if (path.startsWith("/perf")) {
+                if (path.contains("reset")) Perf.reset();
+                body = Perf.text();
             } else if (path.startsWith("/log")) {
                 body = logText();
             } else if (path.startsWith("/t?")) {

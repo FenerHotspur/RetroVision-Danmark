@@ -37,7 +37,9 @@ echo RETROVISION REGRESSIONSTEST %VER% · %DATE% %TIME% > "%RES%"
 %S% shell am start -W -n %PK%/.MainActivity >> "%LOG%" 2>&1
 timeout /t 15 /nobreak >nul
 %S% shell pidof %PK% >nul 2>&1 && (echo PASS  opstart >> "%RES%") || (echo FAIL  opstart - appen koerer ikke >> "%RES%")
-curl -s -m 10 http://%TVIP%:8765/yt > test\reg_yt.txt && (echo PASS  fjernbetjening-server svarer >> "%RES%") || (echo FAIL  fjernbetjening-server svarer ikke >> "%RES%")
+for /f "tokens=1 delims=:" %%H in ("%TV%") do set TVH=%%H
+echo TV-vaert=%TVH% >> "%LOG%"
+curl -s -m 10 http://%TVH%:8765/yt > test\reg_yt.txt && (echo PASS  fjernbetjening-server svarer >> "%RES%") || (echo FAIL  fjernbetjening-server svarer ikke >> "%RES%")
 %S% shell input keyevent 19
 %S% shell input keyevent 19
 %S% shell input keyevent 19
@@ -119,7 +121,28 @@ timeout /t 1 /nobreak >nul
 timeout /t 8 /nobreak >nul
 %S% exec-out screencap -p > test\reg_5_vhs.png
 %S% shell pidof %PK% >nul 2>&1 && (echo PASS  VHS-butik >> "%RES%") || (echo FAIL  VHS-butik - appen koerer ikke >> "%RES%")
-curl -s -m 20 http://%TVIP%:8765/brain > test\reg_brain.txt && (echo PASS  diagnostik /brain svarer >> "%RES%") || (echo FAIL  diagnostik /brain >> "%RES%")
+rem clean state for the performance checks: no dialog or keyboard left over from earlier steps
+%S% shell am force-stop %PK%
+%S% shell am start -n %PK%/.MainActivity >nul 2>&1
+timeout /t 25 /nobreak >nul
+curl -s -m 5 "http://%TVH%:8765/perf?reset" >nul
+%S% shell "for i in 1 2 3 4 5 6; do input keyevent 20; sleep 0.4; done; for i in 1 2 3 4 5 6 7 8; do input keyevent 22; sleep 0.3; done"
+timeout /t 2 /nobreak >nul
+curl -s -m 5 http://%TVH%:8765/perf > test\reg_perf_home.txt
+for /f "tokens=*" %%L in ('findstr /c:"ms  p50" test\reg_perf_home.txt') do echo INFO  hjem-raekker onDraw: %%L >> "%RES%"
+curl -s -m 8 "http://%TVH%:8765/t?m=search&s=dracula" >nul
+timeout /t 12 /nobreak >nul
+curl -s -m 5 "http://%TVH%:8765/perf?reset" >nul
+%S% shell "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do input keyevent 22; sleep 0.3; done; for i in 1 2 3; do input keyevent 20; sleep 0.5; done"
+timeout /t 2 /nobreak >nul
+curl -s -m 5 http://%TVH%:8765/perf > test\reg_perf.txt
+findstr /c:"BUDGET p90 <= 50 ms: OK" test\reg_perf.txt >nul && (echo PASS  VHS-hylder ydelse p90 under 50 ms >> "%RES%") || (echo FAIL  VHS-hylder for langsomme - se test\reg_perf.txt >> "%RES%")
+curl -s -m 8 "http://%TVH%:8765/t?m=find&s=Nosferatu" >nul
+timeout /t 15 /nobreak >nul
+%S% exec-out screencap -p > test\reg_6_katalog.png
+curl -s -m 8 http://%TVH%:8765/log > test\reg_log.txt
+findstr /c:"KATALOG s" test\reg_log.txt | findstr /c:" OK" >nul && (echo PASS  filmkatalog-soegning >> "%RES%") || (echo FAIL  filmkatalog-soegning - se test\reg_log.txt >> "%RES%")
+curl -s -m 20 http://%TVH%:8765/brain > test\reg_brain.txt && (echo PASS  diagnostik /brain svarer >> "%RES%") || (echo FAIL  diagnostik /brain >> "%RES%")
 %S% logcat -d -b crash > test\reg_crash.txt 2>&1
 findstr /c:"dk.sefblood" test\reg_crash.txt >nul && (echo FAIL  nedbrud fundet - se test\reg_crash.txt >> "%RES%") || (echo PASS  ingen nedbrud >> "%RES%")
 findstr /c:"FAIL" "%RES%" >nul && (echo RESULTAT: FEJL FUNDET >> "%RES%") || (echo RESULTAT: ALT BESTAAET >> "%RES%")

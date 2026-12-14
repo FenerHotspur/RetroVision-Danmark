@@ -20,6 +20,22 @@ public final class Img {
     static final Set<String> failed = Collections.synchronizedSet(new HashSet<>());
     static final ExecutorService EX = Executors.newFixedThreadPool(3);
 
+    static volatile long invAt, invSet;
+    static volatile boolean invPending;
+
+    /**
+     * 1.20: when a screen full of pictures arrives, the menu is redrawn at most every 120 ms instead of once per picture
+     * (on the Thomson TV a menu frame costs ~30 ms, so 100 covers meant 100 back-to-back redraws).
+     */
+    static void inval(View v) {
+        if (!(v instanceof RetroView)) { v.postInvalidate(); return; }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (invPending && now - invSet < 1000) return;                     // a stuck request (detached view) expires after 1 s
+        invPending = true; invSet = now;
+        long wait = Math.max(0, 120 - (android.os.SystemClock.uptimeMillis() - invAt));
+        v.postDelayed(() -> { invPending = false; invAt = android.os.SystemClock.uptimeMillis(); v.invalidate(); }, wait);
+    }
+
     /** Full-screen art: decoded to at least 960 px wide. */
     public static Bitmap get(String url, View v) { return get(url, v, 960); }
 
@@ -63,7 +79,7 @@ public final class Img {
                 failed.add(url);
             } finally {
                 pending.remove(key);
-                v.postInvalidate();
+                inval(v);
             }
         });
         return null;

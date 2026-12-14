@@ -9,6 +9,8 @@ public class Item {
     public String id = "", title = "", sub = "", desc = "", img = "", url = "", group = "", action = "";
     public String plexType = "", partKey = "", tvg = "";
     public long offset, duration;
+    /** 1.20, memory only: spine-bitmap cache key and a once-a-second rental check (never saved). */
+    String spineKey; long rentChk; boolean rentOn; int keyTint;
     public int num;
     public boolean vhs;
     public String studio = "", rating = "", art = "", genre = "", director = "", vc = "";

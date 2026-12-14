@@ -234,7 +234,9 @@ final class Cinema {
 
         if (heroFocus && !v.inTabs && now - v.lastInput > 9000 && now - featAt > 9000) { featIdx++; featAt = now; }   // gentle carousel
         Item it = heroItem();
+        long t = System.nanoTime();
         anim |= drawBackdrop(c, it, now, W, H);
+        t = v.sect("baggrund", t);
 
         // readable text: dark from the left and from the bottom
         bp.setShader(new LinearGradient(0, 0, W * 0.66f, 0, 0xE6050608, 0x00050608, Shader.TileMode.CLAMP)); c.drawRect(0, 0, W, H, bp);
@@ -248,9 +250,12 @@ final class Cinema {
         v.rowsClipTop = (int) (700 - 560 * e);
         v.rowsClipBot = (int) H;
         v.rowsY0 = 722 - 360 * e;
+        t = System.nanoTime();
         anim |= v.drawRows(c, now);
+        t = v.sect("rækker", t);
 
         anim |= drawSidebar(c, now);
+        if (v.inTabs || wasSide) v.sect("sidemenu", t);
         if (heroFocus) v.postInvalidateDelayed(1000);
         return anim;
     }

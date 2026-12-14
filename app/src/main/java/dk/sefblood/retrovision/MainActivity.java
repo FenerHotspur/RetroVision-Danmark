@@ -581,7 +581,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.19", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.20", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -1419,7 +1419,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 if (a != null) for (int i = 0; i < a.length(); i++) { org.json.JSONObject id = a.getJSONObject(i).optJSONObject("id"); if (id != null && !id.optString("videoId").isEmpty()) ids.add(id.optString("videoId")); }
                 return ids.isEmpty() ? new ArrayList<>() : YtApi.details(ids, "trend", false);
             }, "Intet på YouTube matcher \"" + q + "\""));
-            l.add(async(t, "Søgning i filmkataloget · " + q, false, () -> { List<Item> r = Addons.search(q, "movie"); r.addAll(Addons.search(q, "series")); return r; }, "Intet i filmkataloget matcher \"" + q + "\""));
+            l.add(async(t, "Søgning i filmkataloget · " + q, false, () -> { List<Item> r = Addons.search(q, "movie"); r.addAll(Addons.search(q, "series")); Remote.log("KATALOG søgning '" + q + "': " + r.size() + (r.isEmpty() ? "" : " OK")); return r; }, "Intet i filmkataloget matcher \"" + q + "\""));
             l.add(async(t, "Søgning i TOP 100 · " + q, false, () -> { List<Item> r = new ArrayList<>(); for (Item c : Top100.get()) if ((c.title + " " + c.group).toLowerCase(Locale.ROOT).contains(ql)) r.add(c); return r; }, "Ingen kanaler matcher"));
             l.add(async(t, "Søgning i VHS & arkiv · " + q, false, arch("title:(" + q.replace("\"", "") + ")", "downloads desc", 30, "Søgning", false), "Intet i arkivet matcher"));
         }
