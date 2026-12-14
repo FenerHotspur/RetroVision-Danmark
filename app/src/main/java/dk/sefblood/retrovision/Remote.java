@@ -64,6 +64,11 @@ public final class Remote {
             String body = "ok", type = "text/plain; charset=utf-8";
             if (path.startsWith("/k?c=")) {
                 key(Integer.parseInt(path.substring(5).replaceAll("[^0-9]", "")));
+            } else if (path.startsWith("/top100")) {
+                body = Top100.text();
+            } else if (path.startsWith("/yt")) {
+                body = "YouTube-nøgle: " + (YtApi.on() ? "aktiv" : "MANGLER") + "\nTop 100: " + Top100.status + "\nKategorier i hukommelsen: " + YtApi.mem.keySet()
+                        + "\nOpdagede kanaler: " + Store.found().size() + "\n";
             } else if (path.startsWith("/log")) {
                 body = logText();
             } else if (path.startsWith("/t?")) {

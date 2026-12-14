@@ -47,6 +47,7 @@ public final class DanishTV {
             if (!dup) l.add(u);
         }
         List<String[]> f = new ArrayList<>(Store.found());                    // channels the discovery found: a different 20 each day
+        for (Item t : Top100.cached()) f.add(new String[]{t.id, t.title});
         Collections.shuffle(f, new java.util.Random(System.currentTimeMillis() / 86_400_000L));
         for (int i = 0; i < f.size() && i < 20; i++) l.add(new String[]{f.get(i)[0], "Opdaget på YouTube", f.get(i)[1]});
         return l;

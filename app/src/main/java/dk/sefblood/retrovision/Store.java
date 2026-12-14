@@ -193,6 +193,20 @@ public final class Store {
         put("ytfound", b);
     }
 
+    /** Channels watched lately from TOP 100 / DK YOUTUBE, newest first. */
+    public static List<Item> recentChannels() {
+        JSONArray a = arr(pfx("ytcrec"));
+        List<Item> l = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null) l.add(Item.fromJson(o)); }
+        return l;
+    }
+    public static void pushRecentChannel(Item it) {
+        JSONArray a = arr(pfx("ytcrec")), b = new JSONArray();
+        b.put(it.toJson());
+        for (int i = 0; i < a.length() && b.length() < 20; i++) { JSONObject o = a.optJSONObject(i); if (o != null && !it.id.equals(o.optString("id"))) b.put(o); }
+        put(pfx("ytcrec"), b);
+    }
+
     public static List<String> recent() {
         JSONArray a = arr("ehist");
         List<String> l = new ArrayList<>();

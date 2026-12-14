@@ -99,6 +99,17 @@ public final class Endless {
             Store.pushRecent(s.it.key());
             return s;
         }
+        if (mode.startsWith("yt:c:")) {                                     // one channel from TOP 100: its videos, whole, newest first
+            String id = mode.substring(5);
+            List<Item> f = DanishTV.feed(id, "TOP 100 DANSK");
+            if (f.isEmpty()) throw new Exception("Kanalen svarer ikke lige nu");
+            java.util.Set<String> seen = new java.util.HashSet<>(Store.recent());
+            Item pickIt = f.get(0);
+            for (Item x : f) if (!seen.contains(x.key())) { pickIt = x; break; }
+            Seg s = ytSeg(pickIt); s.frac = 0; s.len = 6 * 3_600_000L;
+            Store.pushRecent(s.it.key());
+            return s;
+        }
         if (mode.startsWith("yt:@")) {                                      // a discovery category
             Seg s = ytSeg(YtApi.pick(mode.substring(4)));
             Store.pushRecent(s.it.key());

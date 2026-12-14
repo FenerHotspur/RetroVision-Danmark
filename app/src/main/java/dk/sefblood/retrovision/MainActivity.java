@@ -464,7 +464,21 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 if (YtApi.on()) top.items.addAll(YtApi.channels());
                 top.items.add(Item.action("yt_key", YtApi.on() ? "YouTube-nøgle: aktiv" : "Tilføj YouTube-nøgle", YtApi.on() ? "Skift eller fjern nøglen" : "Gratis · låser op for Trending DK og 10 kategorier", "▶"));
                 top.items.add(Item.action("yt_add", "Tilføj dansk kanal", Store.found().size() + " kanaler opdaget · " + Store.ytUser().size() + " egne", "+"));
+                top.items.add(Item.action("t100_search", "Søg i TOP 100", dkQuery.isEmpty() ? "Find en dansk kanal" : "Søgning: " + dkQuery, "⌕"));
                 l.add(top);
+                if (!dkQuery.isEmpty()) {
+                    final String q = dkQuery.toLowerCase(Locale.ROOT);
+                    l.add(async(t, "Søgning i TOP 100 · " + dkQuery, false, () -> { List<Item> r = new ArrayList<>(); for (Item c : Top100.get()) if ((c.title + " " + c.desc + " " + c.group).toLowerCase(Locale.ROOT).contains(q)) r.add(c); return r; }, "Ingen kanaler matcher \"" + dkQuery + "\""));
+                }
+                List<Item> rc = Store.recentChannels();
+                if (!rc.isEmpty()) l.add(row("Senest sete kanaler", rc, ""));
+                if (YtApi.on() || !Top100.cached().isEmpty()) {
+                    l.add(async(t, "TOP 100 DANSK · flest abonnenter", false, Top100::get, "TOP 100 bygges · prøv igen om et minut"));
+                    for (String[] c : Top100.CATS) {
+                        final String cid = c[0];
+                        l.add(async(t, "TOP 100 · " + c[1], false, () -> { List<Item> r = new ArrayList<>(); for (Item x : Top100.get()) if (cid.equals(x.genre)) r.add(x); return r; }, "Ingen kanaler i denne kategori endnu"));
+                    }
+                }
                 if (YtApi.on()) {
                     for (String[] c : YtApi.CATS) { final String id = c[0]; l.add(async(t, c[1], false, () -> YtApi.list(id), "Intet fundet lige nu")); }
                     l.add(async(t, "Nye danske stemmer · mindre kanaler", false, () -> YtApi.list("rising"), "Ingen nye kanaler endnu"));
@@ -485,7 +499,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 List<Item> all = Store.favs();
                 Map<String, List<Item>> by = new LinkedHashMap<>();
                 for (Item it : all) {
-                    String g = "live".equals(it.kind) ? "Kanaler" : "plex".equals(it.kind) ? "Fra Plex" : it.vhs ? "Ønskeliste · VHS" : "Film & arkiv";
+                    String g = "live".equals(it.kind) ? "Kanaler" : "ytc".equals(it.kind) ? "YouTube-kanaler" : "plex".equals(it.kind) ? "Fra Plex" : it.vhs ? "Ønskeliste · VHS" : "Film & arkiv";
                     if (!by.containsKey(g)) by.put(g, new ArrayList<>());
                     by.get(g).add(it);
                 }
@@ -515,7 +529,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.12", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.14", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -638,6 +652,13 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 else if (!it.action.isEmpty()) doAction(it.action);
                 break;
             case "action": doAction(it.action); break;
+            case "ytc": {                                                  // a TOP 100 channel: its videos, whole, as a TV channel
+                Store.pushRecentChannel(it);
+                Endless.once = null;
+                Item ch = DanishTV.chan("yt:c:" + it.id, it.title, it.num > 0 ? 700 + it.num : 700, it.sub, it.img);
+                play(single(ch), 0);
+                break;
+            }
             case "yt": {                                                   // one Danish video; its channel carries on with more like it
                 Endless.once = it;
                 String mode = it.url.startsWith("yt:") ? it.url : "yt:" + it.group;
@@ -839,6 +860,12 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 v.toast("Tema: " + Theme.ALL[id].name);
                 break;
             }
+            case "t100_search":
+                input("Søg i TOP 100 DANSK", "Navn, emne eller kategori · tom = ryd søgning", dkQuery, val -> {
+                    dkQuery = val.trim(); loaded[T_DKYT] = false; load(T_DKYT);
+                    if (!dkQuery.isEmpty()) v.focusRow(T_DKYT, 1);
+                });
+                break;
             case "yt_key":
                 input("YouTube API-nøgle", "Gratis nøgle fra console.cloud.google.com (YouTube Data API v3) · tom = fjern", "", val -> {
                     String k = val.trim();
@@ -1207,6 +1234,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             }
         });
     }
+
+    String dkQuery = "";
 
     void remoteText(String mode, String val) {
         switch (mode) {
