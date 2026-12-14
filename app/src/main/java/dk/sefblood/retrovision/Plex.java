@@ -30,7 +30,42 @@ public final class Plex {
     }
 
     static JSONObject get(String path) throws Exception {
-        return new JSONObject(Net.text(Store.plexBase() + path, hdr(Store.plexToken()))).getJSONObject("MediaContainer");
+        try {
+            return new JSONObject(Net.text(Store.plexBase() + path, hdr(Store.plexToken()))).getJSONObject("MediaContainer");
+        } catch (Exception e) {
+            if (!relocate()) throw e;                                       // 1.18: the server moved (new IP from the router) → found again
+            return new JSONObject(Net.text(Store.plexBase() + path, hdr(Store.plexToken()))).getJSONObject("MediaContainer");
+        }
+    }
+
+    static long relocAt;
+
+    /**
+     * 1.18: when the saved address stops answering, look for the same server again: on the local network (GDM),
+     * then through plex.tv. Saves the new address and remembers the old one, so saved pictures keep working.
+     * At most once a minute. Returns true when a new, answering address was saved.
+     */
+    static synchronized boolean relocate() {
+        long now = System.currentTimeMillis();
+        if (now - relocAt < 60_000 || Store.plexToken().isEmpty()) return false;
+        relocAt = now;
+        String old = Store.plexBase(), tok = Store.plexToken(), name = Store.plexName(), found = null;
+        if (!old.isEmpty() && ok(old, tok)) return false;
+        List<String[]> l = discover();
+        for (String[] x : l) if (!x[1].equals(old) && (name.isEmpty() || l.size() == 1 || x[0].equalsIgnoreCase(name)) && ok(x[1], tok)) { found = x[1]; break; }
+        if (found == null) try { String[] r = findServer(tok); if (r != null && !r[1].equals(old)) found = r[1]; } catch (Exception ignored) { }
+        if (found == null) return false;
+        if (!old.isEmpty()) Store.put("pbase_prev", old);
+        Store.setPlexBase(found);
+        Brain.log("Plex flyttet: " + old + " → " + found);
+        return true;
+    }
+
+    /** Picture and stream addresses saved with an earlier server address point to the current one. */
+    public static String fix(String url) {
+        if (url == null || url.isEmpty()) return url;
+        String prev = Store.s("pbase_prev", ""), cur = Store.plexBase();
+        return !prev.isEmpty() && !cur.isEmpty() && url.startsWith(prev) ? cur + url.substring(prev.length()) : url;
     }
 
     /** [key, title, type] of each library. */

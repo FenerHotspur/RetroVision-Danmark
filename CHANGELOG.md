@@ -12,6 +12,7 @@
 - Cards in the cinema layout: no gold frames; the focused card lifts with a shadow and light rim; "Trending i Danmark"
   numbered like a top chart. Taller rows so titles no longer touch the row below.
 - Fix: card pictures are decoded small (480 px, RGB_565) and the image cache is larger, so rows no longer flash while pictures are dropped and reloaded.
+- Fix: Plex finds its server again when the PC gets a new IP address from the router (local search, then plex.tv); saved picture addresses follow (key `pbase_prev`).
 - New: real watch history (key `whist`, per profile, 60 titles, only after 45 s of watching), shown under Bibliotek.
 
 ## 1.17 — 2026-12-14 · Biograf layout

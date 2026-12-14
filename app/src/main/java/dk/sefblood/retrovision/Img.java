@@ -27,8 +27,9 @@ public final class Img {
      * 1.18: cards ask for a small copy (maxW ≈ 480, RGB_565), so a screen full of rows fits in the cache.
      * Before, every card was decoded as large as hero art; the cache overflowed and pictures kept vanishing and reloading (flashing).
      */
-    public static Bitmap get(String url, View v, int maxW) {
-        if (url == null || url.isEmpty()) return null;
+    public static Bitmap get(String url0, View v, int maxW) {
+        if (url0 == null || url0.isEmpty()) return null;
+        final String url = Plex.fix(url0);
         final String key = maxW >= 960 ? url : url + "#" + maxW;
         Bitmap b = cache.get(key);
         if (b != null) return b;
