@@ -33,7 +33,7 @@ public final class Backup {
 
     static boolean secret(String k) {
         String s = k.toLowerCase(Locale.ROOT);
-        return s.equals("ptok") || s.contains("token") || s.contains("ytkey") || s.contains("pass") || s.contains("secret");
+        return s.equals("ptok") || s.contains("token") || s.contains("ytkey") || s.contains("pass") || s.contains("secret") || s.equals("tmdbkey") || s.equals("addons");   // addon URLs may carry personal config
     }
 
     /** All settings and history as typed JSON, without secrets. */

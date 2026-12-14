@@ -67,6 +67,7 @@ final class Cinema {
         if (!kid && YtApi.on()) nav(d, "Trending", RetroView.T_NOW, "Trending");
         if (!kid) nav(d, "Anbefalet", RetroView.T_NOW, "Anbefalet");
         nav(d, "Dansk opdagelse", RetroView.T_DKYT, "TOP 100 DANSK");
+        if (!kid) nav(d, "Filmkatalog", RetroView.T_VHS, "Katalog");
         Cat w = new Cat("Se", "watch");
         if (v.isVisible(RetroView.T_LIVE)) act(w, "Endeløs TV", "endless");
         nav(w, "Film", RetroView.T_FILM, "");
@@ -89,6 +90,7 @@ final class Cinema {
             nav(m, "Personalisering", RetroView.T_SET, "Tema");
             act(m, "Dagens briefing", "brain_brief");
             act(m, "Systemstatus", "brain_health");
+            nav(m, "Tilføjelser", RetroView.T_SET, "Tilføjelser");
             nav(m, "Indstillinger", RetroView.T_SET, "Kilder");
         }
         for (Cat c : new Cat[]{d, w, l, m}) if (!c.subs.isEmpty()) out.add(c);

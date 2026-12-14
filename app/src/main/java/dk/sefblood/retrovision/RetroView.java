@@ -1372,6 +1372,11 @@ public class RetroView extends View {
     void drawButtons(Canvas c, float x, float y, float h) {
         float bx = x + 60, by = y + h - 110;
         tp.setTypeface(condB); tp.setTextSize(26);
+        float fr = bx;                                                      // 1.19: many buttons slide sideways so the focused one stays inside
+        for (int i = 0; i <= ovFocus && i < ovBtns.size(); i++) fr += tp.measureText(ovBtns.get(i)) + 64 + 20;
+        float shift = Math.max(0, fr - 20 - (x + 1260 - 60));
+        bx -= shift;
+        c.save(); c.clipRect(x + 20, by - 30, x + 1260 - 20, by + 90);
         for (int i = 0; i < ovBtns.size(); i++) {
             String s = ovBtns.get(i);
             float bw = tp.measureText(s) + 64;
@@ -1390,6 +1395,8 @@ public class RetroView extends View {
             tp.setTypeface(condB); tp.setTextSize(26);
             bx += bw + 20;
         }
+        c.restore();
+        if (shift > 0) text(c, "‹", x + 34, by + 44, condB, 40, GOLD, Paint.Align.CENTER);
     }
 
     /** Back of the VHS box: synopsis, specs and a decorative barcode. */

@@ -1,5 +1,21 @@
 # Changelog — RetroVision Danmark
 
+## 1.19 — 2026-12-15 · film catalog (Stremio/Nuvio addon protocol)
+- New `Addons`: client for the open addon protocol (Stremio; Nuvio reads the same manifests): manifest, catalog
+  (genre/search/skip), meta, stream, subtitles. Install/remove/test in Indstillinger → Tilføjelser or from the phone page.
+  Only JSON is read; no addon code runs. Defaults: Cinemeta (catalogs + metadata, no key) and OpenSubtitles v3.
+- VHS-butik: "Katalog" shelves as real tapes (Populære film/serier, Nye, Bedst bedømte, Gys, Komedie, Sci-fi, Action,
+  Animation, Krimi); endless shelves (next page 8 tapes before the end, cached 6 h).
+- Opening a catalog tape: description, cast, director, runtime, IMDb rating, then only legitimate ways to watch:
+  the user's own Plex, a public-domain copy on archive.org, the official trailer, direct http(s) streams from addons
+  the user installed. Torrent results are never used (counted and shown).
+- Subtitles from subtitle addons in the player for anything opened from the catalog (Danish auto-selected).
+- Global search and the phone page ("Søg film & serier", "Tilføj addon", "TMDB-nøgle") include the catalog.
+- Optional TMDB (`Tmdb`): trending/top-rated shelves once the user enters a free key; the key is kept out of backups.
+- Sidebar: Opdag → Filmkatalog, Mit RetroVision → Tilføjelser; sidebar jumps keep their row while slower shelves load.
+- Overlay buttons slide sideways when there are many.
+- New keys: `addons`, `tmdbkey` (both left out of backups). Regression test 10/10.
+
 ## 1.18 — 2026-12-15 · four-category sidebar
 - Sidebar reduced to four categories that fold open when selected: Opdag (Hjem, Trending, Anbefalet, Dansk opdagelse),
   Se (Endeløs TV, Film, Serier, YouTube, Live TV, Børn, Musik, Dokumentar), Mit bibliotek (Plex-bibliotek, VHS-butik,

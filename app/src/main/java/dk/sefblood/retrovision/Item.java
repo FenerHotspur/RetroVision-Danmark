@@ -15,7 +15,7 @@ public class Item {
     public int tint;           // spine colour taken from the film's own artwork (0 = none)
 
     /** A tape on the VHS shelves: public-domain archive films and the user's own Plex films. */
-    public boolean tape() { return vhs && ("arch".equals(kind) || "plex".equals(kind)); }
+    public boolean tape() { return vhs && ("arch".equals(kind) || "plex".equals(kind) || "stm".equals(kind)); }
 
     public String key() { return kind + ":" + id; }
 

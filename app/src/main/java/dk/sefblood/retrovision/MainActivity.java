@@ -118,6 +118,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
 
     // ------------------------------------------------------------------ live preview in the hero screen
     @Override public void onFocusChange(Item it) {
+        if (it != null && "stm".equals(it.kind)) moreCatalog();
         stopPreview();
         if (v.cinema) return;                                               // the cinema layout uses the full-screen artwork instead
         if (!Store.preview() || it == null || v.overlayOpen() || isFinishing()) return;
@@ -306,7 +307,17 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override public void onTab(int tab) { if (!loaded[tab]) load(tab); }
 
     // ------------------------------------------------------------------ rows
-    void publish(int t) { v.setRows(t, new ArrayList<>(data[t])); }
+    void publish(int t) { v.setRows(t, new ArrayList<>(data[t])); renav(t); }
+
+    // 1.19: a sidebar jump to a row keeps its target while slower shelves above it are still loading
+    int navT = -1, navSet = -1; String navKey = ""; long navUntil;
+
+    void renav(int t) {
+        if (t != navT || System.currentTimeMillis() > navUntil || v.tab != t) return;
+        if (navSet >= 0 && v.rowIdx[t] != navSet) { navT = -1; return; }      // the viewer moved on: leave them alone
+        List<Row> l = data[t];
+        for (int i = 0; i < l.size(); i++) if (l.get(i).title.contains(navKey)) { if (v.rowIdx[t] != i) v.focusRow(t, i); navSet = i; return; }
+    }
 
     Row row(String title, List<Item> items, String empty) {
         Row r = new Row(title);
@@ -416,6 +427,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 shop.items.add(Item.action("search_vhs", "Søg i butikken", "Find en titel", "⌕"));
                 shop.items.add(Item.action("about_vhs", "Sådan lejer du", "Gratis · 48 timer", "?"));
                 l.add(shop);
+                if (!Store.kid()) l.add(asyncRows(t, "Katalog · indlæser filmkataloget", this::catalogRows));
                 l.add(async(t, "Personalets anbefaling · uge " + week(), true, this::weekly, "Ingen anbefaling i denne uge"));
                 if (searchRow != null) l.add(searchRow);
                 Row rent = row("Mine lejede bånd", Store.rentals(), "Ingen bånd lejet — find et på hylderne herunder");
@@ -545,6 +557,17 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 a.items.add(Item.action("set_m3u", "M3U-playliste", host(Store.m3u()), "≡"));
                 a.items.add(Item.action("reload_live", "Genindlæs Live TV", liveState, "↻"));
                 l.add(a);
+                Row ad = new Row("Tilføjelser · addons (Stremio/Nuvio-protokollen)");
+                List<String> au = Addons.urls();
+                for (int i = 0; i < au.size(); i++) {
+                    Addons.Addon ax = Addons.mem.get(au.get(i));
+                    ad.items.add(Item.action("addon:" + i, ax == null ? host(au.get(i)) : ax.name, ax == null ? "OK = test eller fjern" : ax.resources(), "⧉"));
+                }
+                ad.items.add(Item.action("addon_add", "Tilføj addon", "Manifest-URL (…/manifest.json)", "+"));
+                ad.items.add(Item.action("addon_test", "Test alle", au.size() + " installeret", "✓"));
+                ad.items.add(Item.action("addon_reset", "Standard-addons", "Cinemeta + OpenSubtitles", "↺"));
+                ad.items.add(Item.action("tmdb_key", Tmdb.on() ? "TMDB-nøgle: aktiv" : "TMDB-nøgle", Tmdb.on() ? "Skift eller fjern" : "Valgfri · gratis konto på themoviedb.org", "T"));
+                l.add(ad);
                 Row p = new Row("Plex Media Server");
                 p.items.add(Item.action("plex_login", Plex.configured() ? "Log ind igen" : "Log ind med kode", "plex.tv/link", "P"));
                 p.items.add(Item.action("plex_discover", "Find server", "På dit netværk", "⌖"));
@@ -558,7 +581,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.18", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.19", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -683,6 +706,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 else if (!it.action.isEmpty()) doAction(it.action);
                 break;
             case "action": doAction(it.action); break;
+            case "stm": stmDetails(it); break;
             case "ytc": {                                                  // a TOP 100 channel: its videos, whole, as a TV channel
                 Store.pushRecentChannel(it);
                 Endless.once = null;
@@ -760,6 +784,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
 
     @Override public void onDetails(Item it) {
         if ("msg".equals(it.kind) || "action".equals(it.kind)) { onActivate(it); return; }
+        if ("stm".equals(it.kind)) { stmDetails(it); return; }
         List<String> b = new ArrayList<>();
         String note = "";
         String fav = Store.isFav(it) ? "FJERN FAVORIT" : it.vhs ? "♥ ØNSKELISTE" : "♥ FAVORIT";
@@ -809,6 +834,22 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     }
 
     @Override public void onButton(String b, Item it) {
+        if (stmSrc.containsKey(b)) {
+            Item src = stmSrc.get(b);
+            v.closeOverlay();
+            if ("plex".equals(src.kind) && "show".equals(src.plexType)) episodes(src);
+            else if ("yt".equals(src.kind)) { Endless.once = src; play(single(DanishTV.chan(YtApi.on() ? "yt:@trend" : "yt:all", src.title, 619, "", src.img)), 0); }
+            else play(single(src), 0);
+            return;
+        }
+        if (it != null && it.action.startsWith("addon:")) {
+            int i = Integer.parseInt(it.action.substring(6));
+            List<String> us = Addons.urls();
+            if (i >= us.size()) { v.closeOverlay(); return; }
+            final String url = us.get(i);
+            if ("TEST FORBINDELSE".equals(b)) { v.toast("Tester " + host(url) + "…"); Net.IO.execute(() -> { String r = Addons.test(url); h.post(() -> v.openOverlay(it, Arrays.asList("TEST FORBINDELSE", "FJERN ADDON", "LUK"), r)); }); return; }
+            if ("FJERN ADDON".equals(b)) { Addons.remove(url); v.closeOverlay(); v.toast("Addon fjernet"); loaded[T_VHS] = false; load(T_SET); return; }
+        }
         switch (b) {
             case "LUK": v.closeOverlay(); break;
             case "GENDAN NU": {
@@ -1013,6 +1054,35 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 break;
             case "plex_login": plexPin(); break;
             case "plex_discover": discover(); break;
+            case "addon_add":
+                input("Tilføj addon", "Manifest-URL, fx https://…/manifest.json · kun lovlige kilder", "", val -> {
+                    if (val.trim().isEmpty()) return;
+                    v.toast("Henter manifest…");
+                    Net.IO.execute(() -> {
+                        String msg;
+                        try { Addons.Addon ax = Addons.install(val); msg = "Installeret: " + ax.name + " · " + ax.resources(); }
+                        catch (Exception e) { msg = "Kunne ikke installere: " + (e.getMessage() == null ? "ukendt fejl" : e.getMessage()); }
+                        final String m = msg;
+                        h.post(() -> { v.toast(m); loaded[T_VHS] = false; load(T_SET); });
+                    });
+                });
+                break;
+            case "addon_test":
+                v.toast("Tester alle addons…");
+                Net.IO.execute(() -> {
+                    StringBuilder sb = new StringBuilder();
+                    for (String u : Addons.urls()) sb.append(host(u)).append(": ").append(Addons.test(u)).append("\n\n");
+                    String r = sb.toString();
+                    h.post(() -> { v.openOverlay(info("Test af addons", "TILFØJELSER", r), Arrays.asList("OK"), ""); load(T_SET); });
+                });
+                break;
+            case "addon_reset": Store.put("addons", ""); Addons.mem.clear(); loaded[T_VHS] = false; load(T_SET); v.toast("Standard-addons gendannet"); break;
+            case "tmdb_key":
+                input("TMDB-nøgle", "API-nøgle (v3) eller læse-token (v4) fra themoviedb.org · tom = fjern", "", val -> {
+                    Store.put("tmdbkey", val.trim()); loaded[T_VHS] = false; load(T_SET);
+                    v.toast(val.trim().isEmpty() ? "TMDB slået fra" : "TMDB-nøgle gemt · hylder i VHS-butikken");
+                });
+                break;
             case "plex_manual":
                 input("Plex-serveradresse", "http://192.168.1.10:32400", Store.plexBase(), s -> {
                     Store.setPlexBase(s);
@@ -1349,6 +1419,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 if (a != null) for (int i = 0; i < a.length(); i++) { org.json.JSONObject id = a.getJSONObject(i).optJSONObject("id"); if (id != null && !id.optString("videoId").isEmpty()) ids.add(id.optString("videoId")); }
                 return ids.isEmpty() ? new ArrayList<>() : YtApi.details(ids, "trend", false);
             }, "Intet på YouTube matcher \"" + q + "\""));
+            l.add(async(t, "Søgning i filmkataloget · " + q, false, () -> { List<Item> r = Addons.search(q, "movie"); r.addAll(Addons.search(q, "series")); return r; }, "Intet i filmkataloget matcher \"" + q + "\""));
             l.add(async(t, "Søgning i TOP 100 · " + q, false, () -> { List<Item> r = new ArrayList<>(); for (Item c : Top100.get()) if ((c.title + " " + c.group).toLowerCase(Locale.ROOT).contains(ql)) r.add(c); return r; }, "Ingen kanaler matcher"));
             l.add(async(t, "Søgning i VHS & arkiv · " + q, false, arch("title:(" + q.replace("\"", "") + ")", "downloads desc", 30, "Søgning", false), "Intet i arkivet matcher"));
         }
@@ -1373,14 +1444,173 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         l.add(sv);
     }
 
+    // ------------------------------------------------------------------ 1.19 film catalog (addons + TMDB) as VHS shelves
+    final Map<String, String[]> paging = new java.util.HashMap<>();          // row title → {source, type, catalog, extra}
+    final java.util.Set<String> pagingBusy = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    final Map<String, Item> stmSrc = new LinkedHashMap<>();                  // button label → playable source of the open tape
+    Item stmItem;
+
+    static final String[][] GENRES = {{"Horror", "Gys"}, {"Comedy", "Komedie"}, {"Sci-Fi", "Science fiction"}, {"Action", "Action"}, {"Animation", "Animation"}, {"Crime", "Krimi"}};
+
+    static String catName(String name, String type) {
+        boolean s = "series".equals(type);
+        switch (name) {
+            case "Popular": return s ? "Populære serier" : "Populære film";
+            case "New": return s ? "Nye serier" : "Nye film";
+            case "Featured": return s ? "Bedst bedømte serier" : "Bedst bedømte film";
+            default: return name + (s ? " · serier" : " · film");
+        }
+    }
+
+    /** Every catalog of every installed addon (movies and series) plus a few genre shelves, then TMDB when a key is set. */
+    List<Row> catalogRows() throws Exception {
+        List<Row> out = new ArrayList<>();
+        for (String type : new String[]{"movie", "series"}) {
+            for (Addons.Addon a : Addons.all()) {
+                JSONArray cs = a.m.optJSONArray("catalogs");
+                if (cs == null) continue;
+                for (int i = 0; i < cs.length() && out.size() < 14; i++) {
+                    JSONObject c = cs.optJSONObject(i);
+                    if (c == null || !type.equals(c.optString("type"))) continue;
+                    String kv = "", label = catName(c.optString("name", c.optString("id")), type);
+                    if (Addons.required(c)) {
+                        List<String> o = Addons.options(c, "genre");
+                        if (o.isEmpty() || !Addons.supports(c, "genre")) continue;
+                        kv = "genre=" + o.get(0); label += " · " + o.get(0);
+                    }
+                    addShelf(out, a, type, c.optString("id"), kv, "Katalog · " + label);
+                    if ("movie".equals(type) && kv.isEmpty() && Addons.supports(c, "genre") && "top".equals(c.optString("id"))) {
+                        List<String> o = Addons.options(c, "genre");
+                        for (String[] g : GENRES) if (o.contains(g[0])) addShelf(out, a, type, c.optString("id"), "genre=" + g[0], "Katalog · " + g[1]);
+                    }
+                }
+            }
+        }
+        if (Tmdb.on()) for (String[] k : new String[][]{{"trending/movie/week", "TMDB · trending film denne uge"}, {"trending/tv/week", "TMDB · trending serier denne uge"}, {"movie/top_rated", "TMDB · bedst bedømte film"}}) {
+            try {
+                List<Item> it = Tmdb.list(k[0], 1, k[1]);
+                if (it.isEmpty()) continue;
+                Row r = new Row("Katalog · " + k[1]); r.vhs = true; r.items.addAll(it);
+                paging.put(r.title, new String[]{"tmdb", k[0], "", ""});
+                out.add(r);
+            } catch (Exception ignored) { }
+        }
+        if (out.isEmpty()) { Row e = new Row("Katalog"); e.items.add(Item.msg("Filmkataloget svarer ikke lige nu", "Tjek Indstillinger → Tilføjelser", "")); out.add(e); }
+        return out;
+    }
+
+    void addShelf(List<Row> out, Addons.Addon a, String type, String id, String kv, String title) {
+        try {
+            List<Item> it = Addons.catalog(a, type, id, kv, 0, title.substring(10));
+            if (it.isEmpty()) return;
+            Row r = new Row(title); r.vhs = true; r.items.addAll(it);
+            if (out.isEmpty()) r.face = true;                                // the first shelf faces out, like the new-releases wall
+            paging.put(title, new String[]{a.url, type, id, kv});
+            out.add(r);
+        } catch (Exception ignored) { }
+    }
+
+    /** Endless shelves: when the focus is 8 tapes from the end, the next page is fetched (cached for 6 hours). */
+    void moreCatalog() {
+        final Row r = v.curRow();
+        if (r == null || !paging.containsKey(r.title) || r.col < r.items.size() - 8 || !pagingBusy.add(r.title)) return;
+        final String[] p = paging.get(r.title);
+        final int have = r.items.size();
+        Net.IO.execute(() -> {
+            List<Item> more = new ArrayList<>();
+            try {
+                if ("tmdb".equals(p[0])) more = Tmdb.list(p[1], have / 20 + 1, r.title.substring(10));
+                else more = Addons.catalog(Addons.load(p[0], false), p[1], p[2], p[3], have, r.title.substring(10));
+            } catch (Exception ignored) { }
+            final List<Item> fm = more;
+            h.post(() -> {
+                java.util.Set<String> ids = new java.util.HashSet<>();
+                for (Item x : r.items) ids.add(x.id);
+                int added = 0;
+                for (Item x : fm) if (ids.add(x.id)) { r.items.add(x); added++; }
+                if (added == 0) paging.remove(r.title);                      // end of the catalog
+                Remote.log("KATALOG side: " + r.title + " +" + added + " = " + r.items.size());
+                pagingBusy.remove(r.title);
+                v.invalidate();
+            });
+        });
+    }
+
+    static String normT(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9æøåäöüéè]", ""); }
+
+    /**
+     * A catalog tape opened: full details from the addons, then only legitimate ways to watch it —
+     * the user's own Plex, a public-domain copy on archive.org, the official trailer on YouTube, and direct
+     * http(s) streams from addons the user installed. Torrent results are never used.
+     */
+    void stmDetails(Item it) {
+        stmItem = it; stmSrc.clear();
+        v.openOverlay(it, Arrays.asList("VEND KASSETTEN", "LUK"), "Henter detaljer og kilder…");
+        Net.IO.execute(() -> {
+            Map<String, Item> src = new LinkedHashMap<>();
+            String note;
+            String type = it.plexType.isEmpty() ? "movie" : it.plexType;
+            try {
+                String imdb = it.id.startsWith("tmdb:") ? Tmdb.imdb(it.id) : it.id;
+                String tag = "imdb:" + type + ":" + imdb;
+                JSONObject m = Addons.meta(type, imdb);
+                Addons.enrich(it, m);
+                String yr = Addons.year(it), nt = normT(it.title);
+                List<String> found = new ArrayList<>();
+                if (Plex.configured()) try {
+                    for (Item p : Plex.items("/search?query=" + Net.enc(it.title), "Søgning")) {
+                        boolean typeOk = "series".equals(type) ? "show".equals(p.plexType) : "movie".equals(p.plexType);
+                        if (typeOk && normT(p.title).equals(nt) && (yr.isEmpty() || "series".equals(type) || p.sub.contains(yr))) { p.tvg = tag; src.put("▶ SE PÅ PLEX", p); found.add("din Plex"); break; }
+                    }
+                } catch (Exception ignored) { }
+                if ("movie".equals(type)) try {
+                    String q = it.title.replaceAll("[\"()\\[\\]:]", " ").trim();
+                    for (Item a : Archive.search(Q_FILM + " AND title:(" + q + ")", "downloads desc", 6, "Arkiv", false)) {
+                        if (normT(a.title).startsWith(nt) && (yr.isEmpty() || (a.sub + " " + a.title).contains(yr))) { a.tvg = tag; src.put("▶ GRATIS · ARKIV.ORG", a); found.add("archive.org (fri film)"); break; }
+                    }
+                } catch (Exception ignored) { }
+                Addons.Streams st = "movie".equals(type) ? Addons.streams(type, imdb) : new Addons.Streams();
+                int n = 0;
+                for (String[] s : st.ok) {
+                    if (n >= 3) break;
+                    Item x = new Item();
+                    x.title = it.title; x.img = it.img; x.art = it.art; x.desc = it.desc; x.tvg = tag;
+                    if ("yt".equals(s[2])) { x.kind = "yt"; x.id = s[1]; } else { x.kind = "web"; x.id = "web:" + Integer.toHexString(s[1].hashCode()); x.url = s[1]; }
+                    String lab = "▶ " + (++n) + " · " + (s[0].length() > 34 ? s[0].substring(0, 34) + "…" : s[0]);
+                    src.put(lab, x);
+                }
+                if (n > 0) found.add(n + " addon-kilde" + (n > 1 ? "r" : ""));
+                String yt = Addons.trailer(m);
+                if (!yt.isEmpty()) { Item y = new Item(); y.kind = "yt"; y.id = yt; y.title = "Trailer · " + it.title; y.img = it.img; y.art = it.art; src.put("▶ TRAILER", y); }
+                note = it.sub + (it.director.isEmpty() ? "" : " · Instruktør: " + it.director) + "\n"
+                        + (found.isEmpty() ? "Ingen lovlig kilde fundet til hele filmen" + (yt.isEmpty() ? "" : " · traileren kan ses") : "Kan ses via " + String.join(", ", found))
+                        + (st.torrents > 0 ? " · " + st.torrents + " torrent-resultater bruges ikke" : "");
+            } catch (Exception e) {
+                note = "Detaljer kunne ikke hentes: " + (e.getMessage() == null ? "ingen forbindelse" : e.getMessage());
+            }
+            final String fn = note;
+            Remote.log("KATALOG " + it.title + " · " + it.id + " · knapper: " + src.keySet() + " · " + note.replace('\n', ' '));
+            h.post(() -> {
+                if (stmItem != it || !v.overlayOpen()) return;
+                stmSrc.clear(); stmSrc.putAll(src);
+                List<String> b = new ArrayList<>(src.keySet());
+                b.add("VEND KASSETTEN");
+                b.add(Store.isFav(it) ? "FJERN FAVORIT" : "♥ ØNSKELISTE");
+                b.add("LUK");
+                v.openOverlay(it, b, fn);
+            });
+        });
+    }
+
     /** Sidebar (1.18): open a tab, then the first row whose title contains key (empty key = the hero at the top). */
     void navTo(int t, String key) {
         if (!v.isVisible(t)) return;
         if (!loaded[t]) load(t);
         if (v.tab != t) v.setTab(t); else v.cine.onTab();
         if (key.isEmpty()) { v.invalidate(); return; }
+        navT = t; navKey = key; navUntil = System.currentTimeMillis() + 20_000; navSet = -1;
         List<Row> l = data[t];
-        for (int i = 0; i < l.size(); i++) if (l.get(i).title.contains(key)) { v.focusRow(t, i); return; }
+        for (int i = 0; i < l.size(); i++) if (l.get(i).title.contains(key)) { v.focusRow(t, i); navSet = i; return; }
     }
 
     /** "Recommended for you": the brain's weighting over Plex and Danish YouTube, nothing recently watched, one per show/channel. */
@@ -1450,6 +1680,28 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 if (Store.kid()) return;
                 Store.setEpg(val); loadEpg(true);
                 break;
+            case "find":                                                    // 1.19: everything, catalog included, from the phone
+                if (Store.kid()) return;
+                homeQuery = val.trim(); loaded[T_NOW] = false;
+                v.setTab(T_NOW); load(T_NOW);
+                if (!homeQuery.isEmpty()) v.focusRow(T_NOW, Plex.configured() ? 2 : 1);
+                break;
+            case "addon":
+                if (Store.kid()) return;
+                Net.IO.execute(() -> {
+                    String msg;
+                    try { Addons.Addon ax = Addons.install(val); msg = "Addon installeret: " + ax.name + " · " + ax.resources(); }
+                    catch (Exception e) { msg = "Addon kunne ikke installeres: " + (e.getMessage() == null ? "ukendt fejl" : e.getMessage()); }
+                    Remote.log(msg);
+                    final String m = msg;
+                    h.post(() -> { v.toast(m); loaded[T_VHS] = false; load(T_SET); });
+                });
+                break;
+            case "tmdbkey":
+                if (Store.kid()) return;
+                Store.put("tmdbkey", val.trim()); loaded[T_VHS] = false; load(T_SET);
+                v.toast(val.trim().isEmpty() ? "TMDB slået fra" : "TMDB-nøgle fra telefonen gemt");
+                break;
         }
     }
 
@@ -1516,6 +1768,11 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             if (it.duration > 0) i.add("Længde: " + RetroView.time(it.duration));
             if (it.offset > 0) i.add("Fortsæt fra " + RetroView.time(it.offset));
             return i.add("Bibliotek: " + it.group);
+        }
+        if (it != null && "stm".equals(it.kind)) {
+            Info i = new Info("FILMKATALOG", null).add(it.title).add(it.sub);
+            if (!it.genre.isEmpty()) i.add(it.genre);
+            return i.add("Kilde: " + (it.id.startsWith("tmdb:") ? "TMDB" : "addon-katalog") + " · " + it.group).add("OK = detaljer og lovlige måder at se den på");
         }
         if (it != null && it.tape()) {
             long left = Store.rentLeft(it);

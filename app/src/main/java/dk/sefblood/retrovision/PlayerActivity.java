@@ -250,6 +250,14 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         } else {
             open(cur.url);
         }
+        if (cur.tvg.startsWith("imdb:")) {                                  // 1.19: subtitles from the installed addons (OpenSubtitles v3 …)
+            final String[] ip = cur.tvg.split(":");
+            if (ip.length == 3) Net.IO.execute(() -> {
+                List<String[]> l = Addons.subtitles(ip[1], ip[2]);
+                Remote.log("undertekster fra addons: " + l.size() + (l.isEmpty() ? "" : " · først: " + l.get(0)[0]));
+                h.post(() -> { if (tk == token && !l.isEmpty()) { subSrc.addAll(l); autoSub(); } });
+            });
+        }
     }
 
     /** RetroVision channel: find what the schedule says is on now and join it mid-programme. */
