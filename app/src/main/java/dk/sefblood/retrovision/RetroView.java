@@ -54,7 +54,7 @@ public class RetroView extends View {
 
     public static final String[] TABS = {"NU", "LIVE TV", "VHS-BUTIK", "FILM", "SERIER", "MUSIK", "DOKUMENTAR", "ARKIV", "FAVORITTER", "INDSTILLINGER", "BØRNE-TV"};
     public static final int T_NOW = 0, T_LIVE = 1, T_VHS = 2, T_FILM = 3, T_SERIES = 4, T_MUSIC = 5, T_DOC = 6, T_ARCH = 7, T_FAV = 8, T_SET = 9, T_KIDS = 10;
-    public static final int[] ADULT = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, KIDS = {T_NOW, T_KIDS, T_FAV};
+    public static final int[] ADULT = {0, 1, 2, 3, 4, 10, 5, 6, 7, 8, 9}, KIDS = {T_NOW, T_KIDS, T_FAV};
     static final long SAVER_MS = 5 * 60_000L;
     static final int W = 1920, H = 1080;
     static int GOLD = 0xFFE8B04A, CREAM = 0xFFF3E6C8, TXT = 0xFFE6E0D2, DIM = 0xFF8C94A3, STROKE = 0xFF2B3547;
@@ -421,10 +421,12 @@ public class RetroView extends View {
         for (int i : vis) {
             float tw = tp.measureText(TABS[i]);
             boolean act = i == tab;
-            if (act && inTabs && ov == null) {
+            if (act && ov == null) {                                        // the current section sits in a lit pill
                 rf.set(x - 14, 58, x + tw + 14, 104);
-                p.setStyle(Paint.Style.FILL); p.setColor(0x33E8B04A); c.drawRoundRect(rf, 23, 23, p);
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(GOLD); c.drawRoundRect(rf, 23, 23, p);
+                p.setStyle(Paint.Style.FILL);
+                p.setShader(new LinearGradient(0, 58, 0, 104, (GOLD & 0x00FFFFFF) | (inTabs ? 0x55000000 : 0x30000000), (GOLD & 0x00FFFFFF) | 0x10000000, Shader.TileMode.CLAMP));
+                c.drawRoundRect(rf, 23, 23, p); p.setShader(null);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(inTabs ? 3 : 1.5f); p.setColor(inTabs ? GOLD : (GOLD & 0x00FFFFFF) | 0x88000000); c.drawRoundRect(rf, 23, 23, p);
                 p.setStyle(Paint.Style.FILL);
             }
             text(c, TABS[i], x, 90, condB, size, act ? GOLD : (inTabs ? TXT : th.tabIdle), Paint.Align.LEFT);
@@ -582,8 +584,14 @@ public class RetroView extends View {
         rf.set(x, y, x + w, y + h);
         p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(th.panel); c.drawRoundRect(rf, 24, 24, p);
         if (th.id == Theme.XMAS) { c.save(); c.clipRect(x, y, x + w, y + 104); p.setColor(0xFFB5232B); c.drawRoundRect(rf, 24, 24, p); c.restore(); }
+        if (th.id == Theme.POLAR || th.id == Theme.SHIP) {                 // ice glass / cockpit glass
+            p.setShader(new LinearGradient(0, y, 0, y + h * 0.45f, th.id == Theme.POLAR ? 0x26FFFFFF : 0x147CFF8A, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            c.drawRoundRect(rf, 24, 24, p); p.setShader(null);
+        }
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(STROKE); c.drawRoundRect(rf, 24, 24, p); p.setStyle(Paint.Style.FILL);
         Info info = host.info(tab, it);
+        Row nr = inTabs ? null : curRow();
+        boolean next = nr != null && nr.items.size() > 1 && it != null && it.img != null && !it.img.isEmpty() && ("plex".equals(it.kind) || "arch".equals(it.kind));
         Date now = new Date();
         text(c, clockF.format(now), x + w - 30, y + 52, condB, 34, CREAM, Paint.Align.RIGHT);
         text(c, dateF.format(now).toUpperCase(DA), x + w - 30, y + 82, cond, 20, DIM, Paint.Align.RIGHT);
@@ -595,11 +603,33 @@ public class RetroView extends View {
         p.setColor(th.id == Theme.CLASSIC ? 0xFF2B3547 : th.stroke); c.drawRect(x + 30, y + 104, x + w - 30, y + 106, p);
         float ly = y + 152;
         tp.setTypeface(cond); tp.setTextSize(25);
-        for (int i = 0; i < info.lines.size() && i < 6; i++) {
+        int maxL = next ? 2 : 6;
+        for (int i = 0; i < info.lines.size() && i < maxL; i++) {
             String s = info.lines.get(i);
             text(c, ell(s, w - 60), x + 30, ly, cond, 25, i == 0 ? CREAM : TXT, Paint.Align.LEFT);
-            if (i < info.lines.size() - 1 && i < 5) { p.setColor(th.id == Theme.CLASSIC ? 0x332B3547 : (th.stroke & 0x00FFFFFF) | 0x44000000); c.drawRect(x + 30, ly + 22, x + w - 30, ly + 23, p); }
+            if (i < info.lines.size() - 1 && i < maxL - 1) { p.setColor(th.id == Theme.CLASSIC ? 0x332B3547 : (th.stroke & 0x00FFFFFF) | 0x44000000); c.drawRect(x + 30, ly + 22, x + w - 30, ly + 23, p); }
             ly += 52;
+        }
+        if (next) {                                                     // up next on this shelf, like a guide
+            float ly2 = y + 252;
+            text(c, "PÅ HYLDEN NU", x + 30, ly2, condB, 18, DIM, Paint.Align.LEFT);
+            ly2 += 14;
+            for (int k = 0; k < 3 && nr.col + k < nr.items.size(); k++) {
+                Item n = nr.items.get(nr.col + k);
+                float ey = ly2 + k * 62;
+                if (k == 0) {
+                    rf.set(x + 18, ey - 2, x + w - 18, ey + 60);
+                    p.setColor((GOLD & 0x00FFFFFF) | 0x22000000); c.drawRoundRect(rf, 12, 12, p);
+                    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(GOLD); c.drawRoundRect(rf, 12, 12, p); p.setStyle(Paint.Style.FILL);
+                }
+                p.setColor(0xFF0B0B0F); rf.set(x + 30, ey + 2, x + 70, ey + 58); c.drawRoundRect(rf, 5, 5, p);
+                Bitmap nb = n.img == null || n.img.isEmpty() ? null : Img.get(n.img, this);
+                if (nb != null) centerCrop(nb, x + 30, ey + 2, 40, 56, 5, false);
+                tp.setTypeface(condB); tp.setTextSize(23);
+                text(c, ell(n.title, w - 130), x + 86, ey + 27, condB, 23, k == 0 ? CREAM : TXT, Paint.Align.LEFT);
+                tp.setTypeface(cond); tp.setTextSize(18);
+                text(c, ell(n.sub == null ? "" : n.sub, w - 130), x + 86, ey + 51, cond, 18, DIM, Paint.Align.LEFT);
+            }
         }
     }
 

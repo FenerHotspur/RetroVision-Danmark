@@ -165,6 +165,11 @@ public final class Store {
     public static String posterFor(String id) { return sp.contains("wp2_" + id) ? sp.getString("wp2_" + id, "") : null; }
     public static void setPoster(String id, String url) { sp.edit().putString("wp2_" + id, url).apply(); }
 
+    /** Where the viewer was, so the TV opens on the same section and shelf. */
+    public static int lastTab() { return sp.getInt("nav_tab", -1); }
+    public static int lastRow() { return sp.getInt("nav_row", 0); }
+    public static void setNav(int tab, int row) { sp.edit().putInt("nav_tab", tab).putInt("nav_row", row).apply(); }
+
     public static int theme() { return sp.getInt("theme", 0); }
     public static void setTheme(int t) { sp.edit().putInt("theme", t).apply(); }
 

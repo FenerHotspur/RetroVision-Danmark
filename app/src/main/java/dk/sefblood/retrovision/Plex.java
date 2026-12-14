@@ -44,21 +44,63 @@ public final class Plex {
         return l;
     }
 
+    /** Family and animation titles from the user's own Plex libraries, found through each library's genre list. */
+    public static List<RetroView.Row> kidsShelves() throws Exception {
+        List<RetroView.Row> out = new ArrayList<>();
+        String[] want = {"animation", "family", "children", "kids", "familie", "børn", "tegnefilm", "anime"};
+        for (String[] s : sections()) {
+            boolean show = "show".equals(s[2]);
+            if (!"movie".equals(s[2]) && !show) continue;
+            JSONArray g = get("/library/sections/" + s[0] + "/genre").optJSONArray("Directory");
+            if (g == null) continue;
+            List<Item> got = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < g.length() && got.size() < 60; i++) {
+                JSONObject d = g.getJSONObject(i);
+                String t = d.optString("title").toLowerCase();
+                boolean ok = false;
+                for (String w : want) if (t.contains(w)) ok = true;
+                if (!ok) continue;
+                for (Item it : items("/library/sections/" + s[0] + "/all?type=" + (show ? 2 : 1) + "&genre=" + d.optString("key") + "&sort=titleSort&X-Plex-Container-Start=0&X-Plex-Container-Size=60", "Børn · " + s[1]))
+                    if (seen.add(it.id)) got.add(it);
+            }
+            if (got.isEmpty()) continue;
+            RetroView.Row r = new RetroView.Row("Børn · " + s[1] + " (Plex)"); r.items.addAll(got); out.add(r);
+        }
+        return out;
+    }
+
     public static List<Item> items(String path, String group) throws Exception { return items(path, group, false); }
 
     /** vhs = true turns movies into tapes for the VHS store: the real poster as cover, fanart for the back. */
+    /** Untitled media fragments (ID-code names, split audio/video streams) are not shown as films. */
+    /** File-name titles ("Anne-Linnet-Ban_DRTV-20240300_FullHDp50_16x9") read as plain titles. */
+    static String tidy(String t) {
+        String s = t.replaceAll("(?i)[_ ](full)?hd\\w*|[_ ]\\d+x\\d+|[_ ](drtv|tv2)-?\\d{6,}|[_ ]videoma\\w*|[_ ]\\d{3,4}p\\d*", " ");
+        s = s.replace('_', ' ').replaceAll("\\s+", " ").trim();
+        if (!s.contains(" ")) s = s.replace('-', ' ');
+        return s.isEmpty() ? t : s;
+    }
+
+    static boolean junk(String t) {
+        if (t == null) return true;
+        String s = t.toLowerCase();
+        return s.matches("^[0-9a-f]{8}-[0-9a-f]{4}-.*") || s.matches(".*_(audio|video)_\\d+$") || s.matches("^[0-9a-f]{24,}.*");
+    }
+
     public static List<Item> items(String path, String group, boolean vhs) throws Exception {
         JSONArray a = get(path).optJSONArray("Metadata");
         List<Item> l = new ArrayList<>();
         if (a != null) for (int i = 0; i < a.length(); i++) {
             JSONObject m = a.getJSONObject(i);
             Item it = toItem(m, group);
-            if (it == null) continue;
+            if (it == null || junk(it.title)) continue;
+            if (it.title.contains("_")) it.title = tidy(it.title);
             if (vhs) {
                 if (!"movie".equals(it.plexType) && !"show".equals(it.plexType)) continue;
                 it.vhs = true;
                 String th = m.optString("thumb"), art = m.optString("art");
-                if (!th.isEmpty()) it.img = photo(th, 360, 540);
+                if (!th.isEmpty()) it.img = photo(th, 400, 600);
                 if (!art.isEmpty()) it.art = photo(art, 1280, 720);
             }
             l.add(it);

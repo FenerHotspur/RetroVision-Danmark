@@ -76,6 +76,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         v.setTheme(Store.theme());
         load(T_NOW);
         if (!Store.kid()) load(T_LIVE);
+        int lt = Store.lastTab();                                       // reopen where the viewer left off
+        if (!Store.kid() && lt > 0 && lt != T_SET && v.isVisible(lt)) { v.rowIdx[lt] = Store.lastRow(); v.setTab(lt); }
         Remote.start(this::remoteText);
         if (Store.profiles().length() > 1) h.postDelayed(this::pickProfile, 950);
         else if (b == null && Store.flag("auto_endless", false) && !Store.kid() && getIntent().getStringExtra("play") == null)
@@ -102,6 +104,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override protected void onPause() {
         super.onPause();
         stopPreview();
+        if (!Store.kid()) Store.setNav(v.tab, v.rowIdx[v.tab]);
     }
 
     @Override public void shutdown(Runnable after) { stopPreview(); v.shutdown(); h.postDelayed(after, 950); }
@@ -455,6 +458,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 l.add(yt);
                 break;
             case T_KIDS:
+                if (Plex.configured()) l.add(asyncRows(t, "Børn · fra din Plex", Plex::kidsShelves));
                 l.add(async(t, "Tegnefilm", false, arch("collection:classic_cartoons", "downloads desc", 40, "Tegnefilm", false), "Ingen tegnefilm"));
                 l.add(async(t, "Popeye & venner", false, arch("collection:classic_cartoons AND title:(popeye OR superman OR felix)", "downloads desc", 30, "Popeye", false), "Intet fundet"));
                 l.add(async(t, "Børne-tv", false, arch("collection:classic_tv AND subject:(children OR kids OR puppet)", "downloads desc", 30, "Børne-tv", false), "Intet fundet"));
@@ -493,7 +497,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.9.3", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 1.10", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
