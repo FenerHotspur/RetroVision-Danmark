@@ -40,6 +40,13 @@ Android only installs an update over an existing app if both are signed with **t
   `RV_KEY_ALIAS`, `RV_KEY_PASS`. Without the secret, CI APKs are signed with the runner's own key: they prove the
   code builds but cannot be installed over the TV's copy (uninstall first).
 - Never commit a keystore (`.gitignore` blocks `*.keystore`, `*.jks`).
+- **The certificate's public SHA-256 fingerprint is pinned in `SIGNING_FINGERPRINT.txt`**
+  (`bbecf482…7115f431`, CN=Android Debug, valid until 2056). Check any APK with `python3 tools/apk_cert.py <apk>`
+  (no SDK needed; reads APK Signature Scheme v2/v3 — `keytool -printcert -jarfile` shows nothing because the APKs have
+  no v1 signature). CI fails if `docs/RetroVisionDanmark.apk` or the newest `release/arkiv` APK does not match; the
+  Release workflow attaches a CI APK only when the owner's key is configured and the fingerprint matches.
+- Never regenerate or replace the debug keystore. If it is ever lost: keep using the installed app, ask the owner,
+  plan a key change deliberately (backup via `/backup` → uninstall → install new key → restore) — never by accident.
 
 ## Versioning
 `versionName` = MAJOR.MINOR.PATCH, `versionCode` +1 every release. Three places must agree (CI checks):
@@ -51,8 +58,10 @@ Android only installs an update over an existing app if both are signed with **t
 3. Install on the TV and run `scripts\20_regressionstest.bat` — every line PASS (`TESTING.md`).
 4. Check the version on the device: `adb shell dumpsys package dk.sefblood.retrovision | findstr versionName`.
 5. Copy the APK to `release/arkiv/RetroVisionDanmark-<ver>.apk` and `docs/RetroVisionDanmark.apk`, commit.
-6. Tag `v<ver>` and create the GitHub release with the verified APK; the Release workflow adds a CI-built APK
-   (`*-ci-build.apk`) from the same tag for comparison.
+6. `python3 tools/apk_cert.py <apk>` must print the fingerprint in `SIGNING_FINGERPRINT.txt`; pull the installed copy
+   (`scripts\43_hent_installeret_apk.bat`) and check it too.
+7. Tag `v<ver>` and create the GitHub release with the verified APK. The Release workflow adds a CI-built APK
+   (`*-ci-build.apk`) only if the owner's signing secret exists and its fingerprint matches.
 
 ## Rollback
 Every APK is in `release/arkiv/` and on the GitHub releases. Install an older one with `adb install -r -d <apk>`
