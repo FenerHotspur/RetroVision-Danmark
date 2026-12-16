@@ -103,13 +103,19 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         vv = new VideoView(this);
+        ag = new AudioGuard(this);                                       // 2.1: one owner for audio focus
+        ag.webOwns = () -> ytOn;
+        if (android.os.Build.VERSION.SDK_INT >= 26) vv.setAudioFocusRequest(android.media.AudioManager.AUDIOFOCUS_NONE);
         root.addView(vv, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         osd = new Osd(this);
         root.addView(osd, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         vv.setOnPreparedListener(mp -> {
             mpRef = mp;
-            Remote.log("prepared video=" + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " dur=" + mp.getDuration() / 1000 + "s");
+            int na = 0; String am = "";
+            try { for (MediaPlayer.TrackInfo ti : mp.getTrackInfo()) if (ti.getTrackType() == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) { na++; if (am.isEmpty() && ti.getFormat() != null) am = String.valueOf(ti.getFormat().getString(android.media.MediaFormat.KEY_MIME)); } } catch (Exception ignored) { }
+            Remote.log("prepared video=" + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " dur=" + mp.getDuration() / 1000 + "s · " + (SystemClock.uptimeMillis() - loadStarted) + " ms · lydspor " + na + (am.isEmpty() ? "" : " " + am));
+            if (na == 0 && !inf) Remote.log("lyd: INGEN lydspor i kilden");
             prepared = true;
             osd.loading = false; osd.buffering = false;
             if (adMode) { vv.start(); paused = false; osd.invalidate(); return; }
@@ -246,6 +252,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             });
         } else if ("plex".equals(cur.kind)) {
             if (Plex.needsVideoTranscode(cur)) { triedTranscode = true; long o = startAt; startAt = 0; open(Plex.transcodeUrl(cur, true) + (o > 0 ? "&offset=" + o / 1000 : "")); }
+            else if (Plex.needsAudioTranscode(cur)) { triedTranscode = true; long o = startAt; startAt = 0; Remote.log("lyd: Plex-lyd " + cur.ac + " omkodes til AAC"); open(Plex.audioTranscodeUrl(cur) + (o > 0 ? "&offset=" + o / 1000 : "")); }
             else open(Plex.playUrl(cur));
             Net.IO.execute(() -> {
                 try { List<String[]> l = Plex.subtitles(cur.id); h.post(() -> { if (tk == token) { subSrc.addAll(l); autoSub(); } }); } catch (Exception ignored) { }
@@ -276,7 +283,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 final String url;
                 final List<String[]> subs = new ArrayList<>();
                 if ("arch".equals(s.it.kind)) { Archive.Res r = Archive.resolve(s.it.id); url = r.url; subs.addAll(r.subs); }
-                else if ("plex".equals(s.it.kind)) url = Plex.playUrl(s.it);
+                else if ("plex".equals(s.it.kind)) url = Plex.needsAudioTranscode(s.it) ? Plex.audioTranscodeUrl(s.it) : Plex.playUrl(s.it);
                 else url = s.it.url;
                 h.post(() -> {
                     if (tk != token) return;
@@ -304,6 +311,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                     slot = s;
                     subSrc.clear(); subSel = -1; cues = null;
                     if (Plex.needsVideoTranscode(s.it)) { triedTranscode = true; tcAt = Math.max(0, System.currentTimeMillis() - s.start + s.seek); open(Plex.transcodeUrl(s.it, true) + "&offset=" + tcAt / 1000); }
+                    else if (Plex.needsAudioTranscode(s.it)) { triedTranscode = true; tcAt = Math.max(0, System.currentTimeMillis() - s.start + s.seek); Remote.log("lyd: Plex-lyd " + s.it.ac + " omkodes til AAC"); open(Plex.audioTranscodeUrl(s.it) + "&offset=" + tcAt / 1000); }
                     else open(Plex.playUrl(s.it));
                 });
             } catch (Exception e) {
@@ -341,6 +349,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         else {
             hideYt(); vv.setVisibility(View.VISIBLE);
             if (s.url == null && Plex.needsVideoTranscode(s.it)) { triedTranscode = true; tcAt = s.seek; open(Plex.transcodeUrl(s.it, true) + "&offset=" + s.seek / 1000); }
+            else if (s.url == null && Plex.needsAudioTranscode(s.it)) { triedTranscode = true; tcAt = s.seek; Remote.log("lyd: Plex-lyd " + s.it.ac + " omkodes til AAC"); open(Plex.audioTranscodeUrl(s.it) + "&offset=" + s.seek / 1000); }
             else open(s.url != null ? s.url : Plex.playUrl(s.it));
         }
         final long tk = token;
@@ -417,7 +426,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;left:0;top:0;width:100%;height:100%}</style></head><body><div id=p></div><script>"
                 + "var f=" + s.frac + ",P,go=0;function onYouTubeIframeAPIReady(){P=new YT.Player('p',{videoId:'" + s.it.id.replaceAll("[^A-Za-z0-9_-]", "") + "',width:'100%',height:'100%',"
                 + "playerVars:{autoplay:1,controls:0,disablekb:1,fs:0,rel:0,iv_load_policy:3,playsinline:1,cc_load_policy:0,origin:'https://dk.sefblood.retrovision'},"
-                + "events:{onReady:function(e){var d=e.target.getDuration();if(f>0&&d>240)e.target.seekTo(Math.floor(d*f),true);e.target.playVideo();},"
+                + "events:{onReady:function(e){var d=e.target.getDuration();e.target.unMute();e.target.setVolume(100);if(f>0&&d>240)e.target.seekTo(Math.floor(d*f),true);e.target.playVideo();"
+                + "setInterval(function(){try{if(P.isMuted()||P.getVolume()<100){P.unMute();P.setVolume(100);RV.muted();}}catch(x){}},3000);},"
                 + "onStateChange:function(e){if(e.data==1&&!go){go=1;RV.playing(P.getDuration(),P.getCurrentTime());}if(e.data==0)RV.ended();},"
                 + "onError:function(e){RV.error(e.data);}}});}</script><script src='https://www.youtube.com/iframe_api'></script></body></html>";
         yt.loadDataWithBaseURL("https://dk.sefblood.retrovision/", html, "text/html", "utf-8", null);
@@ -439,6 +449,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 segStarted(left > 60_000 ? Math.min(seg.len, left) : Math.max(30_000, left));
             });
         }
+        @JavascriptInterface public void muted() { Remote.log("lyd: YouTube-afspilleren var lydløs — slået til igen"); }
         @JavascriptInterface public void ended() { h.post(() -> { if (inf && ytOn && !trans) transition(); }); }
         @JavascriptInterface public void error(int code) { h.post(() -> {
             if (inf && seg != null && (code == 100 || code == 101 || code == 150 || code == 2)) Brain.markFailed(seg.it, "YouTube-fejl " + code, code == 100 || code == 101 || code == 150);   // removed, private or not embeddable
@@ -538,11 +549,13 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         Map<String, String> hd = new HashMap<>();
         hd.put("User-Agent", Net.UA);
         try { vv.stopPlayback(); } catch (Exception ignored) { }
+        ag.acquire("afspil");
         vv.setVideoURI(Uri.parse(url), hd);
         vv.requestFocus();
     }
 
     MediaPlayer mpRef;
+    AudioGuard ag;
     boolean watchSizeZero() { try { return mpRef != null && mpRef.getVideoWidth() == 0; } catch (Exception e) { return false; } }
 
     /** The Plex title that is on screen now (film, channel slot or endless segment), if any. */
@@ -696,6 +709,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         flush();
         Sfx.toneOff();
         save(false);
+        ag.release();
         if (inf) { endSeg(); infPaused = true; token++; trans = false; segEnd = 0; hideYt(); try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; return; }
         if (prepared && !paused) { try { vv.pause(); } catch (Exception ignored) { } paused = true; }
     }
@@ -704,6 +718,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         super.onDestroy();
         h.removeCallbacksAndMessages(null);
         Sfx.toneOff();
+        if (ag != null) ag.release();
         try { vv.stopPlayback(); } catch (Exception ignored) { }
         if (yt != null) { try { yt.destroy(); } catch (Exception ignored) { } yt = null; }
     }

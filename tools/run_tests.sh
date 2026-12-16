@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
 SRC=app/src/main/java/dk/sefblood/retrovision
-javac -encoding UTF-8 -d "$OUT" "$SRC/XmlTime.java" "$SRC/Txt.java" tests/*.java
+javac -encoding UTF-8 -d "$OUT" "$SRC/XmlTime.java" "$SRC/Txt.java" "$SRC/Variety.java" tests/*.java
 java -cp "$OUT" XmlTimeTest
 java -cp "$OUT" TxtTest
+java -cp "$OUT" VarietyTest
 echo "ALL JVM TESTS PASSED"

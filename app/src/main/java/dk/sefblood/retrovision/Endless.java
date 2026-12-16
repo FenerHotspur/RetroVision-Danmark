@@ -62,7 +62,7 @@ public final class Endless {
                 byte[] b = new byte[(int) f.length()];
                 try (FileInputStream in = new FileInputStream(f)) { int o = 0; while (o < b.length) { int r = in.read(b, o, b.length - o); if (r < 0) break; o += r; } }
                 JSONObject o = new JSONObject(new String(b, StandardCharsets.UTF_8));
-                if (base.equals(o.optString("base")) && o.optInt("v") >= 3) {
+                if (base.equals(o.optString("base")) && o.optInt("v") >= 4) {
                     JSONArray a = o.getJSONArray("items");
                     List<Item> l = new ArrayList<>();
                     for (int i = 0; i < a.length(); i++) l.add(Item.fromJson(a.getJSONObject(i)));
@@ -91,7 +91,7 @@ public final class Endless {
         try {
             JSONArray a = new JSONArray();
             for (Item it : l) { JSONObject j = it.toJson(); j.remove("d"); a.put(j); }   // descriptions are not needed for TV
-            try (FileOutputStream out = new FileOutputStream(f)) { out.write(new JSONObject().put("base", base).put("v", 3).put("items", a).toString().getBytes(StandardCharsets.UTF_8)); }
+            try (FileOutputStream out = new FileOutputStream(f)) { out.write(new JSONObject().put("base", base).put("v", 4).put("items", a).toString().getBytes(StandardCharsets.UTF_8)); }
         } catch (Exception ignored) { }
         return l;
     }
@@ -264,29 +264,18 @@ public final class Endless {
         }
     }
 
-    /** Random title that has not been shown recently (the window shrinks for small libraries). */
-    /** A fresh title from the pool, weighted by the brain (taste, pinned ×3; blocked and dead never). */
+    /** 2.1: a fresh title — channel first, then title (see {@link Variety}). Weight 0 (blocked, resting) never.
+     *  At most 400 random candidates are weighed so large Plex libraries stay cheap on the TV's CPU. */
     static Item pick(List<Item> pool) {
-        List<String> rec = Store.recent();
-        int keep = Math.min(rec.size(), Math.max(0, pool.size() / 2));
-        Set<String> avoid = new HashSet<>(rec.subList(0, keep));
-        List<Item> cand = new ArrayList<>();
-        List<Double> ws = new ArrayList<>();
-        double tot = 0;
-        for (int tries = 0; tries < 160 && cand.size() < 24; tries++) {
-            Item it = pool.get(R.nextInt(pool.size()));
-            if (avoid.contains(it.key()) || cand.contains(it)) continue;
-            double w = Brain.weight(it);
-            if (w <= 0) continue;
-            cand.add(it); ws.add(w); tot += w;
-        }
-        if (cand.isEmpty()) {
-            for (Item it : pool) if (Brain.weight(it) > 0) { cand.add(it); ws.add(1.0); tot += 1; }
-            if (cand.isEmpty()) return pool.get(R.nextInt(pool.size()));
-        }
-        double r = R.nextDouble() * tot;
-        for (int i = 0; i < cand.size(); i++) { r -= ws.get(i); if (r <= 0) return cand.get(i); }
-        return cand.get(cand.size() - 1);
+        if (pool.isEmpty()) throw new IllegalStateException("empty pool");
+        List<Item> sample = pool;
+        if (pool.size() > 400) { sample = new ArrayList<>(pool); java.util.Collections.shuffle(sample, R); sample = sample.subList(0, 400); }
+        List<Variety.Cand> cands = new ArrayList<>(sample.size());
+        for (Item it : sample) cands.add(new Variety.Cand(it.key(), Brain.series(it), Brain.weight(it)));
+        int k = Variety.pick(cands, Store.recent(), Store.recentGroups(), R);
+        Item it = k >= 0 ? sample.get(k) : pool.get(R.nextInt(pool.size()));   // everything blocked: still play something
+        Store.pushRecentGroup(Brain.series(it));
+        return it;
     }
 
     /** Plex title as a segment: a whole episode now and then, otherwise a random stretch. */
