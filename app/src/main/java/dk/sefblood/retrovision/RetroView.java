@@ -381,7 +381,14 @@ public class RetroView extends View {
     }
 
     /** Display text without stray separators — see {@link Txt#tidy}. */
-    static String tidy(String s) { return Txt.tidy(s); }
+    static final java.util.HashMap<String, String> TIDY = new java.util.HashMap<>();
+    /** 2.2: memoised (regex per card per frame showed up in the Thomson profile); main thread only. */
+    static String tidy(String s) {
+        if (s == null || s.isEmpty()) return "";
+        String t = TIDY.get(s);
+        if (t == null) { if (TIDY.size() > 2000) TIDY.clear(); t = Txt.tidy(s); TIDY.put(s, t); }
+        return t;
+    }
 
 
     String ell(String s, float w) {
@@ -756,7 +763,9 @@ public class RetroView extends View {
             // 2.2 "Sinema gecesi": a warm projector glow behind the focused card (RetroView amber, no white neon)
             for (int k = 2; k >= 1; k--) { rf.set(x - k * 7, y - k * 7, x + w + k * 7, y + h + k * 7); p.setColor((int) ((k == 2 ? 0x16 : 0x2A) * fa) << 24 | 0xE8B04A); c.drawRoundRect(rf, 18 + k * 7, 18 + k * 7, p); }
         }
+        long pt0 = System.nanoTime();
         drawImage(c, it, x, y, w, h, 18, false);
+        long pt1 = System.nanoTime(); Perf.add("kort · billede", pt1 - pt0);
         if (foc) {
             rf.set(x, y, x + w, y + h);
             p.setShader(new LinearGradient(x, y, x + w * 0.6f, y + h, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawRoundRect(rf, 18, 18, p); p.setShader(null);   // glass sheen
@@ -783,10 +792,15 @@ public class RetroView extends View {
             rf.set(x + 18, y + h - 20, x + w - 18, y + h - 13); p.setColor(0x66FFFFFF); c.drawRoundRect(rf, 4, 4, p);
             rf.right = rf.left + (w - 36) * Math.min(1f, pos / (float) dur); p.setColor(0xFFFFFFFF); c.drawRoundRect(rf, 4, 4, p);
         }
+        long pt2 = System.nanoTime(); Perf.add("kort · mærker", pt2 - pt1);
         tp.setTypeface(cine.med); tp.setTextSize(24);
-        text(c, ell(tidy(it.title), w - 4), x + 4, y + h + 34, cine.med, 24, foc ? 0xFFFFFFFF : 0xE6FFFFFF, Paint.Align.LEFT);
+        String t1 = ell(tidy(it.title), w - 4);
         tp.setTypeface(cine.reg); tp.setTextSize(20);
-        text(c, ell(tidy(it.sub), w - 4), x + 4, y + h + 60, cine.reg, 22, 0xB3FFFFFF, Paint.Align.LEFT);
+        String t2 = ell(tidy(it.sub), w - 4);
+        long pt3 = System.nanoTime(); Perf.add("kort · tekst-forbered", pt3 - pt2);
+        text(c, t1, x + 4, y + h + 34, cine.med, 24, foc ? 0xFFFFFFFF : 0xE6FFFFFF, Paint.Align.LEFT);
+        text(c, t2, x + 4, y + h + 60, cine.reg, 22, 0xB3FFFFFF, Paint.Align.LEFT);
+        Perf.add("kort · tekst-tegn", System.nanoTime() - pt3);
         c.restore();
     }
 

@@ -13,6 +13,7 @@ timeout /t 3 /nobreak >nul
 for /f "tokens=1" %%D in ('call "%ADB%" devices ^| findstr /c:"192.168.1.121" ^| findstr /e /c:"device"') do "%ADB%" -s %%D install -r release\RetroVisionDanmark-%VER%.apk > test\g_install_cc.txt 2>&1
 set D=192.168.1.117:5555
 "%ADB%" -s %D% install -r release\RetroVisionDanmark-%VER%.apk > test\g_install_tv.txt 2>&1
+"%ADB%" -s %D% shell input keyevent 224
 "%ADB%" -s %D% shell am force-stop %PK%
 "%ADB%" -s %D% shell am start -W -n %PK%/.MainActivity >nul 2>&1
 timeout /t 25 /nobreak >nul

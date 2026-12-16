@@ -21,6 +21,20 @@ public final class Store {
     public static void init(Context c) { if (sp == null) sp = c.getApplicationContext().getSharedPreferences("rv", 0); }
 
     static JSONObject obj(String k) { try { return new JSONObject(sp.getString(k, "{}")); } catch (Exception e) { return new JSONObject(); } }
+    /** 2.2: read-only parse cache for checks made per card per frame (favourite, resume bar, rental).
+     *  Profiled on the Thomson TV: re-parsing these JSON strings 3× per card cost ~4 ms a card, ~53 ms a frame.
+     *  SharedPreferences hands back the same String until the value changes, so a reference check is enough.
+     *  Never give these objects to code that changes them. */
+    static final java.util.HashMap<String, Object[]> RO = new java.util.HashMap<>();
+    static synchronized JSONObject ro(String k) {
+        String raw = sp.getString(k, "{}");
+        Object[] c = RO.get(k);
+        if (c != null && c[0] == raw) return (JSONObject) c[1];
+        JSONObject o;
+        try { o = new JSONObject(raw); } catch (Exception e) { o = new JSONObject(); }
+        RO.put(k, new Object[]{raw, o});
+        return o;
+    }
     static JSONArray arr(String k) { try { return new JSONArray(sp.getString(k, "[]")); } catch (Exception e) { return new JSONArray(); } }
     static void put(String k, Object v) { sp.edit().putString(k, v.toString()).apply(); }
     static String s(String k, String d) { return sp.getString(k, d); }
@@ -84,7 +98,7 @@ public final class Store {
     }
 
     // ---- favourites
-    public static boolean isFav(Item it) { return obj(pfx("fav")).has(it.key()); }
+    public static boolean isFav(Item it) { return ro(pfx("fav")).has(it.key()); }
     public static boolean toggleFav(Item it) {
         JSONObject o = obj(pfx("fav"));
         boolean now;
@@ -115,8 +129,8 @@ public final class Store {
         }
         put(pfx("res"), o);
     }
-    public static long resumePos(Item it) { JSONObject j = obj(pfx("res")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("p"); }
-    public static long resumeDur(Item it) { JSONObject j = obj(pfx("res")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("d"); }
+    public static long resumePos(Item it) { JSONObject j = ro(pfx("res")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("p"); }
+    public static long resumeDur(Item it) { JSONObject j = ro(pfx("res")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("d"); }
     public static void clearResume(Item it) { JSONObject o = obj(pfx("res")); o.remove(it.key()); put(pfx("res"), o); }
     public static void clearAllResume() { put(pfx("res"), "{}"); }
     public static List<Item> resumeList() { return sorted(obj(pfx("res")), "t", "it"); }
@@ -129,7 +143,7 @@ public final class Store {
         put(pfx("rent"), o);
     }
     public static long rentLeft(Item it) {
-        JSONObject j = obj(pfx("rent")).optJSONObject(it.key());
+        JSONObject j = ro(pfx("rent")).optJSONObject(it.key());
         return j == null ? 0 : Math.max(0, j.optLong("exp") - System.currentTimeMillis());
     }
     public static void returnTape(Item it) { JSONObject o = obj(pfx("rent")); o.remove(it.key()); put(pfx("rent"), o); }
