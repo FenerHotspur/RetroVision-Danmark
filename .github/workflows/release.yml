@@ -21,14 +21,26 @@ jobs:
         run: |
           V=$(grep -oP 'versionName "\K[^"]+' app/build.gradle)
           [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "::error::tag ${GITHUB_REF_NAME} but versionName $V"; exit 1; }
-      - name: Build release APK
+      - name: Build release APK (only with the owner's key)
         env:
           KS: ${{ secrets.RV_KEYSTORE_B64 }}
         run: |
-          SIGN=""; if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/o.ks"; SIGN="-PrvStore=$RUNNER_TEMP/o.ks"; fi
-          gradle --no-daemon assembleRelease $SIGN
+          if [ -z "$KS" ]; then
+            echo "::warning::No RV_KEYSTORE_B64 secret — no CI APK is attached (it would be signed with another key)."
+            echo "ATTACH=no" >> "$GITHUB_ENV"; exit 0
+          fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/o.ks"
+          gradle --no-daemon assembleRelease -PrvStore=$RUNNER_TEMP/o.ks
           cp app/build/outputs/apk/release/app-release.apk "RetroVisionDanmark-${GITHUB_REF_NAME#v}-ci-build.apk"
+          echo "ATTACH=yes" >> "$GITHUB_ENV"
+      - name: Signing gate — certificate must equal SIGNING_FINGERPRINT.txt
+        if: env.ATTACH == 'yes'
+        run: |
+          WANT=$(head -1 SIGNING_FINGERPRINT.txt)
+          GOT=$(python3 tools/apk_cert.py RetroVisionDanmark-*-ci-build.apk | awk '{print $1}' | sort -u)
+          [ "$GOT" = "$WANT" ] || { echo "::error::CI APK certificate $GOT != $WANT — not attached"; exit 1; }
       - name: Attach to the release (creates it if it does not exist yet)
+        if: env.ATTACH == 'yes'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "RetroVision Danmark ${GITHUB_REF_NAME}" --notes "See CHANGELOG.md."

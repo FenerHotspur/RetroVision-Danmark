@@ -14,6 +14,10 @@ Final line: `ALL JVM TESTS PASSED`. New pure logic → new test in `tests/` + ad
 `jvm-tests` → `android-build`: wrapper validation, debug + release build, lint (report artifact), version check
 (build.gradle = _env.bat = MainActivity), dependency list. Must be green before merge.
 
+## 2b. Signing check (before every release, also in CI)
+`python3 tools/apk_cert.py <apk>` → must print the SHA-256 in `SIGNING_FINGERPRINT.txt`. Compare with the installed
+copies: `scripts\43_hent_installeret_apk.bat` pulls them to `test\installed_<model>.apk`.
+
 ## 3. On-TV regression test (before every release)
 Laptop: `scripts\20_regressionstest.bat` → `test\regression_result.txt`. Expected — every line PASS:
 installation · opstart · fjernbetjening-server svarer · navigation gennem alle faner · kanal 499 Endeløs TV ·
