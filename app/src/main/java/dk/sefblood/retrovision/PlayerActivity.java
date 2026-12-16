@@ -147,7 +147,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         vv.setOnErrorListener((mp, what, extra) -> {
             if (adMode) { adMode = false; try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; osd.invalidate(); return true; }
             if (inf) {
-                if (seg != null && "plex".equals(seg.src) && !triedTranscode) { triedTranscode = true; tcAt = seg.seek; open(Plex.transcodeUrl(seg.it, true) + "&offset=" + seg.seek / 1000); return true; }
+                if (seg != null && "plex".equals(seg.src) && !triedTranscode) { triedTranscode = true; tcAt = 0; open(Plex.transcodeUrl(seg.it, true)); return true; }
                 if (seg != null && "plex".equals(seg.src)) {                 // rest it only if the server itself is fine (an outage is not the title's fault)
                     final Item bad = seg.it;
                     Net.IO.execute(() -> { try { if (!Plex.sections().isEmpty()) Brain.markFailed(bad, "kan ikke afspilles", false); } catch (Exception e) { Brain.log("Plex svarer ikke · intet sat på pause"); } });
@@ -157,8 +157,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             }
             if (px && slot != null && !triedTranscode) {
                 triedTranscode = true; osd.flash("Skifter til Plex-omkodning…");
-                tcAt = Math.max(0, System.currentTimeMillis() - slot.start + slot.seek);
-                open(Plex.transcodeUrl(slot.it, true) + "&offset=" + tcAt / 1000);
+                tcAt = 0;                                                       // 2.1: no offset; onPrepared seeks (see Plex.transcodeUrl)
+                open(Plex.transcodeUrl(slot.it, true));
                 return true;
             }
             if ("plex".equals(cur.kind) && !triedTranscode) { triedTranscode = true; osd.flash("Skifter til Plex-omkodning…"); open(Plex.transcodeUrl(cur, true)); return true; }
@@ -188,7 +188,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     void loop() {
         h.postDelayed(() -> {
-            if (inf && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > (seg != null && "live".equals(seg.src) ? 9_000 : 20_000)) { loadStarted = 0; skipSeg(); }
+            if (inf && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > (seg != null && "live".equals(seg.src) ? 9_000 : tcOpen ? 40_000 : 20_000)) { Remote.log("start tog for lang tid" + (tcOpen ? " (omkodning)" : "") + " · springer over"); loadStarted = 0; skipSeg(); }
             else if (!inf && !prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) { if (!reconnect("tidsudløb")) fail("Ingen forbindelse til kilden (tidsudløb)"); }
             if (inf && prepared && !trans && segEnd > 0 && System.currentTimeMillis() >= segEnd) transition();
             if (live && prepared && !paused && bufAt > 0 && SystemClock.uptimeMillis() - bufAt > 15_000) { bufAt = 0; reconnect("buffer hang i 15 s"); }
@@ -251,8 +251,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 }
             });
         } else if ("plex".equals(cur.kind)) {
-            if (Plex.needsVideoTranscode(cur)) { triedTranscode = true; long o = startAt; startAt = 0; open(Plex.transcodeUrl(cur, true) + (o > 0 ? "&offset=" + o / 1000 : "")); }
-            else if (Plex.needsAudioTranscode(cur)) { triedTranscode = true; long o = startAt; startAt = 0; Remote.log("lyd: Plex-lyd " + cur.ac + " omkodes til AAC"); open(Plex.audioTranscodeUrl(cur) + (o > 0 ? "&offset=" + o / 1000 : "")); }
+            if (Plex.needsVideoTranscode(cur)) { triedTranscode = true; open(Plex.transcodeUrl(cur, true)); }
+            else if (Plex.needsAudioTranscode(cur)) { triedTranscode = true; Remote.log("lyd: Plex-lyd " + cur.ac + " omkodes til AAC"); open(Plex.audioTranscodeUrl(cur)); }
             else open(Plex.playUrl(cur));
             Net.IO.execute(() -> {
                 try { List<String[]> l = Plex.subtitles(cur.id); h.post(() -> { if (tk == token) { subSrc.addAll(l); autoSub(); } }); } catch (Exception ignored) { }
@@ -310,8 +310,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                     if (tk != token) return;
                     slot = s;
                     subSrc.clear(); subSel = -1; cues = null;
-                    if (Plex.needsVideoTranscode(s.it)) { triedTranscode = true; tcAt = Math.max(0, System.currentTimeMillis() - s.start + s.seek); open(Plex.transcodeUrl(s.it, true) + "&offset=" + tcAt / 1000); }
-                    else if (Plex.needsAudioTranscode(s.it)) { triedTranscode = true; tcAt = Math.max(0, System.currentTimeMillis() - s.start + s.seek); Remote.log("lyd: Plex-lyd " + s.it.ac + " omkodes til AAC"); open(Plex.audioTranscodeUrl(s.it) + "&offset=" + tcAt / 1000); }
+                    if (Plex.needsVideoTranscode(s.it)) { triedTranscode = true; tcAt = 0; open(Plex.transcodeUrl(s.it, true)); }
+                    else if (Plex.needsAudioTranscode(s.it)) { triedTranscode = true; tcAt = 0; Remote.log("lyd: Plex-lyd " + s.it.ac + " omkodes til AAC"); open(Plex.audioTranscodeUrl(s.it)); }
                     else open(Plex.playUrl(s.it));
                 });
             } catch (Exception e) {
@@ -345,11 +345,11 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         Remote.log("segment " + s.src + " · " + s.it.title + " · codec=" + s.it.vc + " · seek=" + s.seek / 1000 + "s");
         subSrc.clear(); subSel = -1; cues = null;
         loadStarted = SystemClock.uptimeMillis();
-        if (s.yt) playYt(s);
+        if (s.yt) { tcStop(); playYt(s); }
         else {
             hideYt(); vv.setVisibility(View.VISIBLE);
-            if (s.url == null && Plex.needsVideoTranscode(s.it)) { triedTranscode = true; tcAt = s.seek; open(Plex.transcodeUrl(s.it, true) + "&offset=" + s.seek / 1000); }
-            else if (s.url == null && Plex.needsAudioTranscode(s.it)) { triedTranscode = true; tcAt = s.seek; Remote.log("lyd: Plex-lyd " + s.it.ac + " omkodes til AAC"); open(Plex.audioTranscodeUrl(s.it) + "&offset=" + s.seek / 1000); }
+            if (s.url == null && Plex.needsVideoTranscode(s.it)) { triedTranscode = true; tcAt = 0; open(Plex.transcodeUrl(s.it, true)); }
+            else if (s.url == null && Plex.needsAudioTranscode(s.it)) { triedTranscode = true; tcAt = 0; Remote.log("lyd: Plex-lyd " + s.it.ac + " omkodes til AAC"); open(Plex.audioTranscodeUrl(s.it)); }
             else open(s.url != null ? s.url : Plex.playUrl(s.it));
         }
         final long tk = token;
@@ -542,6 +542,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     void open(String url) {
         Remote.log("open " + (url.contains("/transcode/") ? "PLEX-TRANSCODE" : url.contains("/library/parts/") ? "PLEX-DIRECT" : url.length() > 60 ? url.substring(0, 60) : url));
+        if (url.contains("/transcode/")) tcOpen = true; else tcStop();
         prepared = false;
         vidOk = false; watchP0 = -1;
         watch = plexNow() != null && !url.contains("/transcode/");
@@ -556,6 +557,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     MediaPlayer mpRef;
     AudioGuard ag;
+    /** 2.1: a Plex transcode is running for us; stopped when we leave it (it kept running on the server before). */
+    boolean tcOpen;
+    void tcStop() { if (tcOpen) { tcOpen = false; Net.IO.execute(Plex::stopTranscode); } }
     boolean watchSizeZero() { try { return mpRef != null && mpRef.getVideoWidth() == 0; } catch (Exception e) { return false; } }
 
     /** The Plex title that is on screen now (film, channel slot or endless segment), if any. */
@@ -574,10 +578,12 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         Remote.log("no picture, transcoding: " + it.title + " codec=" + it.vc);
         triedTranscode = true;
         long pos = vv.getCurrentPosition();
-        tcAt = pos;
-        startAt = 0;
+        // 2.1: Plex's HLS with &offset= starts with ~1 blank segment per skipped second, which MediaPlayer cannot
+        // prepare on (measured: Chromecast, offset 971 s, nothing after 20 s). Open from 0 and seek after prepare.
+        tcAt = inf && seg != null ? seg.seek - pos : 0;
+        startAt = !inf && !px ? pos : 0;
         osd.flash("Billedet omkodes via Plex…");
-        open(Plex.transcodeUrl(it, true) + "&offset=" + pos / 1000);
+        open(Plex.transcodeUrl(it, true));
     }
 
     /** 2.0: a live channel that drops (error, end of stream, long stall) is opened again up to 3 times
@@ -710,6 +716,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         Sfx.toneOff();
         save(false);
         ag.release();
+        tcStop();
         if (inf) { endSeg(); infPaused = true; token++; trans = false; segEnd = 0; hideYt(); try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; return; }
         if (prepared && !paused) { try { vv.pause(); } catch (Exception ignored) { } paused = true; }
     }
@@ -719,6 +726,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         h.removeCallbacksAndMessages(null);
         Sfx.toneOff();
         if (ag != null) ag.release();
+        tcStop();
         try { vv.stopPlayback(); } catch (Exception ignored) { }
         if (yt != null) { try { yt.destroy(); } catch (Exception ignored) { } yt = null; }
     }

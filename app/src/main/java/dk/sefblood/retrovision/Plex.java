@@ -293,20 +293,29 @@ public final class Plex {
         return !ok;
     }
 
-    /** Video stream copied, only the sound converted to AAC by Plex (cheap for the server, sound guaranteed). */
+    /** Video stream copied, only the sound converted (AAC) by Plex (cheap for the server, sound guaranteed).
+     *  2.1: no X-Plex-Client-Profile-Extra (Plex logged "video transcode target already exists" and ignored it). */
     public static String audioTranscodeUrl(Item it) {
-        return transcodeUrl(it, false) + "&directStreamAudio=0&audioCodec=aac&X-Plex-Client-Profile-Extra="
-                + Net.enc("add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264,hevc&audioCodec=aac)");
+        return transcodeUrl(it, false) + "&directStreamAudio=0";
+    }
+
+    /** Ends our Plex transcode session (it ran on until Plex timed it out). Harmless if none is running. */
+    public static void stopTranscode() {
+        try { Net.text(Store.plexBase() + "/video/:/transcode/universal/stop?session=" + Store.clientId(), hdr(Store.plexToken())); Remote.log("PLEX omkodning stoppet"); }
+        catch (Exception ignored) { }
     }
 
     public static String playUrl(Item it) { return Store.plexBase() + it.partKey + "?X-Plex-Token=" + Store.plexToken(); }
 
     public static String transcodeUrl(Item it) { return transcodeUrl(it, false); }
 
-    /** video = true: the picture itself is converted to H.264, for files the TV can only play as sound. */
+    /** video = true: the picture itself is converted to H.264, for files the TV can only play as sound.
+     *  subtitles=none: the app draws subtitles itself; without it Plex burned a text track into the picture, which
+     *  turned a cheap video copy into a full software video transcode (Plex log, Andor S1E5, 2026-12-17).
+     *  No &offset=: open from 0 and seek after prepare (see PlayerActivity.videoFallback). */
     public static String transcodeUrl(Item it, boolean video) {
         return Store.plexBase() + "/video/:/transcode/universal/start.m3u8?path=" + Net.enc("/library/metadata/" + it.id)
-                + "&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=" + (video ? "0&videoCodec=h264&maxVideoBitrate=8000" : "1") + "&videoResolution=1920x1080"
+                + "&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&subtitles=none&directPlay=0&directStream=" + (video ? "0&videoCodec=h264&maxVideoBitrate=8000" : "1") + "&videoResolution=1920x1080"
                 + "&session=" + Store.clientId() + "&X-Plex-Client-Identifier=" + Store.clientId()
                 + "&X-Plex-Product=RetroVision%20Danmark&X-Plex-Platform=Android&X-Plex-Token=" + Store.plexToken();
     }
