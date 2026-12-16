@@ -229,13 +229,13 @@ final class Cinema {
         final float W = RetroView.W, H = RetroView.H;
         boolean expanded = !heroFocus && v.rowIdx[v.tab] >= 1 && !v.rows[v.tab].isEmpty();
         if (expanded != wasExpanded) { wasExpanded = expanded; expandAt = now; }
-        float ex = Q.lite() ? 1f : ease((now - expandAt) / 280f); if (ex < 1) anim = true;
+        float ex = Q.lite() ? 1f : ease((now - expandAt) / 280f); if (Perf.why("c-udvid", ex < 1)) anim = true;
         float e = expanded ? ex : 1 - ex;                                  // 0 = hero, 1 = rows fill the screen
 
         if (heroFocus && !v.inTabs && now - v.lastInput > 9000 && now - featAt > 9000) { featIdx++; featAt = now; }   // gentle carousel
         Item it = heroItem();
         long t = System.nanoTime();
-        anim |= drawBackdrop(c, it, now, W, H);
+        anim |= Perf.why("c-baggrund", drawBackdrop(c, it, now, W, H));
         t = v.sect("baggrund", t);
 
         // readable text: dark from the left and from the bottom
@@ -254,11 +254,15 @@ final class Cinema {
         anim |= v.drawRows(c, now);
         t = v.sect("rækker", t);
 
-        anim |= drawSidebar(c, now);
+        anim |= Perf.why("c-sidemenu", drawSidebar(c, now));
         if (v.inTabs || wasSide) v.sect("sidemenu", t);
-        if (heroFocus && !Q.lite()) v.postInvalidateDelayed(1000);
+        // 2.1 fix: this used to post a new 1-s tick on EVERY frame, so each frame scheduled another one a second
+        // later and the hero kept redrawing at whatever rate it once had (~27 fps idle on the TV). One tick at a time now.
+        if (heroFocus && !Q.lite() && now >= tickAt) { tickAt = now + 1000; v.postInvalidateDelayed(1000); }
         return anim;
     }
+
+    long tickAt;
 
     boolean drawBackdrop(Canvas c, Item it, long now, float W, float H) {
         String url = it == null ? "" : !it.art.isEmpty() ? it.art : it.img;
@@ -336,7 +340,8 @@ final class Cinema {
         }
 
         // short description
-        String d = it.desc.isEmpty() || "action".equals(it.kind) ? it.sub : it.desc;
+        // 2.1: no description → nothing (the sub line is already in the meta line above; it used to repeat as "· 125 min")
+        String d = RetroView.tidy("action".equals(it.kind) ? it.sub : it.desc);
         v.tp.setTypeface(med); v.tp.setTextSize(31);
         float dy = 586;
         for (String s : v.wrap(d.replace('\n', ' '), 860, 2)) { v.text(c, s, x, dy, med, 31, (A * 0xE6 / 255) << 24 | 0xFFFFFF, Paint.Align.LEFT); dy += 42; }
@@ -441,13 +446,13 @@ final class Cinema {
             case "yt": m.add("YouTube"); if (!it.studio.isEmpty()) m.add(it.studio); break;
             case "ytc": m.add("YouTube-kanal"); break;
             case "arch": m.add(it.vhs ? "VHS" : "Arkivfilm"); break;
-            case "live": case "rvch": case "pxch": case "inf": case "ytch": m.add("Kanal " + (it.num > 0 ? it.num : "")); break;
+            case "live": case "rvch": case "pxch": case "inf": case "ytch": m.add(it.num > 0 ? "Kanal " + it.num : "Kanal"); break;
             case "action": return "RetroVision";
             default: break;
         }
         if (!it.genre.isEmpty() && !"yt".equals(it.kind) && !"ytc".equals(it.kind)) m.add(it.genre.split(",")[0].trim());
-        if (!it.sub.isEmpty()) for (String s : it.sub.split(" · ")) if (m.size() < 4 && !m.contains(s) && s.length() < 34) m.add(s);
-        return String.join(" · ", m);
+        if (!it.sub.isEmpty()) for (String s : RetroView.tidy(it.sub).split(" · ")) if (m.size() < 4 && !s.isEmpty() && !m.contains(s) && s.length() < 34) m.add(s);
+        return RetroView.tidy(String.join(" · ", m));
     }
 
     String tabName() {
@@ -482,7 +487,7 @@ final class Cinema {
         if (k <= 0.001f) return false;
         boolean anim = t < 1;
         final float H = RetroView.H;
-        bp.setShader(null); bp.setColor(((int) (0x70 * k) << 24)); c.drawRect(0, 0, RetroView.W, H, bp);   // dim the screen behind
+        bp.setShader(null); bp.setColor(((int) (0xA8 * k) << 24)); c.drawRect(0, 0, RetroView.W, H, bp);   // dim the screen behind (2.1: 0x70 -> 0xA8, the hero text no longer competes with the menu)
         float w = 470, x = 36 - (w + 70) * (1 - k), y = 36, h = H - 72, R = 44;
         dst.set(x, y, x + w, y + h);
         for (int i = 3; i >= 1; i--) { RectF sh = new RectF(dst); sh.inset(-i * 3, -i * 3); sh.offset(0, 10 + i * 4); bp.setColor(0x18000000); c.drawRoundRect(sh, R + i * 3, R + i * 3, bp); }

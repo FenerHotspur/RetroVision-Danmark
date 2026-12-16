@@ -1,5 +1,22 @@
 # Changelog — RetroVision Danmark
 
+## 2.0.1 — 2026-12-16 · measured on the Thomson TV
+- Idle redraw bug fixed: the cinema hero posted a new 1-s tick on every frame, so every frame scheduled another
+  one and the home screen kept redrawing at ~27 fps doing nothing. One tick at a time now.
+  TV, home idle 15 s: 377 frames → 48 frames (`37_hvorfor.bat`, reproduced twice).
+- Text clean-up seen on TV screenshots: no stray separators ("Film · · 125 min" → "Film · 125 min", "· 87 min" → "87 min"),
+  hero no longer repeats the meta line when a title has no description, tabs/space runs in feed titles collapsed
+  (`RetroView.tidy`, `tools/TidyTest.java`), card second line 20 → 22 px, row titles drawn whole or not at all
+  (no half-cut label at the screen edge), sidebar dims the screen behind more (0x70 → 0xA8).
+- /perf: `?deep` also lists which code asked for each redraw (found the bug above); off by default.
+- Scripts: `32`/`34` also find the TV over classic adb (`_adb._tcp`, port 5555) when TLS pairing fails.
+- Display audit (TV): panel 3840×2160 physical, but the system runs with `wm size` override 1920×1080 at density 320,
+  so every app — RetroView included — is composed at 1080p and scaled by the panel. RetroView itself draws at the
+  real view size (scale = getWidth()/1920), so it would draw native 4K if the override were removed. Not changed:
+  it is a system-wide TV setting.
+- 2.0 on TV (perf2_2.0.txt): cold start 1309/1208/1181 ms (1.20 on 15.12: 1384/1352/1468), warm 104–125 ms,
+  PSS menu 120 MB, after playback 218 MB, back in menu 171 MB.
+
 ## 2.0 — 2026-12-16 · performance & stability engine
 - XMLTV guide: new `XmlTime` parser replaces two `SimpleDateFormat` objects per time (4 per programme).
   Same result on 200 010 test times incl. DST (`tools/XmlTimeTest.java`); 0.18 µs vs 2.0 µs per time on a desktop JVM.

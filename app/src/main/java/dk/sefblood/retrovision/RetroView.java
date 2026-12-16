@@ -160,6 +160,18 @@ public class RetroView extends View {
 
     public Row curRow() { List<Row> l = rows[tab]; return l.isEmpty() ? null : l.get(Math.min(rowIdx[tab], l.size() - 1)); }
 
+    // 2.1 diagnostics: who asks this view to redraw (caller class.method), shown in /perf. Cheap enough: a few per second normally.
+    void inv(String kind) {
+        if (!Perf.deep) return;
+        StackTraceElement[] st = new Throwable().getStackTrace();
+        String who = "?";
+        for (int i = 2; i < st.length && i < 8; i++) { String cn = st[i].getClassName(); if (!cn.startsWith("android.") && !cn.endsWith("RetroView")) { who = cn.substring(cn.lastIndexOf('.') + 1) + "." + st[i].getMethodName(); break; } if (cn.startsWith("android.")) { who = cn.substring(cn.lastIndexOf('.') + 1) + "." + st[i].getMethodName(); break; } }
+        Perf.why(kind + "<" + who, true);
+    }
+    @Override public void invalidate() { inv("inv"); super.invalidate(); }
+    @Override public void postInvalidateOnAnimation() { inv("anim"); super.postInvalidateOnAnimation(); }
+    @Override public void postInvalidateDelayed(long d) { inv("delay"); super.postInvalidateDelayed(d); }
+
     public Item focused() {
         Row r = curRow();
         if (r == null || r.items.isEmpty()) return null;
@@ -332,7 +344,7 @@ public class RetroView extends View {
 
         float fade = Math.min(1f, (now - tabSwitchAt) / 240f);
         long ts = System.nanoTime();
-        if (cinema) anim |= cine.draw(c, now);
+        if (cinema) anim |= Perf.why("biograf", cine.draw(c, now));
         else {
             rowsClipTop = 655; rowsClipBot = 1034; rowsY0 = 668;
             drawTop(c);
@@ -366,6 +378,16 @@ public class RetroView extends View {
     void text(Canvas c, String s, float x, float y, Typeface tf, float size, int color, Paint.Align a) {
         tp.setTypeface(tf); tp.setTextSize(size); tp.setColor(color); tp.setTextAlign(a); tp.setShader(null);
         c.drawText(s, x, y, tp);
+    }
+
+    /** 2.1: display text without stray separators ("· 79 min", "Film ·  · 125") or runs of tabs/spaces from feeds. */
+    static String tidy(String s) {
+        if (s == null || s.isEmpty()) return "";
+        s = s.replaceAll("[\\s\\u00A0]+", " ").trim();
+        if (s.indexOf('·') < 0) return s;
+        StringBuilder b = new StringBuilder();
+        for (String part : s.split("·")) { String q = part.trim(); if (q.isEmpty()) continue; if (b.length() > 0) b.append(" · "); b.append(q); }
+        return b.toString();
     }
 
     String ell(String s, float w) {
@@ -671,27 +693,28 @@ public class RetroView extends View {
         List<Row> l = rows[tab];
         float target = cinema && cine.heroFocus ? 0 : rowY(tab, rowIdx[tab]);
         scrollY += (target - scrollY) * Q.ease(0.28f);
-        if (Math.abs(target - scrollY) > 0.6f) anim = true; else scrollY = target;
+        if (Perf.why("rulning", Math.abs(target - scrollY) > 0.6f)) anim = true; else scrollY = target;
         c.save();
         c.clipRect(0, rowsClipTop, W, rowsClipBot);
         float y = rowsY0 - scrollY;
         Row focusRow = curRow();
         float fa = Q.lite() ? 1f : Math.min(1f, (now - focusAt) / 160f);
-        if (fa < 1f) anim = true;
+        if (Perf.why("fokus-fade", fa < 1f)) anim = true;
         for (int i = 0; i < l.size(); i++) {
             Row r = l.get(i);
             int rh = rowH(r);
             if (y > rowsClipBot) break;
             if (y + rh < rowsClipTop) { y += rh; continue; }
             boolean rf0 = r == focusRow && !inTabs && ov == null && !(cinema && cine.heroFocus);
-            if (cinema) text(c, r.title, 62, y + 26, cine.bold, 30, rf0 ? 0xFFFFFFFF : 0xD9FFFFFF, Paint.Align.LEFT);
+            // 2.1: a row title is drawn whole or not at all (no half-cut labels at the screen edge)
+            if (cinema) { if (y + 34 <= rowsClipBot && y - 2 >= rowsClipTop) text(c, r.title, 62, y + 26, cine.bold, 30, rf0 ? 0xFFFFFFFF : 0xD9FFFFFF, Paint.Align.LEFT); }
             else text(c, r.title.toUpperCase(DA), 62, y + 26, condB, 25, rf0 ? GOLD : th.rowTitle, Paint.Align.LEFT);
             if (r.items.size() > 1 && !cinema) text(c, (r.col + 1) + " / " + r.items.size(), W - 60, y + 26, cond, 21, DIM, Paint.Align.RIGHT);
-            if (r.vhs) { anim |= drawShelf(c, r, y, rf0, rf0 ? fa : 0); y += rh; continue; }
+            if (r.vhs) { anim |= Perf.why("hylde", drawShelf(c, r, y, rf0, rf0 ? fa : 0)); y += rh; continue; }
             int cw = cardW(r), ch = cardH(r), step = cw + 26;
             float tsx = Math.max(0, r.col * step - step);
             r.sx += (tsx - r.sx) * Q.ease(0.3f);
-            if (Math.abs(tsx - r.sx) > 0.6f) anim = true; else r.sx = tsx;
+            if (Perf.why("række-glid", Math.abs(tsx - r.sx) > 0.6f)) anim = true; else r.sx = tsx;
             for (int j = 0; j < r.items.size(); j++) {
                 float cx = 60 + j * step - r.sx;
                 if (cx > W) break;
@@ -745,9 +768,9 @@ public class RetroView extends View {
             rf.right = rf.left + (w - 36) * Math.min(1f, pos / (float) dur); p.setColor(0xFFFFFFFF); c.drawRoundRect(rf, 4, 4, p);
         }
         tp.setTypeface(cine.med); tp.setTextSize(24);
-        text(c, ell(it.title, w - 4), x + 4, y + h + 34, cine.med, 24, foc ? 0xFFFFFFFF : 0xE6FFFFFF, Paint.Align.LEFT);
+        text(c, ell(tidy(it.title), w - 4), x + 4, y + h + 34, cine.med, 24, foc ? 0xFFFFFFFF : 0xE6FFFFFF, Paint.Align.LEFT);
         tp.setTypeface(cine.reg); tp.setTextSize(20);
-        text(c, ell(it.sub, w - 4), x + 4, y + h + 60, cine.reg, 20, 0x99FFFFFF, Paint.Align.LEFT);
+        text(c, ell(tidy(it.sub), w - 4), x + 4, y + h + 60, cine.reg, 22, 0xB3FFFFFF, Paint.Align.LEFT);
         c.restore();
     }
 

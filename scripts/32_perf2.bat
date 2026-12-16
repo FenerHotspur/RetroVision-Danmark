@@ -15,7 +15,7 @@ timeout /t 6 /nobreak >nul
 type test\tv_mdns.txt >> "%LOG%"
 set FOUND=
 set TV=
-for /f "tokens=3 delims=	" %%A in ('findstr /c:"_adb-tls-connect" test\tv_mdns.txt ^| findstr /c:"%TVIP%"') do call :tryTV %%A
+for /f "tokens=3 delims=	" %%A in ('findstr /c:"_adb-tls-connect" /c:"_adb._tcp" test\tv_mdns.txt ^| findstr /c:"%TVIP%"') do call :tryTV %%A
 goto :tvdone
 :tryTV
 if defined TV goto :eof
