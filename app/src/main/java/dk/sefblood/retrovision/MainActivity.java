@@ -576,12 +576,13 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 l.add(p);
                 Row s = new Row("Billede & system");
                 s.items.add(Item.action("toggle_crt", "CRT-scanlinjer: " + (Store.crt() ? "TIL" : "FRA"), "Analogt billedfilter", "▤"));
+                s.items.add(Item.action("quality", "Ydelse: " + Q.name().toUpperCase(), "Fuld · Balanceret · Let (svage TV: Let)", "⚡"));
                 s.items.add(Item.action("clear_history", "Ryd 'Fortsæt'", "Glem afspilningspositioner", "⌫"));
                 s.items.add(Item.action("clear_rentals", "Aflever alle bånd", "Nulstil VHS-lån", "⏏"));
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 1.20", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 2.0", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -626,7 +627,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             throw e;
         }
         final List<Item> fch = ch;
-        h.post(() -> { channels = fch; GuideActivity.live = fch; liveState = fch.size() + " kanaler"; v.invalidate(); loadEpg(false); });
+        h.post(() -> { channels = fch; GuideActivity.live = fch; liveState = fch.size() + " kanaler" + (M3U.fromCache ? " (gemt kopi · offline)" : ""); v.invalidate(); loadEpg(false); });
         Map<String, List<Item>> by = new LinkedHashMap<>();
         for (Item it : ch) { if (!by.containsKey(it.group)) by.put(it.group, new ArrayList<>()); by.get(it.group).add(it); }
         List<Map.Entry<String, List<Item>>> groups = new ArrayList<>(by.entrySet());
@@ -1094,6 +1095,11 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 break;
             case "plex_logout":
                 Store.setPlexToken(""); Store.setPlexBase(""); Store.setPlexName(""); plexChanged("Logget ud af Plex"); break;
+            case "quality": {
+                int m = (Q.mode() + 1) % 3; Q.set(m); load(T_SET);
+                v.toast("Ydelse: " + Q.name() + (m == Q.LITE ? " · ingen glideanimationer, ingen menu-scanlinjer" : m == Q.BALANCED ? " · roligere animationer" : " · alt slået til"));
+                Brain.log("Ydelse sat til " + Q.name()); break;
+            }
             case "toggle_crt":
                 Store.setCrt(!Store.crt()); v.crt = Store.crt(); load(T_SET); v.toast("CRT-scanlinjer " + (Store.crt() ? "til" : "fra")); break;
             case "clear_history": Store.clearAllResume(); loaded[T_NOW] = false; v.toast("'Fortsæt' er ryddet"); break;
@@ -1702,6 +1708,9 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 Store.put("tmdbkey", val.trim()); loaded[T_VHS] = false; load(T_SET);
                 v.toast(val.trim().isEmpty() ? "TMDB slået fra" : "TMDB-nøgle fra telefonen gemt");
                 break;
+            case "quality":                                                // 2.0: /t?m=quality&s=0|1|2 (test scripts)
+                try { int m = Integer.parseInt(val.trim()); if (m >= 0 && m <= 2) { Q.set(m); load(T_SET); v.toast("Ydelse: " + Q.name()); v.invalidate(); } } catch (Exception ignored) { }
+                break;
         }
     }
 
@@ -1805,7 +1814,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             case T_SET:
                 return new Info("INDSTILLINGER", null).add("M3U: " + host(Store.m3u()))
                         .add("Plex: " + (Plex.configured() ? Store.plexName() + " · " + host(Store.plexBase()) : "ikke forbundet"))
-                        .add("CRT-scanlinjer: " + (Store.crt() ? "til" : "fra")).add("Netværk: " + (online() ? "online" : "OFFLINE"))
+                        .add("CRT-scanlinjer: " + (Store.crt() ? "til" : "fra")).add("Ydelse: " + Q.name()).add("Netværk: " + (online() ? "online" : "OFFLINE"))
                         .add("RetroVision Danmark 1.0");
             case T_FAV:
                 return new Info("FAVORITTER", String.valueOf(Store.favs().size())).add("MENU på en titel → ♥ for at gemme").add("Rød knap: hop hertil fra alle sider");

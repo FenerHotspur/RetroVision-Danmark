@@ -15,6 +15,7 @@ import java.util.concurrent.Executors;
 public final class Img {
     static final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>((int) Math.min(64L << 20, Runtime.getRuntime().maxMemory() / 4)) {   // smaller on low-memory TVs
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
+        @Override protected void entryRemoved(boolean evicted, String k, Bitmap o, Bitmap n) { if (evicted) Perf.imgEvict++; }   // 2.0: counted in /perf
     };
     static final Set<String> pending = Collections.synchronizedSet(new HashSet<>());
     static final Set<String> failed = Collections.synchronizedSet(new HashSet<>());
@@ -30,10 +31,11 @@ public final class Img {
     static void inval(View v) {
         if (!(v instanceof RetroView)) { v.postInvalidate(); return; }
         long now = android.os.SystemClock.uptimeMillis();
+        Perf.invReq++;
         if (invPending && now - invSet < 1000) return;                     // a stuck request (detached view) expires after 1 s
         invPending = true; invSet = now;
         long wait = Math.max(0, 120 - (android.os.SystemClock.uptimeMillis() - invAt));
-        v.postDelayed(() -> { invPending = false; invAt = android.os.SystemClock.uptimeMillis(); v.invalidate(); }, wait);
+        v.postDelayed(() -> { invPending = false; invAt = android.os.SystemClock.uptimeMillis(); Perf.invRun++; v.invalidate(); }, wait);
     }
 
     /** Full-screen art: decoded to at least 960 px wide. */
@@ -74,7 +76,7 @@ public final class Img {
                     if (sc != bm) bm.recycle();
                     bm = sc;
                 }
-                if (bm != null) cache.put(key, bm); else failed.add(url);
+                if (bm != null) { cache.put(key, bm); Perf.imgLoads++; } else { failed.add(url); Perf.imgFail++; }
             } catch (Throwable e) {
                 failed.add(url);
             } finally {

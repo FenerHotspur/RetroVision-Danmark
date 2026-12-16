@@ -229,7 +229,7 @@ final class Cinema {
         final float W = RetroView.W, H = RetroView.H;
         boolean expanded = !heroFocus && v.rowIdx[v.tab] >= 1 && !v.rows[v.tab].isEmpty();
         if (expanded != wasExpanded) { wasExpanded = expanded; expandAt = now; }
-        float ex = ease((now - expandAt) / 280f); if (ex < 1) anim = true;
+        float ex = Q.lite() ? 1f : ease((now - expandAt) / 280f); if (ex < 1) anim = true;
         float e = expanded ? ex : 1 - ex;                                  // 0 = hero, 1 = rows fill the screen
 
         if (heroFocus && !v.inTabs && now - v.lastInput > 9000 && now - featAt > 9000) { featIdx++; featAt = now; }   // gentle carousel
@@ -256,7 +256,7 @@ final class Cinema {
 
         anim |= drawSidebar(c, now);
         if (v.inTabs || wasSide) v.sect("sidemenu", t);
-        if (heroFocus) v.postInvalidateDelayed(1000);
+        if (heroFocus && !Q.lite()) v.postInvalidateDelayed(1000);
         return anim;
     }
 
@@ -265,11 +265,11 @@ final class Cinema {
         Bitmap b = url.isEmpty() ? null : Img.get(url, v);
         if (!url.isEmpty() && !url.equals(heroUrl) && b != null) { prevBmp = heroBmp; heroBmp = b; heroUrl = url; heroAt = now; }
         c.drawColor(0xFF050608);
-        float a = Math.min(1f, (now - heroAt) / 450f);
+        float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / 450f);
         if (prevBmp != null && a < 1) cover(c, prevBmp, 255, W, H);
         if (heroBmp != null) cover(c, heroBmp, (int) (255 * a), W, H);
         else if (v.bg != null) c.drawBitmap(v.bg, null, new RectF(0, 0, W, H), null);
-        if (v.crt) c.drawRect(0, 0, W, H, v.scan);                        // the VHS/CRT lines, if switched on
+        if (v.crt && !Q.lite()) c.drawRect(0, 0, W, H, v.scan);                        // the VHS/CRT lines, if switched on
         return a < 1;
     }
 
@@ -477,7 +477,7 @@ final class Cinema {
     boolean drawSidebar(Canvas c, long now) {
         boolean open = v.inTabs && v.ov == null;
         if (open != wasSide) { wasSide = open; sideAt = now; }
-        float t = ease((now - sideAt) / 260f);
+        float t = Q.lite() ? 1f : ease((now - sideAt) / 260f);
         float k = open ? t : 1 - t;
         if (k <= 0.001f) return false;
         boolean anim = t < 1;
@@ -518,7 +518,7 @@ final class Cinema {
         List<Cat> cs = cats();
         int oc = Math.min(openCat(cs), cs.size() - 1);
         if (oc != expC) { prevC = expC; expC = oc; expAt = now; }
-        float et = ease((now - expAt) / 220f); if (et < 1) anim = true;
+        float et = Q.lite() ? 1f : ease((now - expAt) / 220f); if (et < 1) anim = true;
         float ey = y + 152;
         for (int i = 0; i < cs.size(); i++) {
             Cat cat = cs.get(i);

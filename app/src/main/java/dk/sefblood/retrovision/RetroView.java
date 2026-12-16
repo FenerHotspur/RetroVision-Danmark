@@ -326,7 +326,7 @@ public class RetroView extends View {
             drawSaver(c, now);
             palette(false);
             c.restore();
-            postInvalidateDelayed(66);
+            postInvalidateDelayed(Q.lite() ? 200 : Q.balanced() ? 100 : 66);
             return;
         }
 
@@ -356,7 +356,7 @@ public class RetroView extends View {
         if (rwItem != null) { drawRewind(c, now); anim = true; }
         if (toast != null && now < toastUntil) drawToast(c);
         long boot = now - bootAt;
-        if (boot < 900) { drawBoot(c, boot); anim = true; }
+        if (boot < 900 && !Q.lite()) { drawBoot(c, boot); anim = true; }
         if (offAt > 0) { drawBoot(c, Math.max(0, 900 - (now - offAt))); anim = true; if (now - offAt > 900) { p.setColor(0xFF000000); c.drawRect(0, 0, W, H, p); } }
         palette(false);
         c.restore();
@@ -557,7 +557,7 @@ public class RetroView extends View {
         p.setShader(new LinearGradient(sx, 0, sx + sw * 0.7f, 0, 0xB0050810, 0x00000000, Shader.TileMode.CLAMP));
         c.drawRoundRect(rf, 26, 26, p);
         p.setShader(null);
-        if (crt) c.drawRoundRect(rf, 26, 26, scan);
+        if (crt && !Q.lite()) c.drawRoundRect(rf, 26, 26, scan);
         p.setShader(new LinearGradient(sx, sy, sx + sw * 0.5f, sy + sh * 0.5f, 0x16FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
         c.drawRoundRect(rf, 26, 26, p); p.setShader(null);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0x55000000); c.drawRoundRect(rf, 26, 26, p); p.setStyle(Paint.Style.FILL);
@@ -670,13 +670,13 @@ public class RetroView extends View {
         boolean anim = false;
         List<Row> l = rows[tab];
         float target = cinema && cine.heroFocus ? 0 : rowY(tab, rowIdx[tab]);
-        scrollY += (target - scrollY) * 0.28f;
+        scrollY += (target - scrollY) * Q.ease(0.28f);
         if (Math.abs(target - scrollY) > 0.6f) anim = true; else scrollY = target;
         c.save();
         c.clipRect(0, rowsClipTop, W, rowsClipBot);
         float y = rowsY0 - scrollY;
         Row focusRow = curRow();
-        float fa = Math.min(1f, (now - focusAt) / 160f);
+        float fa = Q.lite() ? 1f : Math.min(1f, (now - focusAt) / 160f);
         if (fa < 1f) anim = true;
         for (int i = 0; i < l.size(); i++) {
             Row r = l.get(i);
@@ -690,7 +690,7 @@ public class RetroView extends View {
             if (r.vhs) { anim |= drawShelf(c, r, y, rf0, rf0 ? fa : 0); y += rh; continue; }
             int cw = cardW(r), ch = cardH(r), step = cw + 26;
             float tsx = Math.max(0, r.col * step - step);
-            r.sx += (tsx - r.sx) * 0.3f;
+            r.sx += (tsx - r.sx) * Q.ease(0.3f);
             if (Math.abs(tsx - r.sx) > 0.6f) anim = true; else r.sx = tsx;
             for (int j = 0; j < r.items.size(); j++) {
                 float cx = 60 + j * step - r.sx;
@@ -826,7 +826,7 @@ public class RetroView extends View {
         float off = 0;
         for (int j = 0; j < r.col && j < r.items.size(); j++) off += (!r.face && (r.items.get(j).tape() || "arch".equals(r.items.get(j).kind)) ? SP : CV) + (r.face ? 22 : GAP);
         float tsx = Math.max(0, off - 560);
-        r.sx += (tsx - r.sx) * 0.3f;
+        r.sx += (tsx - r.sx) * Q.ease(0.3f);
         if (Math.abs(tsx - r.sx) > 0.6f) anim = true; else r.sx = tsx;
         float x = 60 - r.sx;
         for (int j = 0; j < r.items.size() && x < W; j++) {
@@ -1290,7 +1290,7 @@ public class RetroView extends View {
                 rf.set(rx - 90, ry - 90, rx + 90, ry + 90); c.drawArc(rf, sw - 20, 20, true, p);
                 p.setColor(0xFF7CFF8A); c.drawCircle(rx - 36, ry - 52, 4, p); c.drawCircle(rx + 44, ry - 28, 3, p);
                 text(c, "SCANNER AKTIV", rx, ry + 22, condB, 16, 0xFF7CFF8A, Paint.Align.CENTER);
-                postInvalidateDelayed(120);
+                if (!Q.lite()) postInvalidateDelayed(Q.balanced() ? 250 : 120);
                 break;
             }
             case Theme.XMAS: {
@@ -1317,7 +1317,7 @@ public class RetroView extends View {
                 rf.set(ix, hy, ix + iw, hy + hh); c.drawRoundRect(rf, 24, 24, p);
                 p.setStyle(Paint.Style.FILL);
                 holly(c, hx + hw - 40, hy + hh - 30); holly(c, ix + 34, hy + hh - 26); holly(c, hx + 40, hy + 22);
-                postInvalidateDelayed(700);
+                if (!Q.lite()) postInvalidateDelayed(Q.balanced() ? 1400 : 700);
                 break;
             }
             case Theme.WEST: {
@@ -1565,7 +1565,7 @@ public class RetroView extends View {
             text(c, "Tryk på en knap for at fortsætte", 80, H - 40, cond, 22, DIM, Paint.Align.LEFT);
         }
         text(c, clockF.format(new Date()), W - 80, H - 70, condB, 60, CREAM, Paint.Align.RIGHT);
-        if (crt) c.drawRect(0, 0, W, H, scan);
+        if (crt && !Q.lite()) c.drawRect(0, 0, W, H, scan);
     }
 
     static float tri(float t, float span) { float m = t % (2 * span); return m < span ? m : 2 * span - m; }

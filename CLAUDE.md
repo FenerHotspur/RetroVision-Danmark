@@ -25,6 +25,7 @@ Builds run on the owner's laptop (Windows) — there is no Android SDK in the cl
    - `1_build.bat` → `test\build_log.txt` ("BUILD OK")
    - `20_regressionstest.bat` → `test\regression_result.txt` (12 checks incl. perf budget and catalog search)
    - `31_tv_maaling.bat` → `test\maaling.txt` (build, install, cold start ×3, gfxinfo + /perf per scenario)
+   - `33_foer_efter.bat` → `test\perf2_<label>.txt` (2.0: before/after incl. warm start, zaps, playback memory, Let mode)
    - `22_tv_menu.bat`, `30_tv_katalog.bat` → screenshots `test\tv_*.png` (strip text before `\x89PNG`)
 4. The TV: Thomson (MediaTek MT7632, 1.8 GB RAM, 4K panel, app renders 1920×1080), wireless debugging; scripts find
    the port via mDNS and try each one. Diagnostics on the TV: `http://<tv>:8765/log`, `/brain`, `/perf`, `/backup`.

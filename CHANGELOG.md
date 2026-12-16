@@ -1,5 +1,24 @@
 # Changelog — RetroVision Danmark
 
+## 2.0 — 2026-12-16 · performance & stability engine
+- XMLTV guide: new `XmlTime` parser replaces two `SimpleDateFormat` objects per time (4 per programme).
+  Same result on 200 010 test times incl. DST (`tools/XmlTimeTest.java`); 0.18 µs vs 2.0 µs per time on a desktop JVM.
+- M3U playlist kept on disk (`cache/m3u`, file name is a hash, never the URL): < 30 min old → no network at start;
+  network failure → last good copy with "(gemt kopi · offline)" instead of an empty list.
+- Live TV reconnect: error, end of stream, 15 s stall or 25 s tune-in timeout → reopen the same channel up to 3 times
+  (2/4/8 s) before the error screen. Logged on /log.
+- Quality mode (Indstillinger → Billede & system → Ydelse): Fuld (default, identical pixels) · Balanceret
+  (calmer theme/screensaver animation) · Let (rows snap, no glide/boot/theme animation, no menu scanlines).
+  The player's CRT filter still follows only the user's CRT switch. Key `quality` (int). Test hook `/t?m=quality&s=0|1|2`.
+- /perf also counts image loads, cache evictions and redraw requests (to find idle redraws).
+- Web (docs/): hls.js recovers network (3x) and media (2x) errors, live reconnect 3x (2/4/8 s), 15 s stall watchdog,
+  25 s tune-in timeout, honest CORS message. Service worker cache rv-2.0.
+  Measured in headless Chrome with a local HLS stream: 6 s outage while tuning 1.3 = error after 1.2 s → 2.0 = playing
+  after 9 s; dead channel 0.2 s → 14.5 s (3 retries); channel switch ~0.85 s both; page load ~110 ms, heap 4 MB.
+- Scripts: `32_perf2.bat` (cold/warm start, idle, rows, VHS, trim-memory, channel 499 + zaps, 3 min playback memory),
+  `33_foer_efter.bat` (measure installed → build → install → measure Fuld and Let).
+- NOT yet verified on the Thomson TV (wireless debugging was off): Android numbers follow in PERFORMANCE_BASELINE.md.
+
 ## 1.20 — 2026-12-15 · measured performance + engineering baseline
 - Spine bitmap cache: each VHS spine is drawn once to a bitmap and blitted (key built once per item). VHS store onDraw
   p50 103 → 3.6 ms, p90 131 → 16 ms on the Thomson TV; screenshots pixel-identical (mean diff 0.12/255).

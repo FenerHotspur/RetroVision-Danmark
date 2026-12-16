@@ -48,12 +48,7 @@ public final class Epg {
         return null;
     }
 
-    static long time(String s) {
-        if (s == null) return 0;
-        s = s.trim();
-        try { return new SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US).parse(s).getTime(); } catch (Exception ignored) { }
-        try { return new SimpleDateFormat("yyyyMMddHHmmss", Locale.US).parse(s.length() >= 14 ? s.substring(0, 14) : s).getTime(); } catch (Exception e) { return 0; }
-    }
+    static long time(String s) { return XmlTime.parse(s); }   // 2.0: was 2 SimpleDateFormat per call
 
     public static int load(String url, List<Item> chans) throws Exception {
         Set<String> ids = new HashSet<>(), names = new HashSet<>();

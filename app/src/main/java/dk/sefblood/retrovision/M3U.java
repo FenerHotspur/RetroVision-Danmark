@@ -9,10 +9,53 @@ import java.util.regex.Pattern;
 public final class M3U {
     static final Pattern ATTR = Pattern.compile("([a-zA-Z-]+)=\"([^\"]*)\"");
 
+    /** 2.0: last good playlist on disk. Fresh (< 30 min) copies skip the network (the live tab and Endless TV
+     *  both read it at start); when the network fails, an older copy is used instead of an empty list. */
+    static final long FRESH_MS = 30 * 60_000L;
+    public static volatile boolean fromCache;
+    public static volatile long cacheAge;
+
+    static java.io.File cacheFile(String url) {
+        android.content.Context c = Remote.appCtx;
+        if (c == null) return null;
+        java.io.File d = new java.io.File(c.getCacheDir(), "m3u");
+        if (!d.isDirectory()) d.mkdirs();
+        return new java.io.File(d, "pl_" + Integer.toHexString(url.hashCode()) + ".m3u");   // file name never holds the URL (Xtream logins)
+    }
+
+    static String readFile(java.io.File f) {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+            byte[] b = new byte[(int) f.length()];
+            int o = 0, r;
+            while (o < b.length && (r = in.read(b, o, b.length - o)) > 0) o += r;
+            return new String(b, 0, o, "UTF-8");
+        } catch (Exception e) { return null; }
+    }
+
     public static List<Item> load(String url) throws Exception {
-        String s = Net.text(url, null, "GET", 12000);
-        if (!s.contains("#EXTINF")) throw new Exception("Ikke en M3U-playliste");
-        return parse(s);
+        java.io.File f = cacheFile(url);
+        long age = f != null && f.isFile() ? System.currentTimeMillis() - f.lastModified() : Long.MAX_VALUE;
+        if (age < FRESH_MS) {
+            String s = readFile(f);
+            if (s != null && s.contains("#EXTINF")) { fromCache = false; cacheAge = age; return parse(s); }
+        }
+        try {
+            String s = Net.text(url, null, "GET", 12000);
+            if (!s.contains("#EXTINF")) throw new Exception("Ikke en M3U-playliste");
+            if (f != null) {
+                java.io.File tmp = new java.io.File(f.getPath() + ".tmp");
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(tmp)) { o.write(s.getBytes("UTF-8")); }
+                if (!tmp.renameTo(f)) tmp.delete();
+            }
+            fromCache = false; cacheAge = 0;
+            return parse(s);
+        } catch (Exception e) {
+            String s = f != null && f.isFile() ? readFile(f) : null;
+            if (s == null || !s.contains("#EXTINF")) throw e;
+            fromCache = true; cacheAge = age;
+            Brain.log("Playliste: netværksfejl (" + e.getMessage() + ") · bruger gemt kopi fra " + age / 60_000 + " min siden");
+            return parse(s);
+        }
     }
 
     public static volatile String headerEpg = "";

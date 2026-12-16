@@ -24,6 +24,8 @@ public final class Store {
     static JSONArray arr(String k) { try { return new JSONArray(sp.getString(k, "[]")); } catch (Exception e) { return new JSONArray(); } }
     static void put(String k, Object v) { sp.edit().putString(k, v.toString()).apply(); }
     static String s(String k, String d) { return sp.getString(k, d); }
+    static int i(String k, int d) { try { return sp.getInt(k, d); } catch (Exception e) { return d; } }   // 2.0
+    static void putI(String k, int v) { sp.edit().putInt(k, v).apply(); }
 
     /** Per-profile key: the main profile keeps the original keys so 1.0 data carries over. */
     static String pfx(String k) { String p = profile(); return "p0".equals(p) ? k : k + "_" + p; }

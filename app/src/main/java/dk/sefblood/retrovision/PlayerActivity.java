@@ -59,6 +59,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     Endless.Seg seg, nextSeg;
     long segStart, segEnd, lowerAt, transAt;
     int fails;
+    int liveRetry; long bufAt;                                          // 2.0: live reconnect (3 tries, 2/4/8 s) and stall watchdog
     WebView yt;
     boolean pxOn() { return px; }
     Schedule.Slot slot;
@@ -155,13 +156,14 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 return true;
             }
             if ("plex".equals(cur.kind) && !triedTranscode) { triedTranscode = true; osd.flash("Skifter til Plex-omkodning…"); open(Plex.transcodeUrl(cur, true)); return true; }
+            if (live && reconnect("fejl " + what + "/" + extra)) return true;
             fail("Kilden kunne ikke afspilles (" + what + "/" + extra + ")");
             return true;
         });
         vv.setOnInfoListener((mp, what, extra) -> {
-            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { vidOk = true; Remote.log("picture ok " + mp.getVideoWidth() + "x" + mp.getVideoHeight()); }
-            if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) osd.buffering = true;
-            else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END || what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) osd.buffering = false;
+            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { vidOk = true; Remote.log("picture ok " + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " · " + (SystemClock.uptimeMillis() - loadStarted) + " ms"); if (liveRetry > 0) Remote.log("live genforbundet efter " + liveRetry + " forsøg"); liveRetry = 0; }
+            if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) { osd.buffering = true; bufAt = SystemClock.uptimeMillis(); }
+            else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END || what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { osd.buffering = false; bufAt = 0; }
             osd.invalidate();
             return false;
         });
@@ -170,7 +172,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (inf) { transition(); return; }
             if (rv) { interlude(); return; }
             if (px) { osd.zap(); Sfx.noise(260); tunePx(); return; }
-            if (live) { fail("Udsendelsen stoppede"); return; }
+            if (live) { if (!reconnect("strømmen stoppede")) fail("Udsendelsen stoppede"); return; }
             save(true);
             finish();
         });
@@ -181,8 +183,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     void loop() {
         h.postDelayed(() -> {
             if (inf && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > (seg != null && "live".equals(seg.src) ? 9_000 : 20_000)) { loadStarted = 0; skipSeg(); }
-            else if (!inf && !prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) fail("Ingen forbindelse til kilden (tidsudløb)");
+            else if (!inf && !prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) { if (!reconnect("tidsudløb")) fail("Ingen forbindelse til kilden (tidsudløb)"); }
             if (inf && prepared && !trans && segEnd > 0 && System.currentTimeMillis() >= segEnd) transition();
+            if (live && prepared && !paused && bufAt > 0 && SystemClock.uptimeMillis() - bufAt > 15_000) { bufAt = 0; reconnect("buffer hang i 15 s"); }
             if (watch && prepared && !vidOk && !paused) {
                 int pos = vv.getCurrentPosition();
                 long tnow = SystemClock.uptimeMillis();
@@ -216,7 +219,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         boolean wasInf = inf;
         inf = "inf".equals(cur.kind) || "ytch".equals(cur.kind);
         if (!inf && wasInf) hideYt();
-        trans = false; segEnd = 0; nextSeg = null; fails = 0;
+        trans = false; segEnd = 0; nextSeg = null; fails = 0; liveRetry = 0; bufAt = 0;
         prepared = false; triedTranscode = false; paused = false; offAir = false; interlude = false; slot = null;
         Sfx.toneOff();
         subSrc.clear(); subSel = -1; cues = null;
@@ -562,6 +565,22 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         startAt = 0;
         osd.flash("Billedet omkodes via Plex…");
         open(Plex.transcodeUrl(it, true) + "&offset=" + pos / 1000);
+    }
+
+    /** 2.0: a live channel that drops (error, end of stream, long stall) is opened again up to 3 times
+     *  with 2/4/8 s pauses before the error screen. Only the same channel; nothing is retried behind the user's back after that. */
+    boolean reconnect(String why) {
+        if (!live || liveRetry >= 3) return false;
+        liveRetry++;
+        final int n = liveRetry;
+        final long tk = token, wait = 2000L << (n - 1);
+        Remote.log("live: " + why + " · genforbinder " + n + "/3 om " + wait / 1000 + " s");
+        prepared = false; loadStarted = 0;
+        try { vv.stopPlayback(); } catch (Exception ignored) { }
+        osd.flash("Genforbinder… (" + n + "/3)");
+        osd.buffering = true; osd.invalidate();
+        h.postDelayed(() -> { if (tk == token && live && !isFinishing()) open(cur.url); }, wait);
+        return true;
     }
 
     void fail(String why) {

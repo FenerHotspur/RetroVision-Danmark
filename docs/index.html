@@ -564,7 +564,7 @@ const vid=$("vid");
 function play(list,idx){stopPv();P.list=list;P.idx=idx;$("player").hidden=false;start()}
 function stopVideo(){if(P.hls){P.hls.destroy();P.hls=null}vid.pause();vid.removeAttribute("src");vid.load()}
 async function start(){
-  clearTimeout(P.timer);stopVideo();const it=P.cur=P.list[P.idx];P.err="";P.state="load";P.slot=null;P.shown=Date.now();
+  clearTimeout(P.timer);clearTimeout(P.rtimer);P.retry=0;P.bufAt=0;stopVideo();const it=P.cur=P.list[P.idx];P.err="";P.state="load";P.slot=null;P.shown=Date.now();
   if(it.kind==="live"||it.kind==="rvch")P.zapAt=Date.now();if(it.kind==="live")Store.pushLive(it);osd();
   try{
     if(it.kind==="rvch"){const s=await slotAt(it.num-1,Date.now());if(P.cur!==it)return;
@@ -578,12 +578,26 @@ async function start(){
 function open(url,at){
   const go=()=>{if(at>3){if(vid.duration&&at>vid.duration-5){interlude();return}vid.currentTime=at}vid.play().catch(()=>{P.state="tap";osd()})};
   vid.onloadedmetadata=go;
-  if(/\.m3u8(\?|$)/i.test(url)&&window.Hls&&Hls.isSupported()){P.hls=new Hls();P.hls.loadSource(url);P.hls.attachMedia(vid);P.hls.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)fail("Kilden kunne ikke afspilles ("+d.details+")")})}
+  P.url=url;clearTimeout(P.ltimer);const lt=P.cur;   /* 2.0: tune-in timeout, like the Android app (25 s) */
+  P.ltimer=setTimeout(()=>{if(P.cur===lt&&(P.state==="load"||P.state==="buf")&&vid.readyState<3&&!P.err){if(!reconnect("tidsudløb"))fail("Ingen forbindelse til kilden (tidsudløb)")}},25000);
+  if(/\.m3u8(\?|$)/i.test(url)&&window.Hls&&Hls.isSupported()){const hl=P.hls=new Hls();let net=0,med=0;hl.loadSource(url);hl.attachMedia(vid);
+    hl.on(Hls.Events.ERROR,(e,d)=>{if(!d.fatal||P.hls!==hl)return;
+      /* 2.0: recover inside hls.js first (network 3x, media 2x), then the live reconnect, then the error */
+      if(d.details==="manifestLoadError"&&d.response&&d.response.code===0){fail("Kanalen tillader ikke afspilning i browseren (CORS) · prøv Android TV-appen");return}
+      console.log("hls fatal "+d.type+" "+d.details);
+      if(d.type===Hls.ErrorTypes.NETWORK_ERROR&&!/^manifest/.test(d.details)&&net<3){net++;setTimeout(()=>{if(P.hls===hl)hl.startLoad()},1000*net);return}
+      if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&med<2){med++;if(med===2)hl.swapAudioCodec();hl.recoverMediaError();return}
+      if(!reconnect(d.details))fail("Kilden kunne ikke afspilles ("+d.details+")")})}
   else vid.src=url;
 }
-vid.onplaying=()=>{P.state=P.ad?"ad":"";osd()};vid.onwaiting=()=>{if(!P.err){P.state="buf";osd()}};
-vid.onerror=()=>fail("Kilden kunne ikke afspilles");
-vid.onended=()=>{const it=P.cur;if(P.ad){P.ad=false;return nextBreak()}if(it.kind==="rvch")return interlude();if(it.kind==="live")return fail("Udsendelsen stoppede");Store.clearRes(it);closePlayer()};
+/* 2.0: a live channel that drops is opened again 3 times (2/4/8 s) before the error screen */
+function reconnect(why){const it=P.cur;if(!it||it.kind!=="live"||(P.retry||0)>=3)return false;
+  P.retry=(P.retry||0)+1;const n=P.retry,tk=it;console.log("live: "+why+" · genforbinder "+n+"/3");
+  stopVideo();P.state="buf";P.err="";osd();clearTimeout(P.rtimer);P.rtimer=setTimeout(()=>{if(P.cur===tk)open(tk.url,0)},2000<<(n-1));return true}
+setInterval(()=>{if(P.cur&&P.cur.kind==="live"&&P.state==="buf"&&P.bufAt&&Date.now()-P.bufAt>15000){P.bufAt=0;reconnect("buffer hang i 15 s")}},2000);
+vid.onplaying=()=>{P.state=P.ad?"ad":"";P.retry=0;P.bufAt=0;osd()};vid.onwaiting=()=>{if(!P.err){P.state="buf";P.bufAt=Date.now();osd()}};
+vid.onerror=()=>{if(P.hls||!vid.getAttribute("src"))return;if(!reconnect("fejl"))fail("Kilden kunne ikke afspilles")};
+vid.onended=()=>{const it=P.cur;if(P.ad){P.ad=false;return nextBreak()}if(it.kind==="rvch")return interlude();if(it.kind==="live"){if(!reconnect("strømmen stoppede"))fail("Udsendelsen stoppede");return}Store.clearRes(it);closePlayer()};
 vid.ontimeupdate=()=>{const it=P.cur;watchTick();if(it&&(it.kind==="arch"||it.kind==="plex")&&vid.duration&&!P.ad){const p=vid.currentTime*1000,d=vid.duration*1000;if(p>d-90000)Store.clearRes(it);else if(p>20000&&Math.floor(p/5000)!==P.lastSave){P.lastSave=Math.floor(p/5000);Store.setRes(it,p,d)}}osd(true)};
 function interlude(){stopVideo();P.state="pause";P.ad=false;osd();const w=P.slot?P.slot.end-Date.now():0;P.timer=setTimeout(()=>{P.ad=false;start()},Math.max(500,w+500));nextBreak()}
 /* the break between programmes: real vintage commercials, then the RetroVision ident */

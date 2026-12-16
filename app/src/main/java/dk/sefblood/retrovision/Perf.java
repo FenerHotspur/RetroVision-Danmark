@@ -25,11 +25,13 @@ final class Perf {
         a[0] += ns; a[1]++; if (ns > a[2]) a[2] = ns;
     }
 
-    static synchronized void reset() { n = 0; frames = 0; sec.clear(); since = System.currentTimeMillis(); }
+    // 2.0: why does the menu redraw? counters since the last reset
+    static volatile long imgLoads, imgEvict, imgFail, invReq, invRun;
+    static synchronized void reset() { n = 0; frames = 0; sec.clear(); since = System.currentTimeMillis(); imgLoads = imgEvict = imgFail = invReq = invRun = 0; }
 
     static synchronized String text() {
         int m = (int) Math.min(n, N);
-        StringBuilder b = new StringBuilder("RetroView onDraw · " + frames + " frames siden " + (System.currentTimeMillis() - since) / 1000 + " s\n");
+        StringBuilder b = new StringBuilder("Ydelse: " + Q.name() + "\nRetroView onDraw · " + frames + " frames siden " + (System.currentTimeMillis() - since) / 1000 + " s\n");
         if (m == 0) return b.append("(ingen frames endnu)\n").toString();
         long[] s = Arrays.copyOf(ring, m);
         if (n > N) s = ring.clone();
@@ -41,6 +43,9 @@ final class Perf {
             long[] a = e.getValue();
             b.append(String.format(Locale.US, "  %-22s avg %6.2f ms · max %6.2f ms · %d gange\n", e.getKey(), a[0] / 1e6 / Math.max(1, a[1]), a[2] / 1e6, a[1]));
         }
+        b.append(String.format(Locale.US, "billeder: %d hentet · %d smidt ud af cachen · %d fejl · cache %d/%d KB · %d poster\n",
+                imgLoads, imgEvict, imgFail, Img.cache.size() / 1024, Img.cache.maxSize() / 1024, Img.cache.snapshot().size()));
+        b.append(String.format(Locale.US, "gentegn: %d billed-anmodninger · %d udført\n", invReq, invRun));
         return b.toString();
     }
 }
