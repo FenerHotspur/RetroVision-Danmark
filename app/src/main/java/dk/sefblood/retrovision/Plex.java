@@ -29,13 +29,32 @@ public final class Plex {
         return h;
     }
 
+    /** 2.1: library listings are kept 2 minutes in memory (tab switches no longer ask the server again).
+     *  Every request is timed in /log ("PLEX 312 ms /library/…") so slow server vs. slow network can be told apart. */
+    static final java.util.LinkedHashMap<String, Object[]> memo = new java.util.LinkedHashMap<String, Object[]>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Object[]> e) { return size() > 40; }
+    };
+    static final long MEMO_MS = 120_000;
+
     static JSONObject get(String path) throws Exception {
+        boolean cacheable = path.startsWith("/library/") && !path.contains("onDeck") && !path.contains("recentlyAdded");
+        String key = Store.plexBase() + path;
+        if (cacheable) synchronized (memo) {
+            Object[] m = memo.get(key);
+            if (m != null && System.currentTimeMillis() - (Long) m[0] < MEMO_MS) return new JSONObject((String) m[1]).getJSONObject("MediaContainer");
+        }
+        long t0 = android.os.SystemClock.uptimeMillis();
+        String body;
         try {
-            return new JSONObject(Net.text(Store.plexBase() + path, hdr(Store.plexToken()))).getJSONObject("MediaContainer");
+            body = Net.text(Store.plexBase() + path, hdr(Store.plexToken()));
         } catch (Exception e) {
             if (!relocate()) throw e;                                       // 1.18: the server moved (new IP from the router) → found again
-            return new JSONObject(Net.text(Store.plexBase() + path, hdr(Store.plexToken()))).getJSONObject("MediaContainer");
+            body = Net.text(Store.plexBase() + path, hdr(Store.plexToken()));
         }
+        long ms = android.os.SystemClock.uptimeMillis() - t0;
+        Remote.log("PLEX " + ms + " ms " + body.length() / 1024 + " KB " + (path.length() > 70 ? path.substring(0, 70) : path).replaceAll("X-Plex-Token=[^&]*", ""));
+        if (cacheable) synchronized (memo) { memo.put(key, new Object[]{System.currentTimeMillis(), body}); }
+        return new JSONObject(body).getJSONObject("MediaContainer");
     }
 
     static long relocAt;
@@ -186,6 +205,7 @@ public final class Plex {
             String vp = m0.optString("videoProfile");
             if (!vp.isEmpty()) it.vc += "/" + vp;                    // e.g. hevc/main 10: only that variant is converted
             if (m0.optBoolean("DOVIPresent")) it.vc += "/dovi";
+            it.ac = m0.optString("audioCodec");                       // 2.1: dca, truehd, eac3, ac3, aac …
         }
         if (!it.img.isEmpty()) it.img = photo(it.img, 480, 270);
         it.studio = m.optString("studio");
@@ -243,14 +263,59 @@ public final class Plex {
         return Store.badCodecs().contains(v);
     }
 
+    /** 2.1: a Plex audio codec the device has no decoder for plays as picture WITHOUT sound in MediaPlayer
+     *  (e.g. DTS "dca" or TrueHD on most TV boxes). Checked against the device's own decoders, cached. */
+    static final java.util.Map<String, Boolean> audioDec = new java.util.HashMap<>();
+    public static synchronized boolean needsAudioTranscode(Item it) {
+        String a = it.ac == null ? "" : it.ac.toLowerCase();
+        String mime;
+        switch (a) {
+            case "dca": case "dts": case "dca-ma": mime = "audio/vnd.dts"; break;
+            case "truehd": mime = "audio/true-hd"; break;
+            case "eac3": mime = "audio/eac3"; break;
+            case "ac3": mime = "audio/ac3"; break;
+            case "opus": mime = "audio/opus"; break;
+            case "flac": mime = "audio/flac"; break;
+            default: return false;                                  // aac, mp3, unknown: play directly as before
+        }
+        Boolean ok = audioDec.get(mime);
+        if (ok == null) {
+            ok = false;
+            try {
+                for (android.media.MediaCodecInfo ci : new android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).getCodecInfos()) {
+                    if (ci.isEncoder()) continue;
+                    for (String t : ci.getSupportedTypes()) if (t.equalsIgnoreCase(mime)) ok = true;
+                }
+            } catch (Exception e) { ok = true; }                     // cannot tell: keep the old behaviour
+            audioDec.put(mime, ok);
+            Remote.log("lyd: dekoder " + mime + " = " + (ok ? "ja" : "NEJ"));
+        }
+        return !ok;
+    }
+
+    /** Video stream copied, only the sound converted (AAC) by Plex (cheap for the server, sound guaranteed).
+     *  2.1: no X-Plex-Client-Profile-Extra (Plex logged "video transcode target already exists" and ignored it). */
+    public static String audioTranscodeUrl(Item it) {
+        return transcodeUrl(it, false) + "&directStreamAudio=0";
+    }
+
+    /** Ends our Plex transcode session (it ran on until Plex timed it out). Harmless if none is running. */
+    public static void stopTranscode() {
+        try { Net.text(Store.plexBase() + "/video/:/transcode/universal/stop?session=" + Store.clientId(), hdr(Store.plexToken())); Remote.log("PLEX omkodning stoppet"); }
+        catch (Exception ignored) { }
+    }
+
     public static String playUrl(Item it) { return Store.plexBase() + it.partKey + "?X-Plex-Token=" + Store.plexToken(); }
 
     public static String transcodeUrl(Item it) { return transcodeUrl(it, false); }
 
-    /** video = true: the picture itself is converted to H.264, for files the TV can only play as sound. */
+    /** video = true: the picture itself is converted to H.264, for files the TV can only play as sound.
+     *  subtitles=none: the app draws subtitles itself; without it Plex burned a text track into the picture, which
+     *  turned a cheap video copy into a full software video transcode (Plex log, Andor S1E5, 2026-12-17).
+     *  No &offset=: open from 0 and seek after prepare (see PlayerActivity.videoFallback). */
     public static String transcodeUrl(Item it, boolean video) {
         return Store.plexBase() + "/video/:/transcode/universal/start.m3u8?path=" + Net.enc("/library/metadata/" + it.id)
-                + "&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=" + (video ? "0&videoCodec=h264&maxVideoBitrate=8000" : "1") + "&videoResolution=1920x1080"
+                + "&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&subtitles=none&directPlay=0&directStream=" + (video ? "0&videoCodec=h264&maxVideoBitrate=8000" : "1") + "&videoResolution=1920x1080"
                 + "&session=" + Store.clientId() + "&X-Plex-Client-Identifier=" + Store.clientId()
                 + "&X-Plex-Product=RetroVision%20Danmark&X-Plex-Platform=Android&X-Plex-Token=" + Store.plexToken();
     }

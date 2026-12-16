@@ -28,6 +28,13 @@ Without the laptop scripts (any computer with adb): install the APK, open each s
 zap with CH+/CH−, open the VHS store, search "dracula" in the film catalogue, then
 `adb logcat -b crash -d | grep sefblood` must be empty.
 
+## 3b. Quick sound / Plex / Endless test (2.1, ~15 min)
+`scripts\49_hurtig_test.bat`: builds, then per device **one after the other** (Chromecast first, Thomson second):
+an AC3 Plex title from 971 s via `/t?m=plexplay` (transcode path on the Chromecast, direct on the Thomson), 4 min of
+Endless TV, audio state every 30 s (`dumpsys audio` "state:started"), then the history check (backup before/after a
+full restart). Output `test\q_<ip>*.txt`. Result 2026-12-17: both devices played with an active audio player in all
+24 samples, no crash, history kept. `45`/`48` (2-hour run) still exist but must not run on both devices at once.
+
 ## 4. Performance (on the TV)
 - `http://<tv>:8765/perf?reset`, use the app, then `/perf`: p50/p90/p99 onDraw per section. Budget p90 ≤ 50 ms on
   VHS shelves. `?deep` also lists which code requested each redraw.

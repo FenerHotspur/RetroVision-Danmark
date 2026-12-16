@@ -266,6 +266,20 @@ public final class Store {
     }
     public static void clearRecent() { put("ehist", "[]"); }
 
+    /** 2.1: channel / show of each Endless pick, newest first (key "ehistg", 50 kept) — the channel cooldown in Variety. */
+    public static List<String> recentGroups() {
+        JSONArray a = arr("ehistg");
+        List<String> l = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) l.add(a.optString(i));
+        return l;
+    }
+    public static synchronized void pushRecentGroup(String g) {
+        JSONArray a = arr("ehistg"), n = new JSONArray();
+        n.put(g);
+        for (int i = 0; i < a.length() && n.length() < 50; i++) n.put(a.optString(i));
+        put("ehistg", n);
+    }
+
     /** YouTube channels the user added to DANISH TV: {id, theme}. */
     public static List<String[]> ytUser() {
         JSONArray a = arr("ytuser");
