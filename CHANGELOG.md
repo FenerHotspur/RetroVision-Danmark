@@ -1,5 +1,25 @@
 # Changelog — RetroVision Danmark
 
+## 2.0.2 — 2026-12-16 · lifetime preservation & multi-AI collaboration
+- GitHub Actions CI on every push/PR: JVM unit tests, Gradle wrapper validation, debug + release build, lint report,
+  version-consistency check (build.gradle = _env.bat = MainActivity), dependency list, APK artifacts (90 days).
+  First run green in 2 min 18 s. Release workflow on tags `v*` attaches a CI-built APK.
+- Dependabot (weekly; GitHub Actions + Gradle, majors ignored). Its first PRs: Actions bumped to checkout v7,
+  setup-java v6, upload-artifact v7, gradle/actions v6 (all passed CI); AGP 9.5.3 failed CI and Gradle 9.9.4 was not
+  really tested — both closed with an explanation (ROADMAP "Toolchain plan").
+- Gradle wrapper (`gradle-wrapper.jar` + properties, 8.14.3) committed so the build is reproducible anywhere.
+- Optional owner signing in CI (`RV_KEYSTORE_B64` secret); keystores are git-ignored.
+- `Txt` (pure Java) holds the text clean-up from 2.0.1; `tests/` + `tools/run_tests.sh` test the real classes.
+- New docs: AGENTS.md (rules for all AI agents), AI_MAINTENANCE.md (Claude/ChatGPT/Gemini workflow, branches
+  `ai/<agent>/<topic>`), GEMINI.md, BUILD_GUIDE.md, TESTING.md, ROADMAP.md, TROUBLESHOOTING.md; README rewritten;
+  PR template; CODEOWNERS; branch ruleset for `main` (PR + green CI, no force-push, no deletion) prepared in
+  `.github/rulesets/protect-main.json` — the owner imports it once (the API is blocked from Claude's session).
+- Chromecast with Google TV 4K added as a test device (paired, 2.0.1 installed, measured); same 1080p UI cap.
+- Scripts: `41_chromecast.bat` (pair + install), `42_frigiv_test.bat` (build → regression → install on all devices).
+- Verified 2026-12-16 23:20: laptop build BUILD OK; regression test ALT BESTAAET (12/12, run on the Chromecast);
+  the same APK (SHA-256 8317c9c2…f3c1a2) installed on the Thomson TV and the Chromecast, both report
+  versionName 2.0.2 / versionCode 27. Laptop source = this commit (checked file by file).
+
 ## 2.0.1 — 2026-12-16 · measured on the Thomson TV
 - Idle redraw bug fixed: the cinema hero posted a new 1-s tick on every frame, so every frame scheduled another
   one and the home screen kept redrawing at ~27 fps doing nothing. One tick at a time now.

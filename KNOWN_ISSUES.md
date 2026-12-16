@@ -9,25 +9,13 @@ verified; note the fix in CHANGELOG.md.
 | 2 | Performance | Face-out cover row and cinema cards are drawn from scratch each frame (posters + text). Candidate for the same bitmap cache as the spines. | `/perf` sections "bånd-forsider", "rækker" | Medium |
 | 3 | Memory | Total PSS ~180–225 MB with ~110 MB "Graphics" on a 1.8 GB TV. Image cache 64 MB + spine cache 16 MB are caps, not usage; watch for low-memory kills. | `dumpsys meminfo` | Medium |
 | 4 | Code health | `MainActivity` (~1,850 lines) and `RetroView` (~1,600 lines) do too much. Split only with tests in place; never as a big-bang rewrite. | line counts | Medium |
-| 5 | Tests | No unit tests; verification is the on-TV script suite (`20_regressionstest.bat`, `31_tv_maaling.bat`, screenshots). Pure-Java helpers (Addons URL building, Subs parsing, Perf) could get JVM unit tests. | — | Medium |
+| 5 | Tests | JVM unit tests exist only for `XmlTime` and `Txt` (2.0.2, run in CI); the rest is covered by the on-TV script suite. More pure logic should move to Android-free classes with tests (ROADMAP #3). | `tools/run_tests.sh` | Medium |
 | 6 | Network | `usesCleartextTraffic=true` is needed for local Plex over http; keep it, but never send keys/tokens to non-local http hosts. | manifest | Low |
 | 7 | Features | Jellyfin not implemented (no server to test against). TMDB implemented but untested on the TV (needs the owner's free key). | — | Low |
-| 8 | Release | GitHub Releases cannot be created from the cloud workspace (no `gh` auth); APKs are archived in `release/arkiv/` instead. | — | Low |
+| 8 | Release | CI-built APKs are signed with the runner's key unless the owner adds the `RV_KEYSTORE_B64` secret; they cannot update the installed app. The laptop's `debug.keystore` is the only copy of the signing key — back it up (BUILD_GUIDE.md). | — | High |
+| 9 | Memory | Chromecast: app memory ~369 MB right after 3 min playback, ~297 MB back in the menu (Thomson: 218/171 MB). | `32_perf2.bat` 2026-12-16 | Medium |
 
-## Improvement roadmap (ranked 2026-12-15: user impact · visual quality · technical importance · performance · risk)
-
-| Rank | Improvement | Why | Risk |
-|------|-------------|-----|------|
-| 1 | ✅ 1.20 Spine bitmap cache | VHS store went from 2–4 fps to smooth; pixel-identical | Low |
-| 2 | ✅ 1.20 In-app frame meter `/perf` + perf budget in regression test | Every later change is measured | None |
-| 3 | ✅ 1.20 Redraw coalescing for image loads + fixed regression host bug | Fewer wasted frames; checks that can fail | Low |
-| 4 | Cache face-out covers and cinema cards as bitmaps once their picture is loaded | ~23 ms of the remaining row time | Low |
-| 5 | Find and stop the idle redraws (~20/s) — image-cache counters in `/perf` first | CPU, heat, smoothness | Low |
-| 6 | Reduce RenderThread/GPU cost (gfxinfo ~70 ms vs onDraw 4–17 ms): fewer full-screen layers, smaller blur, check hardware layer use | Real perceived smoothness | Medium |
-| 7 | JVM unit tests for pure logic (Addons URLs, Subs parser, Perf, Store migrations) | Catches regressions without the TV | Low |
-| 8 | Series detail page (seasons/episodes, like the Apple TV reference) inside the existing four categories | Big UX gain for Plex series | Medium |
-| 9 | Split MainActivity into per-tab row builders, step by step with tests | Maintainability | Medium |
-| 10 | Jellyfin source (when a server exists) + TMDB test with the owner's key | Feature completeness | Low |
+Roadmap and priorities moved to `ROADMAP.md` (2.0.2).
 
 ## Display: the Thomson UI is capped at 1080p by firmware (tested 2026-12-16)
 `ro.surface_flinger.max_graphics_width/height = 1920/1080` (read-only vendor property). SurfaceFlinger's framebuffer is

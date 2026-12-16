@@ -25,7 +25,8 @@ Everything below is meant to be understood by a developer who has never seen the
 | Sources | `Plex`, `PlexTV`, `Archive`, `M3U`, `Epg`, `DanishTV`, `YtApi`, `Top100`, `Posters`, `Addons` (Stremio/Nuvio addon protocol client, 1.19), `Tmdb` (optional, 1.19) | One class per source. All network goes through `Net`. Addons: JSON only, disk cache in cache/addon, playback limited to Plex / archive.org / YouTube trailers / direct http(s); torrents ignored. |
 | Channels | `Schedule` (RV1–RV4), `PlexTV` (500+), `Endless` (499, 490–496, 600+, 620+, 700+) | `Endless` builds segments (a title + where to start + how long) and keeps a **plan** per channel; the programme preview shows exactly that plan. |
 | Brain | `Brain`, `Hunter`, `Stats`, `Backup` | See below. |
-| Infra | `Store` (all persistence), `Net`, `Img` (image cache), `Remote` (phone remote + diagnostics HTTP on port 8765), `Alerts`, `TvHome` |
+| Infra | `Store` (all persistence), `Net`, `Img` (image cache), `Remote` (phone remote + diagnostics HTTP on port 8765), `Alerts`, `TvHome`, `Perf` (frame meter `/perf`), `Q` (quality mode Fuld/Balanceret/Let) |
+| Pure Java (unit-tested, no Android classes) | `XmlTime` (XMLTV time parser), `Txt` (display-text clean-up) | Tested by `tests/` via `tools/run_tests.sh` and CI. Put new pure logic here. |
 
 ## The brain (1.15+)
 
@@ -46,7 +47,7 @@ Everything below is meant to be understood by a developer who has never seen the
 
 `brain_taste`, `brain_block`, `brain_pin`, `brain_dead`, `brain_log`, `brain_daily`, `brain_brief`, `stats`,
 `ytfound2` (discovered channels), `ytkey` (secret), `ptok` (secret), `pbase`, `pname`, `theme`, `fav*`, `ytcrec*`,
-`ehist`, `whist` (1.18), `pbase_prev` (1.18), `addons` & `tmdbkey` (1.19, secret), `schema`, `crash_last`, `crash_n`, `nav_tab`, `nav_row`. Profile-specific keys get a `_<profile>` suffix (see `Store.pfx`).
+`ehist`, `whist` (1.18), `pbase_prev` (1.18), `addons` & `tmdbkey` (1.19, secret), `schema`, `crash_last`, `crash_n`, `nav_tab`, `nav_row`, `quality` (2.0, int 0–2). Profile-specific keys get a `_<profile>` suffix (see `Store.pfx`).
 
 ## External endpoints (one place each)
 
@@ -59,4 +60,7 @@ If a provider changes its API, only that class needs changing; the rest of the a
 ## Diagnostics on the TV
 
 `http://<tv-ip>:8765/` phone remote · `/brain` health + statistics + log · `/yt` YouTube status ·
-`/top100` channel list · `/log` player log · `/backup` data backup (no secrets).
+`/top100` channel list · `/log` player log · `/backup` data backup (no secrets) · `/perf` frame meter (`?reset`, `?deep`).
+
+Caches on disk: `cache/m3u` (last good playlist, file name = hash, used offline), `cache/addon` (addon JSON).
+Build & CI: `.github/workflows/ci.yml` (tests, build, lint, version check), `release.yml` (tag `v*`).

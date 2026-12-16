@@ -1,0 +1,41 @@
+# TESTING.md — tests and expected results
+
+Rule: a test counts only if it was actually run and its output seen. Write "not tested" otherwise.
+
+## 1. JVM unit tests (any computer with JDK 17, also in CI)
+`./tools/run_tests.sh` compiles the Android-free classes with the tests in `tests/` and runs them.
+| Test | Covers | Expected |
+|---|---|---|
+| `XmlTimeTest` | `XmlTime.parse` (XMLTV times) vs. the old `SimpleDateFormat` code, 200 010 times incl. DST and offsets | `diffs=0` |
+| `TxtTest` | `Txt.tidy` (no stray "·" separators, collapsed whitespace) — cases seen on the TV | `fail=0` |
+Final line: `ALL JVM TESTS PASSED`. New pure logic → new test in `tests/` + add it to `tools/run_tests.sh`.
+
+## 2. CI (GitHub Actions, every push/PR to main)
+`jvm-tests` → `android-build`: wrapper validation, debug + release build, lint (report artifact), version check
+(build.gradle = _env.bat = MainActivity), dependency list. Must be green before merge.
+
+## 3. On-TV regression test (before every release)
+Laptop: `scripts\20_regressionstest.bat` → `test\regression_result.txt`. Expected — every line PASS:
+installation · opstart · fjernbetjening-server svarer · navigation gennem alle faner · kanal 499 Endeløs TV ·
+kanalskift i 499 · temakanal 490 · VHS-butik · VHS-hylder ydelse p90 under 50 ms · filmkatalog-søgning ·
+diagnostik /brain svarer · ingen nedbrud → `RESULTAT: ALT BESTAAET`. Screenshots `test\reg_*.png`.
+
+Without the laptop scripts (any computer with adb): install the APK, open each sidebar category, play channel 499,
+zap with CH+/CH−, open the VHS store, search "dracula" in the film catalogue, then
+`adb logcat -b crash -d | grep sefblood` must be empty.
+
+## 4. Performance (on the TV)
+- `http://<tv>:8765/perf?reset`, use the app, then `/perf`: p50/p90/p99 onDraw per section. Budget p90 ≤ 50 ms on
+  VHS shelves. `?deep` also lists which code requested each redraw.
+- `scripts\32_perf2.bat` (cold/warm start, idle, rows, VHS, memory during/after playback) and
+  `scripts\37_hvorfor.bat` (idle redraw sources). Compare with `PERFORMANCE_BASELINE.md`.
+- Idle check: home screen untouched for 15 s should draw about 1 frame/s plus hero cross-fades (2.0.1: 48 frames).
+
+## 5. Visual check
+`scripts\34_design_skaerme.bat` → `test\d01..d14.png` (home, sidebar, rows, details, VHS, guide, player, zap).
+Look for: overlapping or cut text, stray separators, focus not visible, anything off-screen.
+
+## 6. Web version (docs/)
+Headless Chrome scripts were used in 2.0 (playback reconnect, CORS message, text collisions at 1080p/4K/21:9/4:3);
+re-run by serving `docs/` locally and opening it at 1920×1080. Never claim an M3U stream works in browsers
+unless it was played: plain-http streams and streams without CORS cannot play on the HTTPS page.
