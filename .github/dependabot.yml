@@ -1,0 +1,11 @@
+# Weekly check for updates and security advisories. Pull requests only — nothing is merged automatically;
+# every update must pass CI and the on-TV regression test first (see AGENTS.md).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: gradle
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3

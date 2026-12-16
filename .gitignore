@@ -5,3 +5,6 @@ local.properties
 test/
 *.iml
 .idea/
+*.keystore
+*.jks
+signing.properties

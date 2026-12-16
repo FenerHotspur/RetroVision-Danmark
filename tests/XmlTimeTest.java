@@ -1,3 +1,4 @@
+/** Compares XmlTime.parse with the old SimpleDateFormat code on 200 010 times incl. DST. Run: tools/run_tests.sh */
 import dk.sefblood.retrovision.XmlTime;
 import java.text.SimpleDateFormat; import java.util.*;
 public class XmlTimeTest {

@@ -7,15 +7,29 @@ android {
         applicationId 'dk.sefblood.retrovision'
         minSdk 24
         targetSdk 34
-        versionCode 26
-        versionName "2.0.1"
+        versionCode 27
+        versionName "2.0.2"
+    }
+    // Signing: the owner's laptop signs with its own debug key (C:\Users\Fener\.android\debug.keystore).
+    // CI can sign with the same key if the repository secret RV_KEYSTORE_B64 (+ RV_STORE_PASS, RV_KEY_ALIAS,
+    // RV_KEY_PASS) is set; it passes -PrvStore=<file> etc. Without it, release builds use the local debug key.
+    // See BUILD_GUIDE.md "Signing" — losing this key means updates need an uninstall (data loss).
+    signingConfigs {
+        owner {
+            if (project.findProperty('rvStore')) {
+                storeFile file(project.findProperty('rvStore'))
+                storePassword project.findProperty('rvStorePass') ?: 'android'
+                keyAlias project.findProperty('rvKeyAlias') ?: 'androiddebugkey'
+                keyPassword project.findProperty('rvKeyPass') ?: 'android'
+            }
+        }
     }
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
-            signingConfig signingConfigs.debug
+            signingConfig project.findProperty('rvStore') ? signingConfigs.owner : signingConfigs.debug
         }
     }
     lint { checkReleaseBuilds false; abortOnError false }
