@@ -239,10 +239,17 @@ final class Cinema {
         t = v.sect("baggrund", t);
 
         // readable text: dark from the left and from the bottom
-        bp.setShader(new LinearGradient(0, 0, W * 0.66f, 0, 0xE6050608, 0x00050608, Shader.TileMode.CLAMP)); c.drawRect(0, 0, W, H, bp);
-        bp.setShader(new LinearGradient(0, H * 0.5f, 0, H, 0x00050608, 0xF2050608, Shader.TileMode.CLAMP)); c.drawRect(0, 0, W, H, bp);
+        // 2.2 "Sinema gecesi": warm cinema dark from the left and bottom, a soft top vignette; shaders made once
+        if (scrimL == null) {
+            scrimL = new LinearGradient(0, 0, W * 0.66f, 0, 0xEB0A0706, 0x000A0706, Shader.TileMode.CLAMP);
+            scrimB = new LinearGradient(0, H * 0.48f, 0, H, 0x000A0706, 0xF50A0706, Shader.TileMode.CLAMP);
+            scrimT = new LinearGradient(0, 0, 0, H * 0.2f, 0x990A0706, 0x000A0706, Shader.TileMode.CLAMP);
+        }
+        bp.setShader(scrimL); c.drawRect(0, 0, W, H, bp);
+        bp.setShader(scrimB); c.drawRect(0, H * 0.48f, W, H, bp);
+        bp.setShader(scrimT); c.drawRect(0, 0, W, H * 0.2f, bp);
         bp.setShader(null);
-        if (e > 0) { bp.setColor(((int) (0xC0 * e) << 24) | 0x050608); c.drawRect(0, 0, W, H, bp); }
+        if (e > 0) { bp.setColor(((int) (0xC0 * e) << 24) | 0x0A0706); c.drawRect(0, 0, W, H, bp); }
 
         if (e < 1) drawInfo(c, it, 1 - e, now);
 
@@ -263,12 +270,13 @@ final class Cinema {
     }
 
     long tickAt;
+    Shader scrimL, scrimB, scrimT;
 
     boolean drawBackdrop(Canvas c, Item it, long now, float W, float H) {
         String url = it == null ? "" : !it.art.isEmpty() ? it.art : it.img;
         Bitmap b = url.isEmpty() ? null : Img.get(url, v);
         if (!url.isEmpty() && !url.equals(heroUrl) && b != null) { prevBmp = heroBmp; heroBmp = b; heroUrl = url; heroAt = now; }
-        c.drawColor(0xFF050608);
+        c.drawColor(0xFF0A0706);
         float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / 450f);
         if (prevBmp != null && a < 1) cover(c, prevBmp, 255, W, H);
         if (heroBmp != null) cover(c, heroBmp, (int) (255 * a), W, H);

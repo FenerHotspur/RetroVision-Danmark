@@ -525,8 +525,28 @@ public class RetroView extends View {
                 float ty = y + h / 2 - (ls.size() - 1) * (hero ? 24 : 14) + 8;
                 for (String s : ls) { text(c, s, x + w / 2, ty, condB, hero ? 40 : 23, TXT, Paint.Align.CENTER); ty += hero ? 48 : 28; }
             }
+        } else if (cinema && !hero) {
+            slate(c, it, x, y, w, h, r);
         } else {
             testCard(c, x, y, w, h, r);
+        }
+    }
+
+    /** 2.2: a card without (or still loading) art in the cinema look: a dark warm "film slate" with the title and a
+     *  thin test-card strip at the bottom — the RetroView signature, without a wall of colour bars in a row. */
+    void slate(Canvas c, Item it, float x, float y, float w, float h, float r) {
+        rf.set(x, y, x + w, y + h);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF17120F); c.drawRoundRect(rf, r, r, p);
+        p.setColor(0xFF221A15); rf.set(x, y, x + w, y + h * 0.55f); c.drawRoundRect(rf, r, r, p); c.drawRect(x, y + r, x + w, y + h * 0.55f, p);
+        float sh = Math.max(5, h * 0.035f), bw = (w - 2 * r) / 7f, sy = y + h - sh - r * 0.6f;
+        for (int i = 0; i < 7; i++) { p.setColor(BARS[i] & 0xB3FFFFFF); c.drawRect(x + r + i * bw, sy, x + r + (i + 1) * bw, sy + sh, p); }
+        String t = it == null ? "" : tidy(it.title);
+        if (!t.isEmpty()) {
+            float fs = h > 300 ? 34 : 26;
+            tp.setTypeface(condB); tp.setTextSize(fs);
+            List<String> ls = wrap(t, w - 48, 2);
+            float ty = y + h * 0.48f - (ls.size() - 1) * fs * 0.6f;
+            for (String l : ls) { text(c, l, x + w / 2, ty, condB, fs, 0xFFF3E6C8, Paint.Align.CENTER); ty += fs * 1.2f; }
         }
     }
 
@@ -701,7 +721,7 @@ public class RetroView extends View {
             if (y + rh < rowsClipTop) { y += rh; continue; }
             boolean rf0 = r == focusRow && !inTabs && ov == null && !(cinema && cine.heroFocus);
             // 2.1: a row title is drawn whole or not at all (no half-cut labels at the screen edge)
-            if (cinema) { if (y + 34 <= rowsClipBot && y - 2 >= rowsClipTop) text(c, r.title, 62, y + 26, cine.bold, 30, rf0 ? 0xFFFFFFFF : 0xD9FFFFFF, Paint.Align.LEFT); }
+            if (cinema) { if (y + 34 <= rowsClipBot && y - 2 >= rowsClipTop) text(c, r.title, 62, y + 26, cine.bold, 30, rf0 ? 0xFFF7EBD2 : 0xB3F3E6C8, Paint.Align.LEFT); }
             else text(c, r.title.toUpperCase(DA), 62, y + 26, condB, 25, rf0 ? GOLD : th.rowTitle, Paint.Align.LEFT);
             if (r.items.size() > 1 && !cinema) text(c, (r.col + 1) + " / " + r.items.size(), W - 60, y + 26, cond, 21, DIM, Paint.Align.RIGHT);
             if (r.vhs) { anim |= Perf.why("hylde", drawShelf(c, r, y, rf0, rf0 ? fa : 0)); y += rh; continue; }
@@ -733,12 +753,14 @@ public class RetroView extends View {
         if (foc) {
             p.setShader(null); p.setStyle(Paint.Style.FILL);
             for (int k = 3; k >= 1; k--) { rf.set(x - k * 4, y + 10 + k * 3, x + w + k * 4, y + h + 14 + k * 6); p.setColor((int) (0x1C * fa) << 24); c.drawRoundRect(rf, 22 + k * 4, 22 + k * 4, p); }
+            // 2.2 "Sinema gecesi": a warm projector glow behind the focused card (RetroView amber, no white neon)
+            for (int k = 2; k >= 1; k--) { rf.set(x - k * 7, y - k * 7, x + w + k * 7, y + h + k * 7); p.setColor((int) ((k == 2 ? 0x16 : 0x2A) * fa) << 24 | 0xE8B04A); c.drawRoundRect(rf, 18 + k * 7, 18 + k * 7, p); }
         }
         drawImage(c, it, x, y, w, h, 18, false);
         if (foc) {
             rf.set(x, y, x + w, y + h);
             p.setShader(new LinearGradient(x, y, x + w * 0.6f, y + h, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawRoundRect(rf, 18, 18, p); p.setShader(null);   // glass sheen
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor((int) (0x70 * fa) << 24 | 0xFFFFFF); c.drawRoundRect(rf, 18, 18, p); p.setStyle(Paint.Style.FILL);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor((int) (0xE6 * fa) << 24 | 0xF3D9A0); c.drawRoundRect(rf, 18, 18, p); p.setStyle(Paint.Style.FILL);
         }
         if (cardRank > 0) {                                                // top-chart number, like the big boxes
             tp.setShadowLayer(14, 0, 3, 0xAA000000);
