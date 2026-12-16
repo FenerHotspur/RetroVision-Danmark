@@ -12,6 +12,7 @@ verified; note the fix in CHANGELOG.md.
 | 5 | Tests | JVM unit tests exist only for `XmlTime` and `Txt` (2.0.2, run in CI); the rest is covered by the on-TV script suite. More pure logic should move to Android-free classes with tests (ROADMAP #3). | `tools/run_tests.sh` | Medium |
 | 6 | Network | `usesCleartextTraffic=true` is needed for local Plex over http; keep it, but never send keys/tokens to non-local http hosts. | manifest | Low |
 | 7 | Features | Jellyfin not implemented (no server to test against). TMDB implemented but untested on the TV (needs the owner's free key). | — | Low |
+| 10 | Release | Claude's cloud session cannot create GitHub releases, tags or rulesets (HTTP 403). The owner (or another agent with those rights) does it; Claude prepares everything. v2.0.2 release + tag + `main` ruleset pending as of 2026-12-16. | gh 403 | Medium |
 | 8 | Release | CI-built APKs are signed with the runner's key unless the owner adds the `RV_KEYSTORE_B64` secret; they cannot update the installed app. The laptop's `debug.keystore` is the only copy of the signing key — back it up (BUILD_GUIDE.md). | — | High |
 | 9 | Memory | Chromecast: app memory ~369 MB right after 3 min playback, ~297 MB back in the menu (Thomson: 218/171 MB). | `32_perf2.bat` 2026-12-16 | Medium |
 
