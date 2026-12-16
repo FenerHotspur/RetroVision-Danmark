@@ -329,7 +329,9 @@ public class RetroView extends View {
             if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutPath(hole); else c.clipPath(hole, android.graphics.Region.Op.DIFFERENCE);
         }
         rf.set(0, 0, W, H);
-        if (bg != null) c.drawBitmap(bg, null, rf, null); else { p.setShader(null); p.setColor(BG); c.drawRect(rf, p); }
+        // 2.2: in the cinema look the backdrop covers the whole screen, so this layer was a wasted full-screen fill
+        if (cinema && !pv && !saver) { /* Cinema.drawBackdrop paints every pixel */ }
+        else if (bg != null) c.drawBitmap(bg, null, rf, null); else { p.setShader(null); p.setColor(BG); c.drawRect(rf, p); }
         if (pv) c.restore();
         if (fNow != lastFocus) { lastFocus = fNow; final Item ff = fNow; post(() -> host.onFocusChange(ff)); }
         if (!saver && ov == null && rwItem == null && now - lastInput > SAVER_MS) saver = true;

@@ -240,15 +240,17 @@ final class Cinema {
 
         // readable text: dark from the left and from the bottom
         // 2.2 "Sinema gecesi": warm cinema dark from the left and bottom, a soft top vignette; shaders made once
-        if (scrimL == null) {
-            scrimL = new LinearGradient(0, 0, W * 0.66f, 0, 0xEB0A0706, 0x000A0706, Shader.TileMode.CLAMP);
-            scrimB = new LinearGradient(0, H * 0.48f, 0, H, 0x000A0706, 0xF50A0706, Shader.TileMode.CLAMP);
-            scrimT = new LinearGradient(0, 0, 0, H * 0.2f, 0x990A0706, 0x000A0706, Shader.TileMode.CLAMP);
+        if (!baked) {                                  // 2.2: normally baked into the backdrop picture (see bake)
+            if (scrimL == null) {
+                scrimL = new LinearGradient(0, 0, W * 0.66f, 0, 0xEB0A0706, 0x000A0706, Shader.TileMode.CLAMP);
+                scrimB = new LinearGradient(0, H * 0.48f, 0, H, 0x000A0706, 0xF50A0706, Shader.TileMode.CLAMP);
+                scrimT = new LinearGradient(0, 0, 0, H * 0.2f, 0x990A0706, 0x000A0706, Shader.TileMode.CLAMP);
+            }
+            bp.setShader(scrimL); c.drawRect(0, 0, W * 0.66f, H, bp);
+            bp.setShader(scrimB); c.drawRect(0, H * 0.48f, W, H, bp);
+            bp.setShader(scrimT); c.drawRect(0, 0, W, H * 0.2f, bp);
+            bp.setShader(null);
         }
-        bp.setShader(scrimL); c.drawRect(0, 0, W, H, bp);
-        bp.setShader(scrimB); c.drawRect(0, H * 0.48f, W, H, bp);
-        bp.setShader(scrimT); c.drawRect(0, 0, W, H * 0.2f, bp);
-        bp.setShader(null);
         if (e > 0) { bp.setColor(((int) (0xC0 * e) << 24) | 0x0A0706); c.drawRect(0, 0, W, H, bp); }
 
         if (e < 1) drawInfo(c, it, 1 - e, now);
@@ -270,14 +272,79 @@ final class Cinema {
     }
 
     long tickAt;
+    boolean baked;
+    volatile boolean baking;
+    final java.util.LinkedHashMap<Bitmap, Bitmap> bakes = new java.util.LinkedHashMap<>();
+    boolean bakedScan;
+    final java.util.Set<Bitmap> bakeFail = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    static final java.util.concurrent.ExecutorService BAKER = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** The backdrop of one hero picture with CRT lines and scrims drawn in, made off the main thread; null until ready. */
+    Bitmap bake(Bitmap raw, boolean scanOn, float W, float H) {
+        if (scanOn != bakedScan) { bakes.clear(); bakedScan = scanOn; }
+        Bitmap b = bakes.get(raw);
+        if (b != null || baking || bakeFail.contains(raw)) return b;
+        baking = true;
+        final Paint scanP = scanOn ? new Paint(v.scan) : null;
+        BAKER.execute(() -> {
+            Bitmap out = null;
+            try {
+                out = Bitmap.createBitmap((int) W, (int) H, Bitmap.Config.ARGB_8888);
+                Canvas k = new Canvas(out);
+                k.drawColor(0xFF0A0706);
+                Paint q = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                float ar = raw.getWidth() / (float) raw.getHeight();
+                if (ar >= 1.2f) fillTo(k, raw, 0, 0, W, H, q);
+                else {
+                    q.setAlpha(70); fillTo(k, raw, 0, 0, W, H, q); q.setAlpha(255);
+                    float ph = H, pw = ph * ar, x = W - pw - 40;
+                    k.drawBitmap(raw, null, new RectF(x, 0, x + pw, ph), q);
+                    q.setShader(new LinearGradient(x, 0, x + pw * 0.35f, 0, 0xFF050608, 0x00050608, Shader.TileMode.CLAMP));
+                    k.drawRect(x - 1, 0, x + pw * 0.35f, ph, q); q.setShader(null);
+                }
+                if (scanP != null) k.drawRect(0, 0, W, H, scanP);
+                q.setShader(new LinearGradient(0, 0, W * 0.66f, 0, 0xEB0A0706, 0x000A0706, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W * 0.66f, H, q);
+                q.setShader(new LinearGradient(0, H * 0.48f, 0, H, 0x000A0706, 0xF50A0706, Shader.TileMode.CLAMP)); k.drawRect(0, H * 0.48f, W, H, q);
+                q.setShader(new LinearGradient(0, 0, 0, H * 0.2f, 0x990A0706, 0x000A0706, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, H * 0.2f, q);
+            } catch (Throwable e) { out = null; }
+            final Bitmap fo = out;
+            v.post(() -> {
+                baking = false;
+                if (fo == null) bakeFail.add(raw);
+                if (fo != null) { bakes.put(raw, fo); while (bakes.size() > 2) bakes.remove(bakes.keySet().iterator().next()); }
+                v.invalidate();
+            });
+        });
+        return null;
+    }
+
+    static void fillTo(Canvas k, Bitmap b, float x, float y, float w, float h, Paint q) {
+        float s = Math.max(w / b.getWidth(), h / b.getHeight());
+        float sw = w / s, sh = h / s;
+        int sx = (int) ((b.getWidth() - sw) / 2), sy = (int) Math.max(0, (b.getHeight() - sh) * 0.3f);
+        k.drawBitmap(b, new Rect(sx, sy, (int) (sx + sw), (int) (sy + sh)), new RectF(x, y, x + w, y + h), q);
+    }
     Shader scrimL, scrimB, scrimT;
 
     boolean drawBackdrop(Canvas c, Item it, long now, float W, float H) {
         String url = it == null ? "" : !it.art.isEmpty() ? it.art : it.img;
         Bitmap b = url.isEmpty() ? null : Img.get(url, v);
         if (!url.isEmpty() && !url.equals(heroUrl) && b != null) { prevBmp = heroBmp; heroBmp = b; heroUrl = url; heroAt = now; }
-        c.drawColor(0xFF0A0706);
         float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / 450f);
+        // 2.2 Chromecast profile: the GPU (Mali-G31) was the limit, not the CPU — every frame filled the screen
+        // 5–6 times (clear, picture, CRT lines, three scrims). The same layers are now drawn once into one picture
+        // per hero (background thread) and each frame draws only that picture. Same pixels; live path until ready.
+        boolean scanOn = v.crt && !Q.lite();
+        Bitmap ch = heroBmp == null ? null : bake(heroBmp, scanOn, W, H);
+        Bitmap cp = prevBmp == null || a >= 1 ? null : bake(prevBmp, scanOn, W, H);
+        baked = ch != null && (prevBmp == null || a >= 1 || cp != null);
+        if (baked) {
+            dst.set(0, 0, W, H); bp.setShader(null);
+            if (cp != null) { bp.setAlpha(255); c.drawBitmap(cp, null, dst, bp); }
+            bp.setAlpha((int) (255 * a)); c.drawBitmap(ch, null, dst, bp); bp.setAlpha(255);
+            return a < 1 || baking;
+        }
+        c.drawColor(0xFF0A0706);
         if (prevBmp != null && a < 1) cover(c, prevBmp, 255, W, H);
         if (heroBmp != null) cover(c, heroBmp, (int) (255 * a), W, H);
         else if (v.bg != null) c.drawBitmap(v.bg, null, new RectF(0, 0, W, H), null);

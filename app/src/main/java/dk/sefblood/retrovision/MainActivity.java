@@ -76,6 +76,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             if (pvView.getWidth() != lp.width || pvView.getHeight() != lp.height) pvView.post(() -> pvView.setLayoutParams(lp));
         });
         setContentView(root);
+        getWindow().setBackgroundDrawable(null);   // 2.2: RetroView paints every pixel; the black window background was one more full-screen fill per frame
         v.requestFocus();
         Alerts.start();
         v.setVisible(Store.kid() ? KIDS : ADULT);
