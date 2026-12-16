@@ -1,5 +1,32 @@
 # Changelog — RetroVision Danmark
 
+## 2.1.0 — 2026-12-17 · variety, sound and Plex transcode fixes (tested on both devices)
+- **Endless TV variety** (`Variety.java`, new history key `ehistg`): picks a channel first, then a title; a channel
+  rests for min(12, channels/2) picks; 20 % exploration toward the least-shown channels. Simulation (30 channels,
+  20 × 400 picks, `tests/VarietyTest.java`): distinct channels per 20 picks 16.0 → 18.2, same channel within 3 picks
+  8.3 → 0.0, top-4 share 24.4 % → 18.3 %. On the devices: the last 13 (Thomson) and 10 (Chromecast) segments came
+  from 13/13 and 10/10 different channels; 300 / 131 history entries, no repeat.
+- **Sound** (`AudioGuard.java`): the app now holds audio focus itself, logs every focus change ("lyd: …") and asks
+  again after a loss (not while YouTube's own player has it); the YouTube player is unmuted and checked after 3 s.
+  Plex audio the device cannot decode (here: AC3 on the Chromecast, which has no AC3 decoder) is converted to AAC by
+  Plex while the picture is copied.
+- **Plex transcode start fixed** (found in the device test, proven in the Plex server log): with `&offset=` Plex
+  sends one blank segment per skipped second, and MediaPlayer never got prepared (Andor from 971 s: nothing after
+  20 s, the segment was skipped). Now the stream opens from 0 and the app seeks after prepare: prepared in 2.1 s,
+  picture in 3.5 s, sound playing for 2 min (Chromecast). Leftover transcode sessions are stopped when we leave them
+  ("PLEX omkodning stoppet"); a rejected `X-Plex-Client-Profile-Extra` was removed.
+- **Crash fixed** (Chromecast 00:55, `IllegalStateException` in Android's own `VideoView.onPrepared` when two
+  segments start 5 s apart): exactly this framework race is caught and the player moves on to the next segment;
+  every other exception still crashes as before (`Stats.guardLooper`).
+- Plex response times in `/log` ("PLEX <ms> ms <KB> KB <path>", token removed) and a 2-min memo for library lists.
+  Measured: Thomson median 70 ms (largest list 1.1 MB in 1.2 s), Chromecast median 389 ms; direct play start
+  (prepared / picture) Thomson 2.0–3.0 s / 2.9–5.6 s, Chromecast 2.3–3.1 s / 3.2–4.7 s.
+- Test tools: `/t?m=plexplay&s=<id>:<sec>` (play one exact Plex title from scripts), scripts 44–49,
+  `tools/analyze_longtest.py`.
+- Verified 2026-12-17 01:56: BUILD OK, regression ALT BESTAAET (12/12), APK SHA-256 4defb7b7…75fd17a4 signed with
+  the known certificate (bbecf482…7115f431), installed as an update (no uninstall, data kept) on the Thomson TV and
+  the Chromecast: versionName 2.1.0 / versionCode 28. Endless history (`ehist`, `ehistg`) survived force-stops.
+
 ## 2.0.2 — 2026-12-16 · lifetime preservation & multi-AI collaboration
 - GitHub Actions CI on every push/PR: JVM unit tests, Gradle wrapper validation, debug + release build, lint report,
   version-consistency check (build.gradle = _env.bat = MainActivity), dependency list, APK artifacts (90 days).

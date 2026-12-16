@@ -14,6 +14,9 @@ verified; note the fix in CHANGELOG.md.
 | 7 | Features | Jellyfin not implemented (no server to test against). TMDB implemented but untested on the TV (needs the owner's free key). | — | Low |
 | 8 | Release | CI-built APKs are signed with the runner's key unless the owner adds the `RV_KEYSTORE_B64` secret; they cannot update the installed app. The laptop's `debug.keystore` is the only copy of the signing key — back it up (BUILD_GUIDE.md). | — | High |
 | 9 | Memory | Chromecast: app memory ~369 MB right after 3 min playback, ~297 MB back in the menu (Thomson: 218/171 MB). | `32_perf2.bat` 2026-12-16 | Medium |
+| 10 | Plex | When a title has a default text subtitle in Plex, a transcode (only for sound/picture formats the device cannot play) burns that subtitle into the picture, which makes Plex re-encode the video (software x264 on the laptop) instead of copying it. Start is still ~2 s; `subtitles=none` in the URL is ignored by this Plex version. Fix on the owner's side: turn the default subtitle off in Plex. | Plex log 2026-12-17 01:36 | Low |
+| 11 | Testing | The Chromecast is on the Thomson TV's HDMI input: the TV shows one of them at a time, and HDMI-CEC can switch input. Test the two devices one after the other (`49_hurtig_test.bat`), never at the same time. | 2026-12-17 01:05 / 01:27 | Info |
+| 12 | Sound | Only the focus/mute side of "sound drops" is fixed and logged; a 2-hour listening run was not done (owner chose the 15-min test). If a drop happens, `/log` lines starting with "lyd:" show why. | — | Medium |
 
 Roadmap and priorities moved to `ROADMAP.md` (2.0.2).
 
