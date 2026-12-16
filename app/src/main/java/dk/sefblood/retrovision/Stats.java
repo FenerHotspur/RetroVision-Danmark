@@ -90,6 +90,43 @@ public final class Stats {
         });
     }
 
+    // ---------------------------------------------------------------- 2.1: one known framework race
+    /** Set by PlayerActivity: what to do after a caught VideoView race (skip to the next segment). */
+    public static volatile Runnable onMediaRace;
+    static boolean looperGuard;
+
+    /** True only for the Android VideoView race seen on the Chromecast (2026-12-17 00:55, two segments 5 s apart):
+     *  VideoView's own onPrepared calls getVideoWidth() on a MediaPlayer that was already reset, and the native
+     *  call throws IllegalStateException on the main thread. Nothing else is caught. */
+    static boolean mediaRace(Throwable e) {
+        if (!(e instanceof IllegalStateException)) return false;
+        StackTraceElement[] st = e.getStackTrace();
+        boolean mp = false, vv = false;
+        for (int i = 0; i < st.length && i < 4; i++) {
+            if (st[i].getClassName().equals("android.media.MediaPlayer")) mp = true;
+            if (st[i].getClassName().startsWith("android.widget.VideoView")) vv = true;
+        }
+        return mp && vv;
+    }
+
+    /** Runs the main looper inside a catch for {@link #mediaRace} only; every other exception crashes as before. */
+    public static synchronized void guardLooper() {
+        if (looperGuard) return;
+        looperGuard = true;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            while (true) {
+                try { android.os.Looper.loop(); return; }
+                catch (Throwable e) {
+                    if (!mediaRace(e)) { if (e instanceof RuntimeException) throw (RuntimeException) e; if (e instanceof Error) throw (Error) e; throw new RuntimeException(e); }
+                    Remote.log("afspiller-fejl i Android (VideoView) fanget · springer videre");
+                    try { Store.putNow("race_n", String.valueOf(Integer.parseInt(Store.s("race_n", "0")) + 1)); } catch (Throwable ignored) { }
+                    Runnable r = onMediaRace;
+                    if (r != null) try { r.run(); } catch (Throwable ignored) { }
+                }
+            }
+        });
+    }
+
     // ---------------------------------------------------------------- text
     static long dirSize(File f) {
         if (f == null || !f.exists()) return 0;

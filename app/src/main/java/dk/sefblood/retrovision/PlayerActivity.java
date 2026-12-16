@@ -86,6 +86,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         Stats.hook();
         super.onCreate(b);
         Store.init(this);
+        Stats.guardLooper();
+        Stats.onMediaRace = raceHook;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         try {
             boolean dv = false;
@@ -559,6 +561,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     AudioGuard ag;
     /** 2.1: a Plex transcode is running for us; stopped when we leave it (it kept running on the server before). */
     boolean tcOpen;
+    final Runnable raceHook = () -> { prepared = false; if (inf) skipSeg(); else fail("Afspilleren fejlede · prøv igen"); };
     void tcStop() { if (tcOpen) { tcOpen = false; Net.IO.execute(Plex::stopTranscode); } }
     boolean watchSizeZero() { try { return mpRef != null && mpRef.getVideoWidth() == 0; } catch (Exception e) { return false; } }
 
@@ -726,6 +729,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         h.removeCallbacksAndMessages(null);
         Sfx.toneOff();
         if (ag != null) ag.release();
+        if (Stats.onMediaRace == raceHook) Stats.onMediaRace = null;
         tcStop();
         try { vv.stopPlayback(); } catch (Exception ignored) { }
         if (yt != null) { try { yt.destroy(); } catch (Exception ignored) { } yt = null; }
