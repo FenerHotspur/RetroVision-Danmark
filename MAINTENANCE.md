@@ -1,29 +1,11 @@
 # RetroVision Danmark — Maintenance guide
 
-## Build
-
-Windows laptop, `scripts\1_build.bat` (uses the Android SDK/JDK bundled with Unity, Gradle 8.14.3, AGP 8.7.3).
-Output: `release\RetroVisionDanmark-<version>.apk`, log in `test\build_log.txt`.
-Version: `app/build.gradle` (`versionCode`, `versionName`), `scripts\_env.bat` (`VER`), the "Version" line in `MainActivity`.
-
-## Install and test on the TV
-
-1. On the TV: Settings → Developer options → Wireless debugging ON (pair once with the laptop).
-2. `scripts\7_tv_kur.bat` — finds the TV by itself (mDNS), installs, starts.
-3. `scripts\20_regressionstest.bat` — **run before every release.** Writes `test\regression_result.txt`;
-   every line must say PASS. Screenshots in `test\reg_*.png`.
-
-## Release
-
-1. Bump version (three places above), build, run the regression test.
-2. Copy the APK to `release/arkiv/`, commit and push (optionally also a GitHub release `v<version>`).
-3. Update `CHANGELOG.md`.
+Build, signing, versioning and the release checklist: **`BUILD_GUIDE.md`**. Tests: **`TESTING.md`**.
 
 ## Rollback
 
-Every version's APK is kept in `release/arkiv/` (and in git history). To go back: download the older APK and install it
-with `adb install -r -d <apk>` (`-d` allows a lower version). Data is kept: keys are never renamed, and
-newer data formats are read tolerantly. If needed, restore a backup (below).
+See `BUILD_GUIDE.md` → Rollback. Data is kept: keys are never renamed, and newer data formats are read tolerantly.
+If needed, restore a backup (below).
 
 ## Backups
 

@@ -1,12 +1,39 @@
 # RetroVision Danmark 📺
 
 **Et retro-futuristisk TV fra en alternativ fremtid.** 1970'ernes TV-grafik, 80'ernes VHS-kultur og 90'ernes TV-nostalgi – bygget til Android TV og fjernbetjening.
+*A retro-futuristic television for Android TV / Google TV — plain Java, no third-party libraries, built to last.*
 
 ▶ **Web-version:** https://fenerhotspur.github.io/RetroVision-Danmark/
-⬇ **Android TV-app:** [release/RetroVisionDanmark-1.9.2.apk](release/RetroVisionDanmark-1.9.2.apk)
+⬇ **Android TV-app:** [latest GitHub release](https://github.com/FenerHotspur/RetroVision-Danmark/releases/latest) · all versions in [`release/arkiv/`](release/arkiv/)
+[![CI](https://github.com/FenerHotspur/RetroVision-Danmark/actions/workflows/ci.yml/badge.svg)](https://github.com/FenerHotspur/RetroVision-Danmark/actions/workflows/ci.yml)
 
 ![VHS-butikken](docs/screenshot-vhs.jpg)
 ![NU – RetroVision-kanaler](docs/screenshot-nu.jpg)
+
+## Project status
+A lifetime project: the owner intends to use RetroVision for decades. Reliability, preservation and the ability to
+rebuild it without the original computer or any particular AI assistant come first. Tested devices: Thomson 4K
+Android TV (MediaTek MT7632) and Chromecast with Google TV 4K (Android 14).
+
+## Documentation map
+| For | Read |
+|---|---|
+| Anyone changing the code (human or AI) | [`AGENTS.md`](AGENTS.md) — rules, workflow, protected areas |
+| Claude / ChatGPT / Gemini collaboration | [`AI_MAINTENANCE.md`](AI_MAINTENANCE.md) · [`CLAUDE.md`](CLAUDE.md) · [`GEMINI.md`](GEMINI.md) |
+| How the app works | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
+| Build, signing, release, recovery without the laptop | [`BUILD_GUIDE.md`](BUILD_GUIDE.md) |
+| Tests and expected results | [`TESTING.md`](TESTING.md) |
+| Backups, rollback | [`MAINTENANCE.md`](MAINTENANCE.md) |
+| Problems and fixes | [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) · [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) |
+| Priorities | [`ROADMAP.md`](ROADMAP.md) · history [`CHANGELOG.md`](CHANGELOG.md) · measurements [`PERFORMANCE_BASELINE.md`](PERFORMANCE_BASELINE.md) |
+
+## Quick start
+```
+./tools/run_tests.sh          # unit tests, JDK 17 only
+gradle assembleRelease        # Gradle 8.14.3 + Android SDK 34  (or let GitHub Actions build it)
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+Signing matters for updates — see `BUILD_GUIDE.md` → Signing.
 
 ## Hvad kan den?
 

@@ -1,5 +1,6 @@
-# Weekly check for updates and security advisories. Pull requests only — nothing is merged automatically;
-# every update must pass CI and the on-TV regression test first (see AGENTS.md).
+# Weekly update + security-advisory check. Pull requests only; nothing merges automatically — every update
+# must pass CI and, for Android/Gradle changes, the on-TV regression test (see AGENTS.md).
+# Major Android Gradle Plugin / Gradle upgrades are planned by hand (ROADMAP.md): AGP 9 failed CI on 2026-12-16.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,3 +10,6 @@ updates:
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
