@@ -24,8 +24,9 @@ If the coordinator is unavailable, any agent may take the coordinator's tasks by
    and releases (`BUILD_GUIDE.md` → Release).
 
 ## Avoiding conflicts between agents
-- Branch per agent and task, never shared branches; `main` only via PR (repository ruleset: no direct push for
-  non-admins, no force-push, no deletion, CI must pass).
+- Branch per agent and task, never shared branches; `main` only via PR. Repository ruleset
+  `.github/rulesets/protect-main.json` (PR required, CI `jvm-tests` + `android-build` must pass, no force-push,
+  no deletion). Owner setup, once: GitHub → Settings → Rules → Rulesets → New ruleset → Import a ruleset → that file.
 - Claim work before starting: open a draft PR or an issue titled `[agent] topic` so others can see it.
 - Small PRs merge fast and rarely conflict. If two PRs touch the same lines, the later one rebases; nobody
   force-pushes over another agent's branch.

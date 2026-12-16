@@ -42,7 +42,8 @@ He intends to use this app for decades: reliability and preservation come before
   no destructive Plex operations (RetroVision only reads from Plex), never run untrusted addon code.
 
 ## Git workflow (all agents)
-- `main` is protected: changes arrive through pull requests that pass CI. No force-push, no deletion.
+- `main` takes changes only through pull requests that pass CI (ruleset `.github/rulesets/protect-main.json`).
+  No force-push, no deletion — even where the ruleset is not yet active.
 - **One branch per agent and task**: `ai/<agent>/<short-topic>` — e.g. `ai/claude/epg-cache`,
   `ai/chatgpt/fix-guide-focus`, `ai/gemini/teletext-tests`. Humans: `owner/<topic>`.
 - Before starting, check open PRs and branches (`gh pr list`, GitHub UI). If another agent already works on the

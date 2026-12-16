@@ -12,7 +12,8 @@
 - `Txt` (pure Java) holds the text clean-up from 2.0.1; `tests/` + `tools/run_tests.sh` test the real classes.
 - New docs: AGENTS.md (rules for all AI agents), AI_MAINTENANCE.md (Claude/ChatGPT/Gemini workflow, branches
   `ai/<agent>/<topic>`), GEMINI.md, BUILD_GUIDE.md, TESTING.md, ROADMAP.md, TROUBLESHOOTING.md; README rewritten;
-  PR template; CODEOWNERS; `main` protected by a ruleset (PR + green CI, no force-push, no deletion).
+  PR template; CODEOWNERS; branch ruleset for `main` (PR + green CI, no force-push, no deletion) prepared in
+  `.github/rulesets/protect-main.json` — the owner imports it once (the API is blocked from Claude's session).
 - Chromecast with Google TV 4K added as a test device (paired, 2.0.1 installed, measured); same 1080p UI cap.
 - Scripts: `41_chromecast.bat` (pair + install), `42_frigiv_test.bat` (build → regression → install on all devices).
 
