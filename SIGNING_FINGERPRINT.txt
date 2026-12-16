@@ -1,0 +1,6 @@
+bbecf482d4752e9576807f7411b2eafdc62da799d53578c3fbfa7cff7115f431
+# SHA-256 of the signing certificate of every RetroVision APK from 1.2 to 2.0.2 and of the copies installed on the
+# owner's Thomson TV and Chromecast (verified 2026-12-16 with tools/apk_cert.py and openssl):
+#   CN=Android Debug, O=Android, C=US · valid until 2056-11-30 · the laptop's C:\Users\Fener\.android\debug.keystore
+# This is a PUBLIC fingerprint, not a secret. A release APK must match it, or it cannot update the installed app
+# without uninstalling (= losing settings and learning history). Never change this line without the owner's approval.

@@ -13,7 +13,7 @@ minSdk 24, target/compile 34, AGP 8.7.3, Gradle 8.14.3, JDK 17.
 Owner: SefBlood (GitHub `FenerHotspur`). He writes Turkish; the app's UI text is Danish; code and docs are English.
 He intends to use this app for decades: reliability and preservation come before new features.
 
-## The nine non-negotiable rules
+## The non-negotiable rules
 1. **Inspect before you modify.** Read the files you will change and the code that calls them.
 2. **Preserve existing functionality.** Never remove a feature, screen, setting or source without the owner's
    explicit approval. No redesigns "because it looks better".
@@ -28,7 +28,9 @@ He intends to use this app for decades: reliability and preservation come before
 8. **Never expose secrets or personal data**: no API keys, Plex tokens, passwords, keystores, IP-camera URLs or
    personal information in code, commits, logs, issues or PRs. Secrets live only on the TV (storage keys
    `ptok`, `ytkey`, `tmdbkey`, `addons`) or in GitHub encrypted secrets.
-9. **Keep GitHub and the installed TV app in sync.** GitHub `main` is the source of truth. A version is only
+9. **Never publish an APK signed with another key.** Every APK in `release/`, `docs/` or a GitHub release must match
+   `SIGNING_FINGERPRINT.txt` (`python3 tools/apk_cert.py <apk>`). Never create, replace or delete keystores.
+10. **Keep GitHub and the installed TV app in sync.** GitHub `main` is the source of truth. A version is only
    "released" when the APK built from that exact commit is installed and verified on the TV (`BUILD_GUIDE.md`).
 
 ## Protected — change only with the owner's explicit permission

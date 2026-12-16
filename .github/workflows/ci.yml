@@ -64,6 +64,14 @@ jobs:
           echo "Version $V consistent"
       - name: Dependency list (the app has no third-party libraries; this proves it)
         run: gradle --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > dependencies.txt; cat dependencies.txt
+      - name: Signing check — every published APK must carry the owner's certificate (SIGNING_FINGERPRINT.txt)
+        run: |
+          WANT=$(head -1 SIGNING_FINGERPRINT.txt)
+          for f in docs/RetroVisionDanmark.apk $(ls release/arkiv/*.apk | sort -V | tail -1); do
+            GOT=$(python3 tools/apk_cert.py "$f" | awk '{print $1}' | sort -u)
+            [ "$GOT" = "$WANT" ] || { echo "::error::$f is signed with $GOT, expected $WANT"; exit 1; }
+            echo "OK $f"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: RetroVisionDanmark-${{ github.sha }}
