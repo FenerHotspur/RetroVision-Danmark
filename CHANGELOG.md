@@ -43,6 +43,10 @@
   `.github/rulesets/protect-main.json` — the owner imports it once (the API is blocked from Claude's session).
 - Chromecast with Google TV 4K added as a test device (paired, 2.0.1 installed, measured); same 1080p UI cap.
 - Scripts: `41_chromecast.bat` (pair + install), `42_frigiv_test.bat` (build → regression → install on all devices).
+- **Release status (2026-12-16 23:45):** merged to `main` (#7, #10). Verified APK = `release/arkiv/RetroVisionDanmark-2.0.2.apk`
+  (SHA-256 8317c9c2…f3c1a2, certificate bbecf482…7115f431 = `SIGNING_FINGERPRINT.txt`, byte-identical to the copies
+  pulled from both devices). GitHub release `v2.0.2`, its git tag and the `main` ruleset are **not yet created**: Claude's
+  session may not create releases, tags or rulesets (HTTP 403). The owner creates them (BUILD_GUIDE.md → Release).
 - Verified 2026-12-16 23:20: laptop build BUILD OK; regression test ALT BESTAAET (12/12, run on the Chromecast);
   the same APK (SHA-256 8317c9c2…f3c1a2) installed on the Thomson TV and the Chromecast, both report
   versionName 2.0.2 / versionCode 27. Laptop source = this commit (checked file by file).
