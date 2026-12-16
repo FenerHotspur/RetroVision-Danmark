@@ -26,10 +26,10 @@ jobs:
     needs: jvm-tests
     steps:
       - uses: actions/checkout@v4
-      - uses: gradle/actions/wrapper-validation@v4      # the committed gradle-wrapper.jar must be the official one
+      - uses: gradle/actions/wrapper-validation@v6      # the committed gradle-wrapper.jar must be the official one
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with: { gradle-version: '8.14.3' }             # same Gradle as gradle/wrapper/gradle-wrapper.properties
       - name: Optional owner signing key (repository secret RV_KEYSTORE_B64)
         env:
