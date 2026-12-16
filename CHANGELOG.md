@@ -16,6 +16,9 @@
   `.github/rulesets/protect-main.json` — the owner imports it once (the API is blocked from Claude's session).
 - Chromecast with Google TV 4K added as a test device (paired, 2.0.1 installed, measured); same 1080p UI cap.
 - Scripts: `41_chromecast.bat` (pair + install), `42_frigiv_test.bat` (build → regression → install on all devices).
+- Verified 2026-12-16 23:20: laptop build BUILD OK; regression test ALT BESTAAET (12/12, run on the Chromecast);
+  the same APK (SHA-256 8317c9c2…f3c1a2) installed on the Thomson TV and the Chromecast, both report
+  versionName 2.0.2 / versionCode 27. Laptop source = this commit (checked file by file).
 
 ## 2.0.1 — 2026-12-16 · measured on the Thomson TV
 - Idle redraw bug fixed: the cinema hero posted a new 1-s tick on every frame, so every frame scheduled another
