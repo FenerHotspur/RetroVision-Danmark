@@ -117,7 +117,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             int na = 0; String am = "";
             try { for (MediaPlayer.TrackInfo ti : mp.getTrackInfo()) if (ti.getTrackType() == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) { na++; if (am.isEmpty() && ti.getFormat() != null) am = String.valueOf(ti.getFormat().getString(android.media.MediaFormat.KEY_MIME)); } } catch (Exception ignored) { }
             Remote.log("prepared video=" + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " dur=" + mp.getDuration() / 1000 + "s · " + (SystemClock.uptimeMillis() - loadStarted) + " ms · lydspor " + na + (am.isEmpty() ? "" : " " + am));
-            if (na == 0 && !inf) Remote.log("lyd: INGEN lydspor i kilden");
+            if (na == 0 && !inf && !tcOpen && !live) Remote.log("lyd: INGEN lydspor i kilden");   // HLS (Plex transcode, live) lists its tracks late: 0 there means nothing
             prepared = true;
             osd.loading = false; osd.buffering = false;
             if (adMode) { vv.start(); paused = false; osd.invalidate(); return; }

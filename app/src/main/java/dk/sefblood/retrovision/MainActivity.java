@@ -1708,6 +1708,20 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 Store.put("tmdbkey", val.trim()); loaded[T_VHS] = false; load(T_SET);
                 v.toast(val.trim().isEmpty() ? "TMDB slået fra" : "TMDB-nøgle fra telefonen gemt");
                 break;
+            case "plexplay":                                               // 2.1: /t?m=plexplay&s=<ratingKey>:<seconds> (test scripts: one exact Plex title)
+                if (Store.kid() || !Plex.configured()) return;
+                Net.IO.execute(() -> {
+                    try {
+                        String[] pa = val.trim().split(":");
+                        JSONArray md = Plex.get("/library/metadata/" + pa[0].replaceAll("[^0-9]", "")).optJSONArray("Metadata");
+                        if (md == null || md.length() == 0) { Remote.log("plexplay: ukendt id " + pa[0]); return; }
+                        Item it = Plex.toItem(md.getJSONObject(0), "Test");
+                        if (pa.length > 1) it.offset = Long.parseLong(pa[1].replaceAll("[^0-9]", "")) * 1000L;
+                        Remote.log("plexplay: " + it.title + " fra " + it.offset / 1000 + " s · lyd=" + it.ac + " · video=" + it.vc);
+                        h.post(() -> PlayerActivity.start(this, java.util.Collections.singletonList(it), 0));
+                    } catch (Exception e) { Remote.log("plexplay fejl: " + e); }
+                });
+                break;
             case "quality":                                                // 2.0: /t?m=quality&s=0|1|2 (test scripts)
                 try { int m = Integer.parseInt(val.trim()); if (m >= 0 && m <= 2) { Q.set(m); load(T_SET); v.toast("Ydelse: " + Q.name()); v.invalidate(); } } catch (Exception ignored) { }
                 break;
