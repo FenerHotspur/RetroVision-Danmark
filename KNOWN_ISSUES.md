@@ -28,3 +28,13 @@ verified; note the fix in CHANGELOG.md.
 | 8 | Series detail page (seasons/episodes, like the Apple TV reference) inside the existing four categories | Big UX gain for Plex series | Medium |
 | 9 | Split MainActivity into per-tab row builders, step by step with tests | Maintainability | Medium |
 | 10 | Jellyfin source (when a server exists) + TMDB test with the owner's key | Feature completeness | Low |
+
+## Display: the Thomson UI is capped at 1080p by firmware (tested 2026-12-16)
+`ro.surface_flinger.max_graphics_width/height = 1920/1080` (read-only vendor property). SurfaceFlinger's framebuffer is
+1920×1080 and the hardware composer scales it to the 3840×2160 panel ("src 1920x1080 dst 3840x2160"). `wm size reset`
+cannot lift it: the override comes back as 1920×1080. Video uses its own plane and still reaches the panel natively.
+Native 4K UI on this TV is not possible without new firmware/root — for any app. RetroView already draws at the real
+view size, so it would follow automatically on a TV without the cap. State after the test = state before
+(Override 1920×1080, `display_size_forced` null). Scripts: `38_4k_test`, `39_tilbage_1080p`, `40_gendan_og_aarsag`.
+Next performance target seen in the same run: home rows while pressing the remote p90 onDraw 100 ms, image cache full
+(48 MB, 18 evictions while scrolling).
