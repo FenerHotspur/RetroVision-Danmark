@@ -273,6 +273,7 @@ final class Cinema {
     }
 
     long tickAt;
+    static final int XFADE = 220;
     boolean baked, dimDone;
     float dimE;
     int dimA = -1;
@@ -338,10 +339,10 @@ final class Cinema {
             prevBmp = heroBmp; heroBmp = b; heroUrl = url;
             // 2.3 (Chromecast GPU bisect: the backdrop crossfade was the largest single cost, GPU p90 25 → 17 ms
             // without it). Behind the rows the picture is 75 % dimmed, so there it changes at once; the full
-            // 450 ms crossfade stays on the hero screen, where it is seen.
-            heroAt = dimE >= 1f ? now - 450 : now;
+            // crossfade (220 ms since 2.3: half the two-picture GPU frames on the Chromecast) stays on the hero screen, where it is seen.
+            heroAt = dimE >= 1f ? now - XFADE : now;
         }
-        float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / 450f);
+        float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / (float) XFADE);
         // 2.2 Chromecast profile: the GPU (Mali-G31) was the limit, not the CPU — every frame filled the screen
         // 5–6 times (clear, picture, CRT lines, three scrims). The same layers are now drawn once into one picture
         // per hero (background thread) and each frame draws only that picture. Same pixels; live path until ready.
