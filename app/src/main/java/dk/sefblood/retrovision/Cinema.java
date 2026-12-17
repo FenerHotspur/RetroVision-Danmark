@@ -235,6 +235,7 @@ final class Cinema {
         if (heroFocus && !v.inTabs && now - v.lastInput > 9000 && now - featAt > 9000) { featIdx++; featAt = now; }   // gentle carousel
         Item it = heroItem();
         long t = System.nanoTime();
+        dimE = e;
         anim |= Perf.why("c-baggrund", drawBackdrop(c, it, now, W, H));
         t = v.sect("baggrund", t);
 
@@ -251,7 +252,7 @@ final class Cinema {
             bp.setShader(scrimT); c.drawRect(0, 0, W, H * 0.2f, bp);
             bp.setShader(null);
         }
-        if (e > 0) { bp.setColor(((int) (0xC0 * e) << 24) | 0x0A0706); c.drawRect(0, 0, W, H, bp); }
+        if (e > 0 && !dimDone) { bp.setColor(((int) (0xC0 * e) << 24) | 0x0A0706); c.drawRect(0, 0, W, H, bp); }
 
         if (e < 1) drawInfo(c, it, 1 - e, now);
 
@@ -272,7 +273,10 @@ final class Cinema {
     }
 
     long tickAt;
-    boolean baked;
+    boolean baked, dimDone;
+    float dimE;
+    int dimA = -1;
+    android.graphics.ColorFilter dimF;
     volatile boolean baking;
     final java.util.LinkedHashMap<Bitmap, Bitmap> bakes = new java.util.LinkedHashMap<>();
     boolean bakedScan;
@@ -329,6 +333,7 @@ final class Cinema {
     boolean drawBackdrop(Canvas c, Item it, long now, float W, float H) {
         String url = it == null ? "" : !it.art.isEmpty() ? it.art : it.img;
         Bitmap b = url.isEmpty() ? null : Img.get(url, v);
+        dimDone = false;
         if (!url.isEmpty() && !url.equals(heroUrl) && b != null) { prevBmp = heroBmp; heroBmp = b; heroUrl = url; heroAt = now; }
         float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / 450f);
         // 2.2 Chromecast profile: the GPU (Mali-G31) was the limit, not the CPU — every frame filled the screen
@@ -340,8 +345,17 @@ final class Cinema {
         baked = ch != null && (prevBmp == null || a >= 1 || cp != null);
         if (baked) {
             dst.set(0, 0, W, H); bp.setShader(null);
+            // 2.2: the rows' dimming (0xC0 of cinema black over everything) as a colour filter on the same draw:
+            // src*(1-α) + black*α — identical result, one full-screen fill instead of two (Chromecast GPU)
+            dimDone = dimE > 0 && cp == null && a >= 1;
+            if (dimDone) {
+                int ai = (int) (0xC0 * dimE), m = 255 - ai;
+                if (ai != dimA) { dimA = ai; dimF = new android.graphics.LightingColorFilter(0xFF000000 | m << 16 | m << 8 | m, 0xFF000000 | (10 * ai / 255) << 16 | (7 * ai / 255) << 8 | (6 * ai / 255)); }
+                bp.setColorFilter(dimF);
+            }
             if (cp != null) { bp.setAlpha(255); c.drawBitmap(cp, null, dst, bp); }
             bp.setAlpha((int) (255 * a)); c.drawBitmap(ch, null, dst, bp); bp.setAlpha(255);
+            bp.setColorFilter(null);
             return a < 1 || baking;
         }
         c.drawColor(0xFF0A0706);
