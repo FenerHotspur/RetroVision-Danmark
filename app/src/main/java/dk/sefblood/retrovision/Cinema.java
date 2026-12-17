@@ -334,7 +334,13 @@ final class Cinema {
         String url = it == null ? "" : !it.art.isEmpty() ? it.art : it.img;
         Bitmap b = url.isEmpty() ? null : Img.get(url, v);
         dimDone = false;
-        if (!url.isEmpty() && !url.equals(heroUrl) && b != null) { prevBmp = heroBmp; heroBmp = b; heroUrl = url; heroAt = now; }
+        if (!url.isEmpty() && !url.equals(heroUrl) && b != null) {
+            prevBmp = heroBmp; heroBmp = b; heroUrl = url;
+            // 2.3 (Chromecast GPU bisect: the backdrop crossfade was the largest single cost, GPU p90 25 → 17 ms
+            // without it). Behind the rows the picture is 75 % dimmed, so there it changes at once; the full
+            // 450 ms crossfade stays on the hero screen, where it is seen.
+            heroAt = dimE >= 1f ? now - 450 : now;
+        }
         float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / 450f);
         // 2.2 Chromecast profile: the GPU (Mali-G31) was the limit, not the CPU — every frame filled the screen
         // 5–6 times (clear, picture, CRT lines, three scrims). The same layers are now drawn once into one picture

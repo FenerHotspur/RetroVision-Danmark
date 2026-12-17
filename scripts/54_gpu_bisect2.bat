@@ -19,7 +19,7 @@ if not defined D (echo IKKE FUNDET > test\gb_done.txt & exit /b 1)
 timeout /t 25 /nobreak >nul
 "%ADB%" -s %D% shell input keyevent 20
 timeout /t 3 /nobreak >nul
-for %%B in (0 1 2 4 8 16 32 64 127 0) do call :run %%B
+for %%B in (0 16 0) do call :run %%B
 "%ADB%" -s %D% shell dumpsys meminfo %PK% | findstr /c:"TOTAL PSS" /c:"Graphics" > test\gb_mem.txt
 echo done > test\gb_done.txt
 exit /b 0
