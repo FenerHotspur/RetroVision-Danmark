@@ -363,7 +363,7 @@ final class Cinema {
             if (cp != null) { bp.setAlpha(255); c.drawBitmap(cp, null, dst, bp); }
             bp.setAlpha((int) (255 * a)); c.drawBitmap(ch, null, dst, bp); bp.setAlpha(255);
             bp.setColorFilter(null);
-            return a < 1 || baking;
+            return a < 1;                       // 2.3: no redraw loop while a bake runs; its finish calls invalidate()
         }
         c.drawColor(0xFF0A0706);
         if (prevBmp != null && a < 1) cover(c, prevBmp, 255, W, H);
