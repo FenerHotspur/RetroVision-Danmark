@@ -273,7 +273,7 @@ final class Cinema {
     }
 
     long tickAt;
-    static final int XFADE = 220;
+    static final int XFADE = 450;   // 220 ms was tried on the Chromecast: janky 7.5 -> 10.3 %, no gain, reverted
     boolean baked, dimDone;
     float dimE;
     int dimA = -1;
