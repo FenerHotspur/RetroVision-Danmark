@@ -339,7 +339,8 @@ final class Cinema {
         // 2.2 Chromecast profile: the GPU (Mali-G31) was the limit, not the CPU — every frame filled the screen
         // 5–6 times (clear, picture, CRT lines, three scrims). The same layers are now drawn once into one picture
         // per hero (background thread) and each frame draws only that picture. Same pixels; live path until ready.
-        boolean scanOn = v.crt && !Q.lite();
+        boolean scanOn = v.crt && !Q.lite() && (RetroView.dbgOff & 8) == 0;
+        if ((RetroView.dbgOff & 16) != 0) { c.drawColor(0xFF0A0706); baked = false; return false; }
         Bitmap ch = heroBmp == null ? null : bake(heroBmp, scanOn, W, H);
         Bitmap cp = prevBmp == null || a >= 1 ? null : bake(prevBmp, scanOn, W, H);
         baked = ch != null && (prevBmp == null || a >= 1 || cp != null);
@@ -484,7 +485,7 @@ final class Cinema {
     }
 
     void shadowText(Canvas c, String s, float x, float y, Typeface tf, float size, int A) {
-        v.tp.setShadowLayer(18, 0, 4, (A * 0x99 / 255) << 24);
+        if ((RetroView.dbgOff & 32) == 0) v.tp.setShadowLayer(18, 0, 4, (A * 0x99 / 255) << 24);
         v.text(c, s, x, y, tf, size, (A << 24) | 0xFFFFFF, Paint.Align.LEFT);
         v.tp.clearShadowLayer();
     }

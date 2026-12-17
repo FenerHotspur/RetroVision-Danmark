@@ -519,6 +519,8 @@ public class RetroView extends View {
             c.drawRoundRect(rf, r, r, p); p.setShader(null);
             if (b != null) centerCrop(b, x + w * 0.2f, y + h * 0.18f, w * 0.6f, h * 0.6f, 0, true);
             else text(c, initials(it.title), x + w / 2, y + h / 2 + (hero ? 40 : 18), serif, hero ? 120 : 52, 0xFF5D6B82, Paint.Align.CENTER);
+        } else if (b != null && (dbgOff & 64) != 0) {
+            p.setShader(null); p.setColor(0xFF303030); rf.set(x, y, x + w, y + h); c.drawRoundRect(rf, r, r, p);
         } else if (b != null) {
             centerCrop(b, x, y, w, h, r, false);
         } else if (it != null && ("action".equals(it.kind) || "msg".equals(it.kind))) {
@@ -753,6 +755,9 @@ public class RetroView extends View {
     }
 
     int cardRank;
+    /** 2.3 GPU bisect (test scripts only, /t?m=gfx&s=<bits>; never saved): 1 card shadows, 2 amber glow, 4 sheen,
+     *  8 CRT lines, 16 backdrop picture, 32 text shadows, 64 card pictures. 0 = everything on (normal). */
+    static volatile int dbgOff;
 
     /** Cinema card (1.18): no frames or gold; the focused card lifts, grows and gets a soft shadow and a thin light rim. */
     void drawCardCine(Canvas c, Item it, float x, float y, float w, float h, boolean foc, float fa) {
@@ -761,20 +766,20 @@ public class RetroView extends View {
         c.scale(s, s, x + w / 2, y + h / 2);
         if (foc) {
             p.setShader(null); p.setStyle(Paint.Style.FILL);
-            for (int k = 3; k >= 1; k--) { rf.set(x - k * 4, y + 10 + k * 3, x + w + k * 4, y + h + 14 + k * 6); p.setColor((int) (0x1C * fa) << 24); c.drawRoundRect(rf, 22 + k * 4, 22 + k * 4, p); }
+            if ((dbgOff & 1) == 0) for (int k = 3; k >= 1; k--) { rf.set(x - k * 4, y + 10 + k * 3, x + w + k * 4, y + h + 14 + k * 6); p.setColor((int) (0x1C * fa) << 24); c.drawRoundRect(rf, 22 + k * 4, 22 + k * 4, p); }
             // 2.2 "Sinema gecesi": a warm projector glow behind the focused card (RetroView amber, no white neon)
-            for (int k = 2; k >= 1; k--) { rf.set(x - k * 7, y - k * 7, x + w + k * 7, y + h + k * 7); p.setColor((int) ((k == 2 ? 0x16 : 0x2A) * fa) << 24 | 0xE8B04A); c.drawRoundRect(rf, 18 + k * 7, 18 + k * 7, p); }
+            if ((dbgOff & 2) == 0) for (int k = 2; k >= 1; k--) { rf.set(x - k * 7, y - k * 7, x + w + k * 7, y + h + k * 7); p.setColor((int) ((k == 2 ? 0x16 : 0x2A) * fa) << 24 | 0xE8B04A); c.drawRoundRect(rf, 18 + k * 7, 18 + k * 7, p); }
         }
         long pt0 = System.nanoTime();
         drawImage(c, it, x, y, w, h, 18, false);
         long pt1 = System.nanoTime(); Perf.add("kort · billede", pt1 - pt0);
         if (foc) {
             rf.set(x, y, x + w, y + h);
-            p.setShader(new LinearGradient(x, y, x + w * 0.6f, y + h, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawRoundRect(rf, 18, 18, p); p.setShader(null);   // glass sheen
+            if ((dbgOff & 4) == 0) { p.setShader(new LinearGradient(x, y, x + w * 0.6f, y + h, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawRoundRect(rf, 18, 18, p); p.setShader(null); }   // glass sheen
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor((int) (0xE6 * fa) << 24 | 0xF3D9A0); c.drawRoundRect(rf, 18, 18, p); p.setStyle(Paint.Style.FILL);
         }
         if (cardRank > 0) {                                                // top-chart number, like the big boxes
-            tp.setShadowLayer(14, 0, 3, 0xAA000000);
+            if ((dbgOff & 32) == 0) tp.setShadowLayer(14, 0, 3, 0xAA000000);
             text(c, String.valueOf(cardRank), x + 20, y + 74, cine.bold, 72, 0xFFFFFFFF, Paint.Align.LEFT);
             tp.clearShadowLayer();
         }

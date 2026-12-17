@@ -1723,6 +1723,9 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                     } catch (Exception e) { Remote.log("plexplay fejl: " + e); }
                 });
                 break;
+            case "gfx":                                                    // 2.3: GPU bisect, test scripts only, not saved
+                try { RetroView.dbgOff = Integer.parseInt(val.trim()); v.cine.bakes.clear(); v.invalidate(); Remote.log("gfx off=" + RetroView.dbgOff); } catch (Exception ignored) { }
+                break;
             case "quality":                                                // 2.0: /t?m=quality&s=0|1|2 (test scripts)
                 try { int m = Integer.parseInt(val.trim()); if (m >= 0 && m <= 2) { Q.set(m); load(T_SET); v.toast("Ydelse: " + Q.name()); v.invalidate(); } } catch (Exception ignored) { }
                 break;

@@ -8,8 +8,12 @@ cd /d "%~dp0\.."
 findstr /c:"BUILD OK" test\build_log.txt >nul || (echo BUILD FAILED > test\cc_done.txt & exit /b 1)
 call "%~dp0_env.bat"
 cd /d "%~dp0\.."
+set CCIP=192.168.1.133
+set CCPORT=37691
+"%ADB%" connect %CCIP%:%CCPORT% > test\cc_connect.txt 2>&1
+timeout /t 3 /nobreak >nul
 set D=
-for /f "tokens=1" %%D in ('call "%ADB%" devices ^| findstr /c:"192.168.1.121" ^| findstr /e /c:"device"') do set D=%%D
+for /f "tokens=1" %%D in ('call "%ADB%" devices ^| findstr /c:"%CCIP%" ^| findstr /e /c:"device"') do set D=%%D
 if not defined D ("%ADB%" mdns services > test\cc_mdns.txt 2>&1 & echo CHROMECAST IKKE FUNDET > test\cc_done.txt & exit /b 1)
 set I=test\cc_info.txt
 echo === %DATE% %TIME% %D% === > %I%
@@ -31,7 +35,7 @@ timeout /t 25 /nobreak >nul
 "%ADB%" -s %D% shell input keyevent 20
 timeout /t 3 /nobreak >nul
 "%ADB%" -s %D% exec-out screencap -p > test\cc_g2_raekke.png
-curl -s -m 5 "http://192.168.1.121:8765/perf?reset" >nul
+curl -s -m 5 "http://%CCIP%:8765/perf?reset" >nul
 "%ADB%" -s %D% shell dumpsys gfxinfo %PK% reset >nul
 for /L %%N in (1,1,6) do ("%ADB%" -s %D% shell input keyevent 22 & timeout /t 1 /nobreak >nul)
 "%ADB%" -s %D% shell input keyevent 20
@@ -40,7 +44,7 @@ timeout /t 2 /nobreak >nul
 for /L %%N in (1,1,6) do ("%ADB%" -s %D% shell input keyevent 21 & timeout /t 1 /nobreak >nul)
 "%ADB%" -s %D% shell input keyevent 19
 timeout /t 1 /nobreak >nul
-curl -s -m 8 "http://192.168.1.121:8765/perf" > test\cc_perf.txt
+curl -s -m 8 "http://%CCIP%:8765/perf" > test\cc_perf.txt
 "%ADB%" -s %D% shell dumpsys gfxinfo %PK% > test\cc_gfx.txt
 "%ADB%" -s %D% shell dumpsys meminfo %PK% | findstr /c:"TOTAL PSS" /c:"Graphics" >> test\cc_perf.txt
 echo done > test\cc_done.txt
