@@ -166,3 +166,6 @@
 - Web 1.3: Tekst-TV, TV-guide med påmindelser, Plex-login, reklamepauser og ident, RV4 Min kanal, kanalvalg med tal, sov-timer, live-forhåndsvisning, ugens TV, installerbar (PWA)
 - Web: menu og afspiller-tekst overlapper ikke længere
 - RetroVision Danmark 1.2: Android TV-app + web-version (GitHub Pages i docs/)
+
+## 2.3-dev · Yvonnes Video store (ai/claude/design-2.2)
+- Yvonnes Video moved into Mit bibliotek. Real shelves for every tab, recommendations, search, the cassette room (REC catalogue tapes with rename, sort and remove, duplicate guard, kept after restart), REC animation, filled boards, perf fix (label cache). See YVONNES_VIDEO_STORE_FINAL_REPORT.md.

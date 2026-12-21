@@ -255,7 +255,7 @@ final class Yvonne {
         switch (code) {
             case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_ESCAPE:
                 if (zone != 0) { zone = 0; tab = cur; break; }
-                if (!query.isEmpty()) { query = ""; fill(); zone = 2; break; }
+                if (!query.isEmpty()) { query = ""; fill(); zone = 0; break; }
                 close(); return true;
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (zone == 2 && shelf > 0) { shelf--; pickHero(); }
@@ -375,7 +375,16 @@ final class Yvonne {
         c.drawText(s, x, y, p); p.setLetterSpacing(0);
     }
 
+    /** Fitted strings are kept: measuring every sticker every frame cost ~30 ms a frame on the Chromecast. */
+    final HashMap<String, String> fits = new HashMap<>();
     String fit(String s, float w, float size, Typeface tf) {
+        String key = s + '\u0001' + (int) w + '\u0001' + (int) (size * 10) + (tf == cond ? 'c' : tf == bold ? 'b' : 'm');
+        String f = fits.get(key);
+        if (f != null) return f;
+        if (fits.size() > 1500) fits.clear();
+        f = fit0(s, w, size, tf); fits.put(key, f); return f;
+    }
+    String fit0(String s, float w, float size, Typeface tf) {
         p.setTypeface(tf); p.setTextSize(size);
         if (p.measureText(s) <= w) return s;
         while (s.length() > 1 && p.measureText(s + "…") > w) s = s.substring(0, s.length() - 1);
@@ -503,8 +512,17 @@ final class Yvonne {
             mx.setPolyToPoly(src, 0, front, 0, 4);
             c.save(); c.clipPath(fp); c.concat(mx); c.drawBitmap(b, 0, 0, p); c.restore();
         } else {
-            p.setColor(0xFF243442); c.drawPath(fp, p);
-            text(c, fit(RetroView.tidy(it.title), 200, 30, bold), 540, 390, bold, 30, INK, Paint.Align.CENTER, 0);
+            // no poster (yet): a plain shop sleeve in the tape's own colour, title and a VHS mark — never a grey slab
+            int tint = it.tint != 0 ? it.tint : RetroView.SPINES[Math.abs(it.key().hashCode()) % RetroView.SPINES.length];
+            p.setShader(new LinearGradient(410, 176, 640, 590, tint, 0xFF0D1218, Shader.TileMode.CLAMP)); c.drawPath(fp, p); p.setShader(null);
+            String t = label(it).toUpperCase(RetroView.DA);
+            String l1 = fit(t, 190, 30, bold), l2 = l1.equals(t) ? "" : fit(t.substring(Math.max(0, l1.length() - 1)).trim(), 190, 30, bold);
+            if (l1.endsWith("…") && !l2.isEmpty()) l1 = l1.substring(0, l1.length() - 1);
+            text(c, l1, 535, 330, bold, 30, INK, Paint.Align.CENTER, 0);
+            if (!l2.isEmpty()) text(c, l2, 537, 368, bold, 30, INK, Paint.Align.CENTER, 0);
+            p.setColor(0xFFF3ECDD); r.set(450, 520, 520, 552); c.drawRoundRect(r, 4, 4, p);
+            text(c, "VHS", 485, 544, bold, 22, 0xFF10151B, Paint.Align.CENTER, 0.08f);
+            text(c, "YVONNES VIDEO", 615, 545, cond, 14, 0xCCF3ECDD, Paint.Align.RIGHT, 0.08f);
         }
         p.setShader(new LinearGradient(410, 176, 660, 590, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawPath(fp, p); p.setShader(null);   // sleeve sheen
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(0x66D8D0C0); c.drawPath(fp, p);                                           // worn cardboard edge
