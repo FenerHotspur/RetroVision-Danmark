@@ -333,6 +333,9 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         Net.IO.execute(() -> {
             List<Item> res = null;
             try { res = job.call(); } catch (Throwable ignored) { }
+            if (res == null) {                                              // 2.3: one quiet retry (server just found again, Wi-Fi waking)
+                try { Thread.sleep(2500); res = job.call(); } catch (Throwable ignored) { }
+            }
             final List<Item> fr = res;
             h.post(() -> {
                 int i = data[t].indexOf(r);

@@ -44,11 +44,14 @@ public final class Plex {
             if (m != null && System.currentTimeMillis() - (Long) m[0] < MEMO_MS) return new JSONObject((String) m[1]).getJSONObject("MediaContainer");
         }
         long t0 = android.os.SystemClock.uptimeMillis();
-        String body;
+        String body, base0 = Store.plexBase();
         try {
-            body = Net.text(Store.plexBase() + path, hdr(Store.plexToken()));
+            body = Net.text(base0 + path, hdr(Store.plexToken()));
         } catch (Exception e) {
-            if (!relocate()) throw e;                                       // 1.18: the server moved (new IP from the router) → found again
+            // 1.18: the server moved (new IP from the router) → found again. 2.3: requests that failed in parallel
+            // while another one relocated (relocate() is once a minute) retry with the new address too — before,
+            // they ended as "Ingen forbindelse til kilden" rows although the server had already been found.
+            if (!relocate() && Store.plexBase().equals(base0)) throw e;
             body = Net.text(Store.plexBase() + path, hdr(Store.plexToken()));
         }
         long ms = android.os.SystemClock.uptimeMillis() - t0;
