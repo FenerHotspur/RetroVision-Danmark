@@ -29,14 +29,14 @@ import java.util.Set;
 final class Yvonne {
     /** The shop's own line (Vesterbro description), shown when a title has no description of its own. */
     static final String VESTERBRO = "Videobutikken på Vesterbrogade — lej, gem og se, som en fredag aften i 1989.";
-    static final String[] TABS = {"Hjem", "Min samling", "Film", "Serier", "YouTube", "Nyt på hylden"};
-    static final int ACC = 0xFF3CCBE0, REC = 0xFFE8261A, INK = 0xFFF3ECDD, SUB = 0xFFAFB8C2;
-    static final float W = 1920, H = 1080, CW = 148, CH = 204, GAP = 22, SHELF0 = 700, SHELF_H = 300;
+    static final String[] TABS = {"Hjem", "Min kassettesamling", "Film", "Serier", "YouTube", "Senest tilføjet"};
+    static final int ACC = 0xFF3FC6DC, REC = 0xFFE8261A, INK = 0xFFF3ECDD, SUB = 0xFFAFB8C2;
+    static final float W = 1920, H = 1080, CW = 88, CH = 137, GAP = 28, SHELF0 = 675, SHELF_H = 182, STACK = 152;
 
     final RetroView v;
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     final Typeface bold = Typeface.create("sans-serif", Typeface.BOLD), med = Typeface.create("sans-serif-medium", Typeface.NORMAL),
-            cond = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+            cond = Typeface.create("sans-serif-condensed", Typeface.BOLD), reg = Typeface.create("sans-serif", Typeface.NORMAL);
     final RectF r = new RectF();
     final Matrix mx = new Matrix();
     boolean open;
@@ -158,6 +158,8 @@ final class Yvonne {
     }
 
     // ------------------------------------------------------------------ drawing
+    // ------------------------------------------------------------------ drawing (layout measured 1:1 from the owner's
+    // reference picture, 2576 px wide → 1920 design units: header 108, hero 160–600, shelves from 675)
     void draw(Canvas c) {
         if (room == null) room = buildRoom();
         c.drawBitmap(room, null, new RectF(0, 0, W, H), null);
@@ -166,21 +168,23 @@ final class Yvonne {
         shelvesArea(c);
     }
 
-    /** Wall, spotlight and shelf boards: drawn once (one full-screen picture per frame on the Chromecast). */
+    /** Wall, the teal light behind the box, header bar and three shelf boards with the warm strip: drawn once. */
     Bitmap buildRoom() {
         Bitmap b = Bitmap.createBitmap((int) W, (int) H, Bitmap.Config.ARGB_8888);
         Canvas k = new Canvas(b);
         Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
-        q.setShader(new LinearGradient(0, 0, 0, H, 0xFF0E1B26, 0xFF0A141C, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, H, q);
-        q.setShader(new RadialGradient(560, 430, 620, 0x5523607A, 0x0023607A, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, H, q);
-        q.setShader(new LinearGradient(0, 0, 0, 108, 0xFF101B25, 0xFF0D1720, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, 108, q);
-        q.setShader(null); q.setColor(0xFF223240); k.drawRect(0, 108, W, 110, q);
-        for (int i = 0; i < 3; i++) {                                                   // wooden boards with a warm under-light
-            float y = SHELF0 + i * SHELF_H + CH + 8;
-            q.setShader(new LinearGradient(0, y, 0, y + 22, 0xFF7A4B2A, 0xFF3E2414, Shader.TileMode.CLAMP)); k.drawRect(36, y, W - 36, y + 22, q);
-            q.setShader(new LinearGradient(0, y + 22, 0, y + 60, 0x66E8A050, 0x00E8A050, Shader.TileMode.CLAMP)); k.drawRect(80, y + 22, W - 80, y + 60, q);
-            q.setShader(null); q.setColor(0x40FFD9A0); k.drawRect(36, y, W - 36, y + 2, q);
+        q.setShader(new LinearGradient(0, 0, W, H, 0xFF12293A, 0xFF0B1A25, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, H, q);
+        q.setShader(new RadialGradient(560, 400, 700, 0x8022607E, 0x0022607E, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, H, q);
+        q.setShader(new LinearGradient(0, 0, 0, 108, 0xFF15232F, 0xFF121F2A, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, 108, q);
+        q.setShader(null); q.setColor(0xFF2A3A47); k.drawRect(0, 108, W, 110, q);
+        for (int i = 0; i < 3; i++) {
+            float y = SHELF0 + i * SHELF_H + CH;                                       // board top = cassette bottoms
+            q.setShader(new LinearGradient(0, y, 0, y + 20, 0xFF6E4A30, 0xFF3A2416, Shader.TileMode.CLAMP)); k.drawRect(36, y, W - 30, y + 20, q);
+            q.setShader(null); q.setColor(0x55FFD9A8); k.drawRect(36, y, W - 30, y + 1.5f, q);
+            q.setShader(new LinearGradient(0, y + 20, 0, y + 30, 0xCCE2A35A, 0x00E2A35A, Shader.TileMode.CLAMP)); k.drawRect(96, y + 20, W - 96, y + 30, q);   // warm strip light
+            q.setShader(new LinearGradient(0, y + 20, 0, y + 70, 0x33E2A35A, 0x00E2A35A, Shader.TileMode.CLAMP)); k.drawRect(96, y + 20, W - 96, y + 70, q);
         }
+        q.setShader(null);
         return b;
     }
 
@@ -197,162 +201,204 @@ final class Yvonne {
     }
 
     void header(Canvas c) {
-        text(c, "RETROVISION", 86, 58, bold, 40, INK, Paint.Align.LEFT, 0.02f);
-        p.setTextSize(40); p.setTypeface(bold); float lw = p.measureText("RETROVISION") * 1.02f;
-        p.setColor(REC); c.drawCircle(86 + lw + 14, 30, 7, p);
-        text(c, "YVONNES VIDEO · VESTERBRO", 86, 88, med, 17, SUB, Paint.Align.LEFT, 0.08f);
-        float x = 560;
+        text(c, "RETROVISION", 80, 58, bold, 38, 0xFFFFFFFF, Paint.Align.LEFT, 0);
+        p.setTextSize(38); p.setTypeface(bold); float lw = p.measureText("RETROVISION");
+        p.setColor(REC); c.drawCircle(80 + lw + 15, 37, 6.5f, p);
+        text(c, "DANMARK  ·  YVONNES VIDEO · VESTERBRO", 80, 79, med, 13.5f, 0xFFB7C1CB, Paint.Align.LEFT, 0.02f);
+        float x = 470;
         for (int i = 0; i < TABS.length; i++) {
             boolean sel = i == tab, foc = zone == 0 && sel;
-            p.setTypeface(med); p.setTextSize(28); float tw = p.measureText(TABS[i]);
-            text(c, TABS[i], x, 66, med, 28, sel ? ACC : 0xFF9AA6B2, Paint.Align.LEFT, 0);
-            if (sel) { p.setColor(ACC); c.drawRect(x - 18, 104, x + tw + 18, 108, p); }
-            if (foc) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); r.set(x - 18, 28, x + tw + 18, 84); c.drawRoundRect(r, 12, 12, p); p.setStyle(Paint.Style.FILL); }
-            x += tw + 56;
+            p.setTypeface(med); p.setTextSize(23); float tw = p.measureText(TABS[i]);
+            text(c, TABS[i], x, 63, med, 23, sel ? ACC : 0xFF8F9BA7, Paint.Align.LEFT, 0);
+            if (sel) { p.setColor(ACC); r.set(x - 24, 104, x + tw + 24, 108.5f); c.drawRect(r, p); }
+            if (foc) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); r.set(x - 16, 34, x + tw + 16, 76); c.drawRoundRect(r, 10, 10, p); p.setStyle(Paint.Style.FILL); }
+            x += tw + 48;
         }
-        // REC lamp: lit when the focused tape is on the 'Optaget til senere' shelf (a bookmark, never a recording)
+        // REC badge (top right): red rounded frame, lamp, REC and a red level bar. Lit = the focused tape is on
+        // 'Optaget til senere' (a bookmark — nothing is ever recorded).
         boolean lit = hero != null && Store.isRec(hero);
-        r.set(1770, 26, 1866, 82);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(lit ? REC : 0x99E8261A); c.drawRoundRect(r, 10, 10, p); p.setStyle(Paint.Style.FILL);
-        if (lit) { p.setColor(0x33E8261A); c.drawRoundRect(r, 10, 10, p); }
-        p.setColor(REC); c.drawCircle(1792, 50, 8, p);
-        text(c, "REC", 1808, 60, bold, 26, lit ? 0xFFFF5A4A : 0xCCE8261A, Paint.Align.LEFT, 0.04f);
-        p.setColor(lit ? REC : 0x55E8261A); c.drawRect(1786, 70, 1850, 74, p);
+        r.set(1752, 31, 1839, 79);
+        p.setColor(lit ? 0x40E8261A : 0x26E8261A); RectF g = new RectF(r); g.inset(-5, -5); c.drawRoundRect(g, 12, 12, p);
+        p.setColor(0xFF1C1416); c.drawRoundRect(r, 8, 8, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(REC); c.drawRoundRect(r, 8, 8, p); p.setStyle(Paint.Style.FILL);
+        p.setColor(lit ? 0xFFFF3B2B : REC); c.drawCircle(1773, 49, 7, p);
+        text(c, "REC", 1785, 58, bold, 21, 0xFFFF4A3A, Paint.Align.LEFT, 0);
+        p.setColor(0xFF3A1A1A); c.drawRoundRect(new RectF(1767, 66, 1826, 70), 2, 2, p);
+        p.setColor(REC); c.drawRoundRect(new RectF(1767, 66, lit ? 1826 : 1808, 70), 2, 2, p);
     }
 
     void heroArea(Canvas c) {
         Item it = hero;
         if (it == null) {
-            text(c, "Yvonnes Video", 1060, 400, bold, 96, INK, Paint.Align.LEFT, 0);
-            text(c, VESTERBRO, 1060, 470, med, 30, SUB, Paint.Align.LEFT, 0);
+            text(c, "YVONNES VIDEO", 960, 305, bold, 82, 0xFFF4EDE0, Paint.Align.LEFT, 0);
+            text(c, VESTERBRO, 960, 395, med, 26, 0xFFE4E8EC, Paint.Align.LEFT, 0);
             return;
         }
-        cassetteBox(c, it, 520, 150, 330, 470);
-        float x = 1060;
+        cassetteBox(c, it);
+        float x = 960;
         String t = RetroView.tidy(it.title).toUpperCase(RetroView.DA);
-        float size = 96;
+        float size = 82;
         p.setTypeface(bold); p.setTextSize(size);
-        while (size > 56 && p.measureText(t) > 780) { size -= 4; p.setTextSize(size); }
-        text(c, fit(t, 780, size, bold), x, 380, bold, size, INK, Paint.Align.LEFT, 0);
-        text(c, fit(meta(it), 780, 34, med), x, 440, med, 34, SUB, Paint.Align.LEFT, 0);
+        while (size > 52 && p.measureText(t) > 900) { size -= 3; p.setTextSize(size); }
+        text(c, fit(t, 900, size, bold), x, 305, bold, size, 0xFFF4EDE0, Paint.Align.LEFT, -0.01f);
+        text(c, fit(meta(it), 900, 26, reg), x, 357, reg, 26, 0xFF9DA9B4, Paint.Align.LEFT, 0);
         String d = RetroView.tidy(it.desc);
         if (d.isEmpty()) d = VESTERBRO;
-        text(c, fit(d.replace('\n', ' '), 800, 30, med), x, 500, med, 30, 0xFFE2E6EA, Paint.Align.LEFT, 0);
-        String[] labels = {"Afspil", Store.isFav(it) ? "Gemt på kassette" : "Gem på kassette", "REC"};
-        float bx = x, by = 548;
+        text(c, fit(d.replace('\n', ' '), 900, 26, reg), x, 405, reg, 26, 0xFFE6EAEE, Paint.Align.LEFT, 0);
+        boolean fav = Store.isFav(it), rec = Store.isRec(it);
+        String[] labels = {"Afspil", fav ? "På kassetten" : "Læg på kassette", "REC"};
+        float[] w = {137, 0, 97};
+        float bx = x, by = 451, bh = 57;
         for (int i = 0; i < 3; i++) {
             boolean f = zone == 1 && btn == i;
-            p.setTypeface(med); p.setTextSize(30);
-            float bw = p.measureText(labels[i]) + 104;
-            r.set(bx, by, bx + bw, by + 74);
-            if (f) { p.setColor(0x553CCBE0); RectF g = new RectF(r); g.inset(-5, -5); c.drawRoundRect(g, 16, 16, p); }
-            p.setColor(i == 0 || f ? 0xFFF5EEDF : 0xFF1C2A36); c.drawRoundRect(r, 12, 12, p);
-            if (i > 0 && !f) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0xFF3A4C5C); c.drawRoundRect(r, 12, 12, p); p.setStyle(Paint.Style.FILL); }
-            int ink = i == 0 || f ? 0xFF121A22 : INK;
-            float ix = bx + 46, iy = by + 37;
-            if (i == 0) { android.graphics.Path tri = new android.graphics.Path(); tri.moveTo(ix - 9, iy - 14); tri.lineTo(ix + 13, iy); tri.lineTo(ix - 9, iy + 14); tri.close(); p.setColor(ink); c.drawPath(tri, p); }
+            p.setTypeface(med); p.setTextSize(23);
+            float bw = i == 1 ? p.measureText(labels[1]) + 96 : w[i];
+            r.set(bx, by, bx + bw, by + bh);
+            if (f) { p.setColor(0x663FC6DC); RectF g = new RectF(r); g.inset(-5, -5); c.drawRoundRect(g, 13, 13, p); }
+            boolean light = i == 0 || f;
+            if (light) { p.setColor(0x40000000); RectF s2 = new RectF(r); s2.offset(0, 4); c.drawRoundRect(s2, 9, 9, p); }
+            p.setColor(light ? 0xFFF7F1E6 : 0xFF203140); c.drawRoundRect(r, 9, 9, p);
+            if (!light) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(0xFF3B4D5D); c.drawRoundRect(r, 9, 9, p); p.setStyle(Paint.Style.FILL); }
+            int ink = light ? 0xFF111820 : 0xFFF1F4F7;
+            float ix = bx + 36, iy = by + bh / 2;
+            if (i == 0) { android.graphics.Path tri = new android.graphics.Path(); tri.moveTo(ix - 8, iy - 11); tri.lineTo(ix + 11, iy); tri.lineTo(ix - 8, iy + 11); tri.close(); p.setColor(ink); c.drawPath(tri, p); }
             else if (i == 1) {
-                p.setColor(ink); p.setStrokeWidth(3.5f); p.setStyle(Paint.Style.STROKE);
-                if (Store.isFav(it)) { c.drawLine(ix - 11, iy, ix - 3, iy + 9, p); c.drawLine(ix - 3, iy + 9, ix + 12, iy - 9, p); }
-                else { c.drawLine(ix - 12, iy, ix + 12, iy, p); c.drawLine(ix, iy - 12, ix, iy + 12, p); }
-                p.setStyle(Paint.Style.FILL);
+                p.setColor(ink); p.setStrokeWidth(3); p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND);
+                if (fav) { c.drawLine(ix - 9, iy, ix - 2, iy + 7, p); c.drawLine(ix - 2, iy + 7, ix + 10, iy - 7, p); }
+                else { c.drawLine(ix - 10, iy, ix + 10, iy, p); c.drawLine(ix, iy - 10, ix, iy + 10, p); }
+                p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.BUTT);
             } else {
-                boolean on = Store.isRec(it);
-                p.setColor(0xFF3A1210); c.drawCircle(ix, iy, 15, p);
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(REC); c.drawCircle(ix, iy, 13, p); p.setStyle(Paint.Style.FILL);
-                p.setColor(on ? 0xFFFF3A2A : REC); c.drawCircle(ix, iy, on ? 9 : 7, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(REC); c.drawCircle(ix, iy, 12, p); p.setStyle(Paint.Style.FILL);
+                p.setColor(rec ? 0xFFFF3B2B : REC); c.drawCircle(ix, iy, rec ? 8.5f : 7, p);
             }
-            text(c, labels[i], bx + 76, by + 48, med, 30, ink, Paint.Align.LEFT, 0);
-            bx = r.right + 26;
+            text(c, labels[i], bx + (i == 0 ? 63 : 62), by + 37, med, 23, ink, Paint.Align.LEFT, 0);
+            bx = r.right + 21;
         }
     }
 
     String meta(Item it) {
         List<String> m = new ArrayList<>();
         String sub = RetroView.tidy(it.sub);
-        if (!sub.isEmpty()) m.add(sub);
+        for (String part : sub.split("·")) {
+            String q = part.trim();
+            java.util.regex.Matcher mm = java.util.regex.Pattern.compile("^(\\d+) min$").matcher(q);
+            if (mm.find()) { int mi = Integer.parseInt(mm.group(1)); q = (mi >= 60 ? mi / 60 + "t " : "") + mi % 60 + "m"; }
+            if (!q.isEmpty()) m.add(q);
+        }
         if (!it.genre.isEmpty() && !sub.contains(it.genre)) m.add(it.genre);
         long mins = it.duration / 60000;
         if (mins > 0 && !sub.contains("min")) m.add(mins / 60 + "t " + mins % 60 + "m");
         if (m.isEmpty()) m.add("yt".equals(it.kind) ? "YouTube" : "plex".equals(it.kind) ? "Plex" : "VHS");
-        return String.join("  ·  ", m);
+        return String.join("   •   ", m);
     }
 
     /** The focused title as a standing VHS sleeve: cover in perspective, a spine with the vertical title, soft shadow. */
-    void cassetteBox(Canvas c, Item it, float x, float y, float w, float h) {
-        float spine = 40, skew = 26;
+    /** The focused title as a standing, slightly turned VHS sleeve (front cover in perspective, spine on the left). */
+    void cassetteBox(Canvas c, Item it) {
         p.setShader(null);
-        p.setColor(0x66000000); r.set(x - 30, y + h - 10, x + w + 70, y + h + 34); c.drawOval(r, p);           // floor shadow
-        android.graphics.Path sp = new android.graphics.Path();                                               // spine
-        sp.moveTo(x, y + skew); sp.lineTo(x + spine, y); sp.lineTo(x + spine, y + h); sp.lineTo(x, y + h - skew + 34); sp.close();
-        p.setColor(0xFF1E2B38); c.drawPath(sp, p);
-        c.save(); c.rotate(90, x + spine / 2, y + h / 2);
-        text(c, fit(RetroView.tidy(it.title).toUpperCase(RetroView.DA), h - 80, 24, cond), x + spine / 2, y + h / 2 + 8, cond, 24, 0xFFD8DEE4, Paint.Align.CENTER, 0.04f);
+        p.setColor(0x70000000); r.set(380, 560, 700, 610); c.drawOval(r, p);                       // floor shadow
+        float[] front = {410, 176, 624, 179, 660, 590, 420, 579};                                // TL TR BR BL
+        float[] spine = {378, 192, 410, 176, 420, 579, 392, 594};
+        android.graphics.Path sp = quad(spine);
+        p.setShader(new LinearGradient(378, 0, 420, 0, 0xFF1B2733, 0xFF2C3B49, Shader.TileMode.CLAMP)); c.drawPath(sp, p); p.setShader(null);
+        c.save();
+        float cx = 400, cy = 385;
+        c.rotate(90, cx, cy);
+        text(c, fit(RetroView.tidy(it.title).toUpperCase(RetroView.DA), 340, 22, cond), cx, cy + 8, cond, 22, 0xFFD5DCE2, Paint.Align.CENTER, 0.03f);
         c.restore();
-        float fx = x + spine, fw = w - spine;
         Bitmap b = Img.get(art(it), v, 480);
-        float[] dst = {fx, y, fx + fw, y + 18, fx + fw, y + h - 6, fx, y + h};
+        android.graphics.Path fp = quad(front);
         if (b != null) {
             float[] src = {0, 0, b.getWidth(), 0, b.getWidth(), b.getHeight(), 0, b.getHeight()};
-            mx.setPolyToPoly(src, 0, dst, 0, 4);
-            c.save(); c.concat(mx); c.drawBitmap(b, 0, 0, p); c.restore();
+            mx.setPolyToPoly(src, 0, front, 0, 4);
+            c.save(); c.clipPath(fp); c.concat(mx); c.drawBitmap(b, 0, 0, p); c.restore();
         } else {
-            android.graphics.Path cv = new android.graphics.Path(); cv.moveTo(dst[0], dst[1]); cv.lineTo(dst[2], dst[3]); cv.lineTo(dst[4], dst[5]); cv.lineTo(dst[6], dst[7]); cv.close();
-            p.setColor(0xFF243442); c.drawPath(cv, p);
-            text(c, fit(RetroView.tidy(it.title), fw - 30, 34, bold), fx + fw / 2, y + h / 2, bold, 34, INK, Paint.Align.CENTER, 0);
+            p.setColor(0xFF243442); c.drawPath(fp, p);
+            text(c, fit(RetroView.tidy(it.title), 200, 30, bold), 540, 390, bold, 30, INK, Paint.Align.CENTER, 0);
         }
-        p.setShader(new LinearGradient(fx, y, fx + fw, y + h, 0x30FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));     // sleeve gloss
-        android.graphics.Path gl = new android.graphics.Path(); gl.moveTo(dst[0], dst[1]); gl.lineTo(dst[2], dst[3]); gl.lineTo(dst[4], dst[5]); gl.lineTo(dst[6], dst[7]); gl.close();
-        c.drawPath(gl, p); p.setShader(null);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0x55000000); c.drawPath(gl, p); p.setStyle(Paint.Style.FILL);
+        p.setShader(new LinearGradient(410, 176, 660, 590, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawPath(fp, p); p.setShader(null);   // sleeve sheen
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(0x66D8D0C0); c.drawPath(fp, p);                                           // worn cardboard edge
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF0E151C); r.set(640, 360, 652, 420); c.drawRect(r, p);                                                                   // sleeve opening notch
+    }
+
+    android.graphics.Path quad(float[] q) {
+        android.graphics.Path pa = new android.graphics.Path();
+        pa.moveTo(q[0], q[1]); pa.lineTo(q[2], q[3]); pa.lineTo(q[4], q[5]); pa.lineTo(q[6], q[7]); pa.close();
+        return pa;
     }
 
     static String art(Item it) { return it.img.isEmpty() ? it.art : it.img; }
 
+    /** Width a slot takes on the shelf: every 7th place is a decorative stack of spines with a bare black tape. */
+    static boolean stackBefore(int i) { return i > 0 && i % 7 == 4; }
+
     void shelvesArea(Canvas c) {
-        int first = Math.max(0, Math.min(shelf, shelves.size() - 2));          // the focused shelf and the next
+        int first = Math.min(shelf, Math.max(0, shelves.size() - 1));
+        text(c, titles.get(first).toUpperCase(RetroView.DA), 80, 641, med, 26, zone == 2 ? 0xFFD3DAE0 : 0xFFA9B4BE, Paint.Align.LEFT, 0.06f);
         for (int s = first, n = 0; s < shelves.size() && n < 3; s++, n++) {
             float y = SHELF0 + n * SHELF_H;
             boolean fs = zone == 2 && s == shelf;
-            text(c, titles.get(s).toUpperCase(RetroView.DA), 86, y - 22, med, 26, fs ? INK : 0xFF8E9AA6, Paint.Align.LEFT, 0.08f);
             List<Item> l = shelves.get(s);
             int cc = col.get(s);
-            float target = Math.max(0, cc * (CW + GAP) - (W - 2 * 86 - CW) * 0.5f), cur = sx.get(s);
+            float target = Math.max(0, xOf(cc) - (W - 160) * 0.45f), cur = sx.get(s);
             cur += (target - cur) * 0.35f; if (Math.abs(target - cur) < 1) cur = target; sx.set(s, cur);
             if (cur != target) v.invalidate();
-            int i0 = Math.max(0, (int) (cur / (CW + GAP)) - 1);
-            for (int i = i0; i < l.size(); i++) {
-                float x = 86 + i * (CW + GAP) - cur;
+            for (int i = 0; i < l.size(); i++) {
+                float x = 82 + xOf(i) - cur;
+                if (stackBefore(i)) stack(c, x - STACK - GAP, y, i * 31 + s);
+                if (x + CW < -200) continue;
                 if (x > W) break;
-                boolean f = fs && i == cc;
-                cassette(c, l.get(i), x, y, f);
+                cassette(c, l.get(i), x, y, fs && i == cc);
             }
         }
     }
 
-    /** One small cassette sleeve on the shelf; the focused one lifts slightly with a cyan rim. */
-    void cassette(Canvas c, Item it, float x, float y, boolean f) {
-        float lift = f ? 10 : 0;
-        r.set(x, y - lift, x + CW, y + CH - lift);
-        p.setShader(null);
-        p.setColor(0x80000000); RectF sh = new RectF(r); sh.offset(4, 6); c.drawRoundRect(sh, 6, 6, p);
-        Bitmap b = Img.get(art(it), v, 320);
-        if (b != null) {
-            float s = Math.max(CW / b.getWidth(), CH / b.getHeight());
-            mx.setScale(s, s); mx.postTranslate(x + (CW - b.getWidth() * s) / 2, y - lift + (CH - b.getHeight() * s) / 2);
-            android.graphics.BitmapShader bs = new android.graphics.BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            bs.setLocalMatrix(mx); p.setShader(bs); c.drawRoundRect(r, 6, 6, p); p.setShader(null);
-        } else {
-            p.setColor(RetroView.SPINES[Math.abs(it.key().hashCode()) % RetroView.SPINES.length]); c.drawRoundRect(r, 6, 6, p);
-            p.setColor(0x66000000); c.drawRect(x + 10, y - lift + CH * 0.34f, x + CW - 10, y - lift + CH * 0.66f, p);
-            text(c, fit(RetroView.tidy(it.title), CW - 26, 20, cond), x + CW / 2, y - lift + CH / 2 + 7, cond, 20, INK, Paint.Align.CENTER, 0);
+    static float xOf(int i) { float x = i * (CW + GAP + 30); for (int k = 1; k <= i; k++) if (stackBefore(k)) x += STACK + GAP; return x; }
+
+    /** A cluster of tape spines and one bare black VHS tape (decoration, like the reference shelves). */
+    void stack(Canvas c, float x, float y, int seed) {
+        float sw = 17;
+        for (int k = 0; k < 6; k++) {
+            int col = RetroView.SPINES[(seed + k * 3) % RetroView.SPINES.length];
+            int tone = k % 2 == 0 ? 0xFF1E2833 : col;
+            r.set(x + k * (sw + 1), y + 2, x + k * (sw + 1) + sw, y + CH);
+            p.setColor(tone); c.drawRect(r, p);
+            p.setColor(0x55FFFFFF); c.drawRect(r.left + 3, r.top + 10, r.left + 5, r.bottom - 20, p);
+            p.setColor(0xCCE8E2D6); c.drawRect(r.left + 2, r.bottom - 18, r.right - 2, r.bottom - 8, p);
         }
-        p.setColor(0x33FFFFFF); c.drawRect(x + 4, y - lift + 4, x + 8, y - lift + CH - 4, p);                  // sleeve edge
-        if (Store.isRec(it)) { p.setColor(REC); c.drawCircle(x + CW - 16, y - lift + 16, 7, p); }
+        float tx = x + 6 * (sw + 1) + 4, tw = STACK - 6 * (sw + 1) - 4;
+        r.set(tx, y + 2, tx + tw, y + CH); p.setColor(0xFF14181C); c.drawRoundRect(r, 4, 4, p);                    // black tape
+        p.setColor(0xFF2A3036); r.set(tx + 5, y + 10, tx + tw - 5, y + 50); c.drawRoundRect(r, 3, 3, p);
+        p.setColor(0xFF0A0C0E); c.drawCircle(tx + tw / 2, y + 30, 10, p);
+        p.setColor(0xFF3A4148); c.drawCircle(tx + tw / 2, y + 30, 4, p);
+        p.setColor(0xFF20262B); r.set(tx + 5, y + 70, tx + tw - 5, y + CH - 10); c.drawRoundRect(r, 3, 3, p);
+    }
+
+    /** One small cassette sleeve: poster cover with a worn light edge; the focused one grows with a cyan frame. */
+    void cassette(Canvas c, Item it, float x, float y, boolean f) {
+        float gx = f ? 14 : 0, gy = f ? 22 : 0;
+        r.set(x - gx, y - gy, x + CW + gx, y + CH);
+        p.setShader(null);
+        p.setColor(0x80000000); RectF sh = new RectF(r); sh.offset(3, 3); c.drawRoundRect(sh, 3, 3, p);
+        Bitmap b = Img.get(art(it), v, 240);
+        if (b != null) {
+            float w = r.width(), h = r.height();
+            float s = Math.max(w / b.getWidth(), h / b.getHeight());
+            mx.setScale(s, s); mx.postTranslate(r.left + (w - b.getWidth() * s) / 2, r.top + (h - b.getHeight() * s) / 2);
+            android.graphics.BitmapShader bs = new android.graphics.BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            bs.setLocalMatrix(mx); p.setShader(bs); c.drawRoundRect(r, 3, 3, p); p.setShader(null);
+        } else {
+            p.setColor(RetroView.SPINES[Math.abs(it.key().hashCode()) % RetroView.SPINES.length]); c.drawRoundRect(r, 3, 3, p);
+            text(c, fit(RetroView.tidy(it.title), r.width() - 12, 14, cond), r.centerX(), r.centerY() + 5, cond, 14, INK, Paint.Align.CENTER, 0);
+        }
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(0x66E8E0D0); c.drawRoundRect(r, 3, 3, p); p.setStyle(Paint.Style.FILL);
+        if (Store.isRec(it)) { p.setColor(REC); c.drawCircle(r.right - 10, r.top + 10, 5, p); }
         if (f) {
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); p.setColor(ACC);
-            RectF o = new RectF(r); o.inset(-6, -6); c.drawRoundRect(o, 10, 10, p);
-            p.setStrokeWidth(10); p.setColor(0x333CCBE0); o.inset(-6, -6); c.drawRoundRect(o, 14, 14, p);
+            p.setStyle(Paint.Style.STROKE);
+            RectF o = new RectF(r); o.inset(-4, -4);
+            p.setStrokeWidth(10); p.setColor(0x403FC6DC); c.drawRoundRect(o, 9, 9, p);
+            p.setStrokeWidth(3.5f); p.setColor(ACC); c.drawRoundRect(o, 9, 9, p);
             p.setStyle(Paint.Style.FILL);
         }
     }

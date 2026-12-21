@@ -17,7 +17,7 @@ if not defined D (echo IKKE FUNDET > test\yv_done.txt & exit /b 1)
 "%ADB%" -s %D% shell am force-stop %PK%
 "%ADB%" -s %D% shell am start -W -n %PK%/.MainActivity >nul 2>&1
 timeout /t 22 /nobreak >nul
-curl -s -m 5 "http://%CCIP%:8765/t?m=act&s=yvonne:5" >nul
+curl -s -m 5 "http://%CCIP%:8765/t?m=act&s=yvonne" >nul
 timeout /t 10 /nobreak >nul
 "%ADB%" -s %D% exec-out screencap -p > test\yv_1.png
 "%ADB%" -s %D% shell dumpsys gfxinfo %PK% reset >nul
@@ -34,7 +34,7 @@ timeout /t 2 /nobreak >nul
 timeout /t 2 /nobreak >nul
 "%ADB%" -s %D% exec-out screencap -p > test\yv_4_gemt.png
 "%ADB%" -s %D% shell input keyevent 23
-"%ADB%" -s %D% shell input keyevent 19 21 21 21 21
+"%ADB%" -s %D% shell input keyevent 19 22 22 22 22
 timeout /t 2 /nobreak >nul
 "%ADB%" -s %D% shell input keyevent 23
 timeout /t 4 /nobreak >nul
