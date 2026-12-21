@@ -119,6 +119,24 @@ public final class Store {
         return now;
     }
     public static List<Item> recs() { return sorted(obj(pfx("yvrec")), "ts", null); }
+    /** REC saves a catalogue entry (title, poster, source, playback id, date, category, runtime, own cassette name).
+     *  It never records or downloads video: playing it later streams from the original source again. */
+    public static boolean addRec(Item it, String cat) {
+        JSONObject o = obj(pfx("yvrec"));
+        if (o.has(it.key())) return false;                                  // no duplicate tapes
+        try { JSONObject j = it.toJson(); j.put("ts", System.currentTimeMillis()); j.put("cat", cat); o.put(it.key(), j); } catch (Exception ignored) { }
+        put(pfx("yvrec"), o);
+        return true;
+    }
+    public static void removeRec(Item it) { JSONObject o = obj(pfx("yvrec")); o.remove(it.key()); put(pfx("yvrec"), o); }
+    public static String recName(Item it) { JSONObject j = ro(pfx("yvrec")).optJSONObject(it.key()); return j == null ? "" : j.optString("nm"); }
+    public static long recTs(Item it) { JSONObject j = ro(pfx("yvrec")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("ts"); }
+    public static void renameRec(Item it, String nm) {
+        JSONObject o = obj(pfx("yvrec")); JSONObject j = o.optJSONObject(it.key());
+        if (j == null) return;
+        try { if (nm.isEmpty()) j.remove("nm"); else j.put("nm", nm); } catch (Exception ignored) { }
+        put(pfx("yvrec"), o);
+    }
 
     static List<Item> sorted(JSONObject o, String tsKey, String inner) {
         List<JSONObject> l = new ArrayList<>();

@@ -933,8 +933,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 break;
             }
             case "endless": play(endlessList(), 0); break;
-            case "yvonne": case "yvonne:1": case "yvonne:5":
-                v.yv.tab = a.endsWith(":5") ? 5 : 1; v.yv.show(); break;
+            case "yvonne": case "yvonne:0": case "yvonne:1": case "yvonne:2": case "yvonne:3": case "yvonne:4": case "yvonne:5":
+                v.yv.tab = v.yv.cur = a.length() > 7 ? a.charAt(7) - '0' : 0; v.yv.query = ""; v.yv.show(); break;
             case "brain_open": v.setTab(T_SET); load(T_SET); v.focusRow(T_SET, 0); break;
             case "search_all":
                 input("Søg i RetroVision", "Film, serie, kanal eller emne · tom = ryd søgning", homeQuery, val -> {
