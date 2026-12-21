@@ -50,7 +50,8 @@ public final class Img {
         final String url = Plex.fix(url0);
         final String key = maxW >= 960 ? url : url + "#" + maxW;
         Bitmap b = cache.get(key);
-        if (b != null) return b;
+        if (b != null) { Perf.imgHit++; return b; }
+        Perf.imgMiss++;
         if (failed.contains(url) || !pending.add(key)) return null;
         EX.execute(() -> {
             try {

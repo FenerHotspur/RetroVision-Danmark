@@ -26,12 +26,12 @@ final class Perf {
     }
 
     // 2.0: why does the menu redraw? counters since the last reset
-    static volatile long imgLoads, imgEvict, imgFail, invReq, invRun;
+    static volatile long imgLoads, imgEvict, imgFail, imgHit, imgMiss, invReq, invRun;
     static volatile boolean deep;   // /perf?deep: also record which code asked RetroView to redraw (costs a stack trace each)
     static final java.util.LinkedHashMap<String, int[]> why = new java.util.LinkedHashMap<>();
     /** 2.0: which code asked for the next frame (counted per frame while it is true) */
     static synchronized boolean why(String k, boolean on) { if (on) { int[] a = why.get(k); if (a == null) why.put(k, a = new int[1]); a[0]++; } return on; }
-    static synchronized void reset() { n = 0; frames = 0; sec.clear(); since = System.currentTimeMillis(); imgLoads = imgEvict = imgFail = invReq = invRun = 0; why.clear(); }
+    static synchronized void reset() { n = 0; frames = 0; sec.clear(); since = System.currentTimeMillis(); imgLoads = imgEvict = imgFail = imgHit = imgMiss = invReq = invRun = 0; why.clear(); }
 
     static synchronized String text() {
         int m = (int) Math.min(n, N);
@@ -47,8 +47,8 @@ final class Perf {
             long[] a = e.getValue();
             b.append(String.format(Locale.US, "  %-22s avg %6.2f ms · max %6.2f ms · %d gange\n", e.getKey(), a[0] / 1e6 / Math.max(1, a[1]), a[2] / 1e6, a[1]));
         }
-        b.append(String.format(Locale.US, "billeder: %d hentet · %d smidt ud af cachen · %d fejl · cache %d/%d KB · %d poster\n",
-                imgLoads, imgEvict, imgFail, Img.cache.size() / 1024, Img.cache.maxSize() / 1024, Img.cache.snapshot().size()));
+        b.append(String.format(Locale.US, "billeder: %d hentet · %d hit · %d miss · %d smidt ud af cachen · %d fejl · cache %d/%d KB · %d poster\n",
+                imgLoads, imgHit, imgMiss, imgEvict, imgFail, Img.cache.size() / 1024, Img.cache.maxSize() / 1024, Img.cache.snapshot().size()));
         b.append(String.format(Locale.US, "gentegn: %d billed-anmodninger · %d udført\n", invReq, invRun));
         b.append("næste billede bedt om af:");
         for (java.util.Map.Entry<String, int[]> e : why.entrySet()) b.append(" ").append(e.getKey()).append("=").append(e.getValue()[0]);
