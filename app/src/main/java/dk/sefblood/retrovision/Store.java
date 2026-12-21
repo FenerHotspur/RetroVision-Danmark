@@ -108,6 +108,17 @@ public final class Store {
         return now;
     }
     public static List<Item> favs() { return sorted(obj(pfx("fav")), "ts", null); }
+    // ---- 2.3 Yvonnes Video: 'Optaget til senere' (REC) — a bookmark shelf, nothing is recorded
+    public static boolean isRec(Item it) { return ro(pfx("yvrec")).has(it.key()); }
+    public static boolean toggleRec(Item it) {
+        JSONObject o = obj(pfx("yvrec"));
+        boolean now;
+        if (o.has(it.key())) { o.remove(it.key()); now = false; }
+        else { try { JSONObject j = it.toJson(); j.put("ts", System.currentTimeMillis()); o.put(it.key(), j); } catch (Exception ignored) { } now = true; }
+        put(pfx("yvrec"), o);
+        return now;
+    }
+    public static List<Item> recs() { return sorted(obj(pfx("yvrec")), "ts", null); }
 
     static List<Item> sorted(JSONObject o, String tsKey, String inner) {
         List<JSONObject> l = new ArrayList<>();

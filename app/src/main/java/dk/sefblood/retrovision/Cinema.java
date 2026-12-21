@@ -93,7 +93,10 @@ final class Cinema {
             nav(m, "Tilføjelser", RetroView.T_SET, "Tilføjelser");
             nav(m, "Indstillinger", RetroView.T_SET, "Kilder");
         }
-        for (Cat c : new Cat[]{d, w, l, m}) if (!c.subs.isEmpty()) out.add(c);
+        // 2.3: the owner asked for Yvonnes Video as its own category (the VHS boutique room)
+        Cat y = new Cat("Yvonnes Video", "library");
+        if (!kid) { act(y, "Butikken på Vesterbro", "yvonne"); act(y, "Min samling", "yvonne:1"); act(y, "Nyt på hylden", "yvonne:5"); }
+        for (Cat c : new Cat[]{d, w, l, y, m}) if (!c.subs.isEmpty()) out.add(c);
         return out;
     }
 

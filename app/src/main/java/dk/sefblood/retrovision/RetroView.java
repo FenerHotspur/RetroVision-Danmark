@@ -65,6 +65,7 @@ public class RetroView extends View {
     static final Locale DA = new Locale("da", "DK");
 
     final Host host;
+    final Yvonne yv = new Yvonne(this);   // 2.3 Yvonnes Video · Vesterbro
     @SuppressWarnings("unchecked")
     final List<Row>[] rows = new List[TABS.length];
     int tab = 0;
@@ -200,6 +201,7 @@ public class RetroView extends View {
         if (saver) { saver = false; invalidate(); return true; }
         if (rwItem != null) return true;
         focusAt = t0;
+        if (yv.open && ov == null && yv.key(code)) return true;
         if (ov != null) {
             switch (code) {
                 case KeyEvent.KEYCODE_DPAD_LEFT: ovFocus = Math.max(0, ovFocus - 1); break;
@@ -316,6 +318,13 @@ public class RetroView extends View {
 
     void drawAll(Canvas c) {
         long now = SystemClock.uptimeMillis();
+        if (yv.open && ov == null) {
+            c.save(); c.scale(getWidth() / (float) W, getHeight() / (float) H);
+            yv.draw(c);
+            if (toast != null && now < toastUntil) drawToast(c);
+            c.restore();
+            return;
+        }
         boolean anim = false;
         c.save();
         c.scale(getWidth() / (float) W, getHeight() / (float) H);

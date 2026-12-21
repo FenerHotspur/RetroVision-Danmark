@@ -308,7 +308,9 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override public void onTab(int tab) { if (!loaded[tab]) load(tab); }
 
     // ------------------------------------------------------------------ rows
-    void publish(int t) { v.setRows(t, new ArrayList<>(data[t])); renav(t); }
+    void publish(int t) { v.setRows(t, new ArrayList<>(data[t])); renav(t); if (v.yv.open) { v.yv.fill(); v.invalidate(); } }
+    /** 2.3: Yvonnes Video fills its shelves from these tabs. */
+    void ensureLoaded(int t) { if (!loaded[t] && v.isVisible(t)) load(t); }
 
     // 1.19: a sidebar jump to a row keeps its target while slower shelves above it are still loading
     int navT = -1, navSet = -1; String navKey = ""; long navUntil;
@@ -931,6 +933,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 break;
             }
             case "endless": play(endlessList(), 0); break;
+            case "yvonne": case "yvonne:1": case "yvonne:5":
+                v.yv.tab = a.endsWith(":5") ? 5 : 1; v.yv.show(); break;
             case "brain_open": v.setTab(T_SET); load(T_SET); v.focusRow(T_SET, 0); break;
             case "search_all":
                 input("Søg i RetroVision", "Film, serie, kanal eller emne · tom = ryd søgning", homeQuery, val -> {
@@ -1726,6 +1730,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                     } catch (Exception e) { Remote.log("plexplay fejl: " + e); }
                 });
                 break;
+            case "act":                                                    // 2.3: run a sidebar action (test scripts), e.g. yvonne
+                doAction(val.trim()); break;
             case "gfx":                                                    // 2.3: GPU bisect, test scripts only, not saved
                 try { RetroView.dbgOff = Integer.parseInt(val.trim()); v.cine.bakes.clear(); v.invalidate(); Remote.log("gfx off=" + RetroView.dbgOff); } catch (Exception ignored) { }
                 break;
