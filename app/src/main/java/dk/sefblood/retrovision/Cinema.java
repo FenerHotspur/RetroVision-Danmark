@@ -465,7 +465,7 @@ final class Cinema {
             dst.set(cx - r, by - r, cx + r, by + r);
             pill(c, dst, f, A);
             int fg = f ? (A << 24) | 0x15171C : (A << 24) | 0xFFFFFF;
-            if (i == 2) v.text(c, Store.isFav(it) ? "✓" : "+", cx, by + 12, bold, 36, fg, Paint.Align.CENTER);
+            if (i == 2) recIcon(c, cx, by, Store.isFav(it), f, A, now);
             else chevron(c, cx + 3, by, 11, fg);
             bx += 92;
         }
@@ -501,9 +501,42 @@ final class Cinema {
     void pill(Canvas c, RectF r, boolean f, int A) {
         float rad = r.height() / 2;
         bp.setShader(null);
-        if (f) { bp.setColor((A * 0x55 / 255) << 24); RectF sh = new RectF(r); sh.offset(0, 8); c.drawRoundRect(sh, rad, rad, bp); }
-        bp.setColor(f ? (A << 24) | 0xFFFFFF : (A * 0x8C / 255) << 24 | 0x23262D); c.drawRoundRect(r, rad, rad, bp);
+        if (f) {
+            bp.setColor((A * 0x55 / 255) << 24); RectF sh = new RectF(r); sh.offset(0, 8); c.drawRoundRect(sh, rad, rad, bp);
+            RectF g = new RectF(r); g.inset(-6, -6); bp.setColor((A * 0x40 / 255) << 24 | 0xE8B04A); c.drawRoundRect(g, rad + 6, rad + 6, bp);   // 2.3: amber halo
+        }
+        bp.setColor(f ? (A << 24) | 0xF7EBD2 : (A * 0x8C / 255) << 24 | 0x23262D); c.drawRoundRect(r, rad, rad, bp);
         if (!f) { bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(1.5f); bp.setColor((A * 0x40 / 255) << 24 | 0xFFFFFF); c.drawRoundRect(r, rad, rad, bp); bp.setStyle(Paint.Style.FILL); }
+    }
+
+    /** 2.3 RetroVision REC / save-to-cassette mark (vector, sharp at any size): a small VHS cassette with two reels
+     *  and the red record lamp. Not saved: hollow lamp ring. Saved: lit lamp. It never says it records video — it is a
+     *  bookmark ("Gem på kassette"); the lamp only breathes softly while this button has focus. */
+    void recIcon(Canvas c, float cx, float cy, boolean saved, boolean focus, int A, long now) {
+        int ink = focus ? (A << 24) | 0x15171C : (A << 24) | 0xFFFFFF;
+        float w = 34, h = 22, x = cx - w / 2, y = cy - h / 2 + 2;
+        bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(2.6f); bp.setColor(ink);
+        dst.set(x, y, x + w, y + h); c.drawRoundRect(dst, 4, 4, bp);
+        c.drawCircle(x + 10, y + h * 0.48f, 3.6f, bp); c.drawCircle(x + w - 10, y + h * 0.48f, 3.6f, bp);
+        c.drawLine(x + 7, y + h - 5, x + w - 7, y + h - 5, bp);
+        float lx = cx + w / 2 - 1, ly = y - 3, lr = 6.5f;
+        float pulse = focus ? 1f : 0.8f;     // static (no redraw loop on the Chromecast); brighter when focused
+        bp.setStyle(Paint.Style.FILL);
+        bp.setColor((A << 24) | (focus ? 0xF7EBD2 : 0x1A1412)); c.drawCircle(lx, ly, lr + 2.5f, bp);   // lamp bezel
+        if (saved) {
+            bp.setColor(((int) (A * 0x55 / 255 * pulse)) << 24 | 0xFF2A1E); c.drawCircle(lx, ly, lr + 5, bp);
+            bp.setColor((A << 24) | 0xE8261A); c.drawCircle(lx, ly, lr, bp);
+            bp.setColor((A * 0xCC / 255) << 24 | 0xFFB3A6); c.drawCircle(lx - 2, ly - 2, 1.8f, bp);       // glint
+        } else {
+            bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(2.4f); bp.setColor((A << 24) | 0xE8261A); c.drawCircle(lx, ly, lr - 1, bp);
+            bp.setStyle(Paint.Style.FILL);
+        }
+        if (focus) {                                                   // label under the button while focused
+            String lab = saved ? "GEMT PÅ KASSETTE" : "GEM PÅ KASSETTE";
+            v.tp.setLetterSpacing(0.12f);
+            v.text(c, lab, cx, cy + 68, bold, 18, (A * 0xE6 / 255) << 24 | 0xF3D9A0, Paint.Align.CENTER);
+            v.tp.setLetterSpacing(0f);
+        }
     }
 
     void infoGlyph(Canvas c, float cx, float cy, float r, int color) {

@@ -7,8 +7,8 @@ cd /d "%~dp0\.."
 findstr /c:"BUILD OK" test\build_log.txt >nul || (echo BUILD FAILED > test\gb_done.txt & exit /b 1)
 call "%~dp0_env.bat"
 cd /d "%~dp0\.."
-set CCIP=192.168.1.133
-"%ADB%" connect %CCIP%:37691 >nul 2>&1
+set CCIP=192.168.1.104
+"%ADB%" connect %CCIP%:39509 >nul 2>&1
 set D=
 for /f "tokens=1" %%D in ('call "%ADB%" devices ^| findstr /c:"%CCIP%" ^| findstr /e /c:"device"') do set D=%%D
 if not defined D (echo IKKE FUNDET > test\gb_done.txt & exit /b 1)

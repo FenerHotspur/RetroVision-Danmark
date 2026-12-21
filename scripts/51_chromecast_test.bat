@@ -8,8 +8,8 @@ cd /d "%~dp0\.."
 findstr /c:"BUILD OK" test\build_log.txt >nul || (echo BUILD FAILED > test\cc_done.txt & exit /b 1)
 call "%~dp0_env.bat"
 cd /d "%~dp0\.."
-set CCIP=192.168.1.133
-set CCPORT=37691
+set CCIP=192.168.1.104
+set CCPORT=39509
 "%ADB%" connect %CCIP%:%CCPORT% > test\cc_connect.txt 2>&1
 timeout /t 3 /nobreak >nul
 set D=
@@ -32,6 +32,11 @@ for %%P in (ro.product.manufacturer ro.product.model ro.product.device ro.produc
 "%ADB%" -s %D% shell am start -W -n %PK%/.MainActivity >> %I% 2>&1
 timeout /t 25 /nobreak >nul
 "%ADB%" -s %D% exec-out screencap -p > test\cc_g1_hjem.png
+"%ADB%" -s %D% shell input keyevent 22 22
+timeout /t 2 /nobreak >nul
+"%ADB%" -s %D% exec-out screencap -p > test\cc_g0_rec.png
+"%ADB%" -s %D% shell input keyevent 21 21
+timeout /t 1 /nobreak >nul
 "%ADB%" -s %D% shell input keyevent 20
 timeout /t 3 /nobreak >nul
 "%ADB%" -s %D% exec-out screencap -p > test\cc_g2_raekke.png
