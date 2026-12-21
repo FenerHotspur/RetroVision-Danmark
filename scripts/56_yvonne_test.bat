@@ -34,7 +34,7 @@ timeout /t 2 /nobreak >nul
 timeout /t 2 /nobreak >nul
 "%ADB%" -s %D% exec-out screencap -p > test\yv_4_gemt.png
 "%ADB%" -s %D% shell input keyevent 23
-"%ADB%" -s %D% shell input keyevent 19 22
+"%ADB%" -s %D% shell input keyevent 19 21 21 21 21
 timeout /t 2 /nobreak >nul
 "%ADB%" -s %D% shell input keyevent 23
 timeout /t 4 /nobreak >nul
