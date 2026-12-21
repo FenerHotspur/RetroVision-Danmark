@@ -27,9 +27,11 @@ import java.util.Set;
  * Drawn on the same canvas as the rest of the app; the static room (wall, glow, shelf boards) is made once.
  */
 final class Yvonne {
+    /** The shop's own line (Vesterbro description), shown when a title has no description of its own. */
+    static final String VESTERBRO = "Videobutikken på Vesterbrogade — lej, gem og se, som en fredag aften i 1989.";
     static final String[] TABS = {"Hjem", "Min samling", "Film", "Serier", "YouTube", "Nyt på hylden"};
     static final int ACC = 0xFF3CCBE0, REC = 0xFFE8261A, INK = 0xFFF3ECDD, SUB = 0xFFAFB8C2;
-    static final float W = 1920, H = 1080, CW = 148, CH = 204, GAP = 22, SHELF0 = 712, SHELF_H = 280;
+    static final float W = 1920, H = 1080, CW = 148, CH = 204, GAP = 22, SHELF0 = 700, SHELF_H = 300;
 
     final RetroView v;
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -220,7 +222,11 @@ final class Yvonne {
 
     void heroArea(Canvas c) {
         Item it = hero;
-        if (it == null) { text(c, "Yvonnes Video", 1060, 420, bold, 96, INK, Paint.Align.LEFT, 0); return; }
+        if (it == null) {
+            text(c, "Yvonnes Video", 1060, 400, bold, 96, INK, Paint.Align.LEFT, 0);
+            text(c, VESTERBRO, 1060, 470, med, 30, SUB, Paint.Align.LEFT, 0);
+            return;
+        }
         cassetteBox(c, it, 520, 150, 330, 470);
         float x = 1060;
         String t = RetroView.tidy(it.title).toUpperCase(RetroView.DA);
@@ -229,8 +235,8 @@ final class Yvonne {
         while (size > 56 && p.measureText(t) > 780) { size -= 4; p.setTextSize(size); }
         text(c, fit(t, 780, size, bold), x, 380, bold, size, INK, Paint.Align.LEFT, 0);
         text(c, fit(meta(it), 780, 34, med), x, 440, med, 34, SUB, Paint.Align.LEFT, 0);
-        String d = RetroView.tidy(it.desc.isEmpty() ? it.sub : it.desc);
-        if (d.isEmpty()) d = "Fra hylderne hos Yvonne på Vesterbro.";
+        String d = RetroView.tidy(it.desc);
+        if (d.isEmpty()) d = VESTERBRO;
         text(c, fit(d.replace('\n', ' '), 800, 30, med), x, 500, med, 30, 0xFFE2E6EA, Paint.Align.LEFT, 0);
         String[] labels = {"Afspil", Store.isFav(it) ? "Gemt på kassette" : "Gem på kassette", "REC"};
         float bx = x, by = 548;
