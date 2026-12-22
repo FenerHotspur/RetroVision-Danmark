@@ -20,6 +20,18 @@ in that order. No fashionable features. RetroVision stays recognisably RetroVisi
 | 6 | Series detail page (seasons/episodes) inside the existing categories | UX for Plex series | Medium |
 | 7 | Jellyfin source (when a server exists) · TMDB test with the owner's key | Completeness | Low |
 
+## Master mission 22.12.2026: prioritised remaining work
+| P | Item | Status |
+|---|---|---|
+| P1 | DK YouTube categories repeat the same channels | **Done.** `YtApi.pick` goes through Variety (simulation: 4 → 24 channels in 30 picks) |
+| P1 | Endless TV: changed channel by itself right after a pause | **Done.** The segment clock stops while paused |
+| P1 | Endless TV controls | **Done.** OK while the info bar is up = "bliv her" (auto change off, remembered); ◀ = previous programme |
+| P1 | Plex: artwork delay, request count, memory after playback (item 2 below) | **Done.** Disk cache for pictures, home shelves kept for 5 min, picture cache trimmed while the player is in front (Chromecast 255 MB before, 200 MB after playback) |
+| P1 | 60 fps shelf scrolling on the Chromecast (poster decode off the frame) | Open |
+| P2 | Cassette room: custom collections, filters | **Done** (Samling…, Vis: …) |
+| P3 | Information bar on home | **Done** (`Ticker.java`): Open-Meteo, DR Kultur, Good News Network; dated, hourly, cached, off in settings |
+| P4 | Ambient screensaver, five daily discoveries, evening shelf, Danish culture, "Se senere" by status, English, Plex search in the store, night check | **Done** |
+
 ## Toolchain plan
 - Stay on AGP 8.7.3 / Gradle 8.14.3 / SDK 34 while they build and install fine.
 - AGP 9.x: failed CI on 2026-12-16 (Dependabot PR #6). Upgrade AGP + Gradle together on a branch when targetSdk 35+

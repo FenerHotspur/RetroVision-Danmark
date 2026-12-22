@@ -21,6 +21,20 @@ public final class Store {
     public static void init(Context c) { if (sp == null) sp = c.getApplicationContext().getSharedPreferences("rv", 0); }
 
     static JSONObject obj(String k) { try { return new JSONObject(sp.getString(k, "{}")); } catch (Exception e) { return new JSONObject(); } }
+    /** 2.2: read-only parse cache for checks made per card per frame (favourite, resume bar, rental).
+     *  Profiled on the Thomson TV: re-parsing these JSON strings 3× per card cost ~4 ms a card, ~53 ms a frame.
+     *  SharedPreferences hands back the same String until the value changes, so a reference check is enough.
+     *  Never give these objects to code that changes them. */
+    static final java.util.HashMap<String, Object[]> RO = new java.util.HashMap<>();
+    static synchronized JSONObject ro(String k) {
+        String raw = sp.getString(k, "{}");
+        Object[] c = RO.get(k);
+        if (c != null && c[0] == raw) return (JSONObject) c[1];
+        JSONObject o;
+        try { o = new JSONObject(raw); } catch (Exception e) { o = new JSONObject(); }
+        RO.put(k, new Object[]{raw, o});
+        return o;
+    }
     static JSONArray arr(String k) { try { return new JSONArray(sp.getString(k, "[]")); } catch (Exception e) { return new JSONArray(); } }
     static void put(String k, Object v) { sp.edit().putString(k, v.toString()).apply(); }
     static String s(String k, String d) { return sp.getString(k, d); }
@@ -84,7 +98,7 @@ public final class Store {
     }
 
     // ---- favourites
-    public static boolean isFav(Item it) { return obj(pfx("fav")).has(it.key()); }
+    public static boolean isFav(Item it) { return ro(pfx("fav")).has(it.key()); }
     public static boolean toggleFav(Item it) {
         JSONObject o = obj(pfx("fav"));
         boolean now;
@@ -94,6 +108,50 @@ public final class Store {
         return now;
     }
     public static List<Item> favs() { return sorted(obj(pfx("fav")), "ts", null); }
+    // ---- 2.3 Yvonnes Video: 'Optaget til senere' (REC) — a bookmark shelf, nothing is recorded
+    public static boolean isRec(Item it) { return ro(pfx("yvrec")).has(it.key()); }
+    public static boolean toggleRec(Item it) {
+        JSONObject o = obj(pfx("yvrec"));
+        boolean now;
+        if (o.has(it.key())) { o.remove(it.key()); now = false; }
+        else { try { JSONObject j = it.toJson(); j.put("ts", System.currentTimeMillis()); o.put(it.key(), j); } catch (Exception ignored) { } now = true; }
+        put(pfx("yvrec"), o);
+        return now;
+    }
+    public static List<Item> recs() { return sorted(obj(pfx("yvrec")), "ts", null); }
+    /** REC saves a catalogue entry (title, poster, source, playback id, date, category, runtime, own cassette name).
+     *  It never records or downloads video: playing it later streams from the original source again. */
+    public static boolean addRec(Item it, String cat) {
+        JSONObject o = obj(pfx("yvrec"));
+        if (o.has(it.key())) return false;                                  // no duplicate tapes
+        try { JSONObject j = it.toJson(); j.put("ts", System.currentTimeMillis()); j.put("cat", cat); o.put(it.key(), j); } catch (Exception ignored) { }
+        put(pfx("yvrec"), o);
+        return true;
+    }
+    // 2.3: the user's own tape collections: name → {item key → item + ts}. An empty collection disappears.
+    public static List<String> cols() { List<String> l = new ArrayList<>(); for (Iterator<String> k = ro(pfx("yvcol")).keys(); k.hasNext(); ) l.add(k.next()); java.util.Collections.sort(l, String::compareToIgnoreCase); return l; }
+    public static List<Item> colItems(String n) { JSONObject j = obj(pfx("yvcol")).optJSONObject(n); return j == null ? new ArrayList<>() : sorted(j, "ts", null); }
+    public static boolean inCol(String n, Item it) { JSONObject j = ro(pfx("yvcol")).optJSONObject(n); return j != null && j.has(it.key()); }
+    public static boolean toggleCol(String n, Item it) {
+        JSONObject o = obj(pfx("yvcol")), j = o.optJSONObject(n);
+        boolean on = false;
+        try {
+            if (j == null) o.put(n, j = new JSONObject());
+            if (j.has(it.key())) { j.remove(it.key()); if (j.length() == 0) o.remove(n); }
+            else { j.put(it.key(), it.toJson().put("ts", System.currentTimeMillis())); on = true; }
+        } catch (Exception ignored) { }
+        put(pfx("yvcol"), o);
+        return on;
+    }
+    public static void removeRec(Item it) { JSONObject o = obj(pfx("yvrec")); o.remove(it.key()); put(pfx("yvrec"), o); }
+    public static String recName(Item it) { JSONObject j = ro(pfx("yvrec")).optJSONObject(it.key()); return j == null ? "" : j.optString("nm"); }
+    public static long recTs(Item it) { JSONObject j = ro(pfx("yvrec")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("ts"); }
+    public static void renameRec(Item it, String nm) {
+        JSONObject o = obj(pfx("yvrec")); JSONObject j = o.optJSONObject(it.key());
+        if (j == null) return;
+        try { if (nm.isEmpty()) j.remove("nm"); else j.put("nm", nm); } catch (Exception ignored) { }
+        put(pfx("yvrec"), o);
+    }
 
     static List<Item> sorted(JSONObject o, String tsKey, String inner) {
         List<JSONObject> l = new ArrayList<>();
@@ -115,8 +173,8 @@ public final class Store {
         }
         put(pfx("res"), o);
     }
-    public static long resumePos(Item it) { JSONObject j = obj(pfx("res")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("p"); }
-    public static long resumeDur(Item it) { JSONObject j = obj(pfx("res")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("d"); }
+    public static long resumePos(Item it) { JSONObject j = ro(pfx("res")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("p"); }
+    public static long resumeDur(Item it) { JSONObject j = ro(pfx("res")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("d"); }
     public static void clearResume(Item it) { JSONObject o = obj(pfx("res")); o.remove(it.key()); put(pfx("res"), o); }
     public static void clearAllResume() { put(pfx("res"), "{}"); }
     public static List<Item> resumeList() { return sorted(obj(pfx("res")), "t", "it"); }
@@ -129,7 +187,7 @@ public final class Store {
         put(pfx("rent"), o);
     }
     public static long rentLeft(Item it) {
-        JSONObject j = obj(pfx("rent")).optJSONObject(it.key());
+        JSONObject j = ro(pfx("rent")).optJSONObject(it.key());
         return j == null ? 0 : Math.max(0, j.optLong("exp") - System.currentTimeMillis());
     }
     public static void returnTape(Item it) { JSONObject o = obj(pfx("rent")); o.remove(it.key()); put(pfx("rent"), o); }

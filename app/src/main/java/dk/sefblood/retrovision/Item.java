@@ -10,6 +10,7 @@ public class Item {
     public String plexType = "", partKey = "", tvg = "";
     public long offset, duration;
     /** 1.20, memory only: spine-bitmap cache key and a once-a-second rental check (never saved). */
+    String lowText; int year = -1;   // 2.3: search text and year, worked out once (Yvonnes Video sorts ~1000 titles into shelves)
     String spineKey; long rentChk; boolean rentOn; int keyTint;
     public int num;
     public boolean vhs;

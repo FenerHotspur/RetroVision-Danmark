@@ -79,6 +79,7 @@ final class Cinema {
         nav(w, "Dokumentar", RetroView.T_DOC, "");
         Cat l = new Cat("Mit bibliotek", "library");
         if (v.isVisible(RetroView.T_FILM)) { if (Plex.configured()) nav(l, "Plex-bibliotek", RetroView.T_FILM, "Plex"); else act(l, "Plex-bibliotek", "plex_login"); }
+        if (!kid) act(l, "Yvonnes Video", "yvonne");          // 2.3: the VHS boutique room (Vesterbro)
         nav(l, "VHS-butik", RetroView.T_VHS, "");
         nav(l, "Ønskeliste", RetroView.T_FAV, "");
         nav(l, "Fortsæt med at se", RetroView.T_NOW, "Fortsæt");
@@ -235,14 +236,24 @@ final class Cinema {
         if (heroFocus && !v.inTabs && now - v.lastInput > 9000 && now - featAt > 9000) { featIdx++; featAt = now; }   // gentle carousel
         Item it = heroItem();
         long t = System.nanoTime();
+        dimE = e;
         anim |= Perf.why("c-baggrund", drawBackdrop(c, it, now, W, H));
         t = v.sect("baggrund", t);
 
         // readable text: dark from the left and from the bottom
-        bp.setShader(new LinearGradient(0, 0, W * 0.66f, 0, 0xE6050608, 0x00050608, Shader.TileMode.CLAMP)); c.drawRect(0, 0, W, H, bp);
-        bp.setShader(new LinearGradient(0, H * 0.5f, 0, H, 0x00050608, 0xF2050608, Shader.TileMode.CLAMP)); c.drawRect(0, 0, W, H, bp);
-        bp.setShader(null);
-        if (e > 0) { bp.setColor(((int) (0xC0 * e) << 24) | 0x050608); c.drawRect(0, 0, W, H, bp); }
+        // 2.2 "Sinema gecesi": warm cinema dark from the left and bottom, a soft top vignette; shaders made once
+        if (!baked) {                                  // 2.2: normally baked into the backdrop picture (see bake)
+            if (scrimL == null) {
+                scrimL = new LinearGradient(0, 0, W * 0.66f, 0, 0xEB0A0706, 0x000A0706, Shader.TileMode.CLAMP);
+                scrimB = new LinearGradient(0, H * 0.48f, 0, H, 0x000A0706, 0xF50A0706, Shader.TileMode.CLAMP);
+                scrimT = new LinearGradient(0, 0, 0, H * 0.2f, 0x990A0706, 0x000A0706, Shader.TileMode.CLAMP);
+            }
+            bp.setShader(scrimL); c.drawRect(0, 0, W * 0.66f, H, bp);
+            bp.setShader(scrimB); c.drawRect(0, H * 0.48f, W, H, bp);
+            bp.setShader(scrimT); c.drawRect(0, 0, W, H * 0.2f, bp);
+            bp.setShader(null);
+        }
+        if (e > 0 && !dimDone) { bp.setColor(((int) (0xC0 * e) << 24) | 0x0A0706); c.drawRect(0, 0, W, H, bp); }
 
         if (e < 1) drawInfo(c, it, 1 - e, now);
 
@@ -263,13 +274,100 @@ final class Cinema {
     }
 
     long tickAt;
+    static final int XFADE = 450;   // 220 ms was tried on the Chromecast: janky 7.5 -> 10.3 %, no gain, reverted
+    boolean baked, dimDone;
+    float dimE;
+    int dimA = -1;
+    android.graphics.ColorFilter dimF;
+    volatile boolean baking;
+    final java.util.LinkedHashMap<Bitmap, Bitmap> bakes = new java.util.LinkedHashMap<>();
+    boolean bakedScan;
+    final java.util.Set<Bitmap> bakeFail = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    static final java.util.concurrent.ExecutorService BAKER = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** The backdrop of one hero picture with CRT lines and scrims drawn in, made off the main thread; null until ready. */
+    Bitmap bake(Bitmap raw, boolean scanOn, float W, float H) {
+        if (scanOn != bakedScan) { bakes.clear(); bakedScan = scanOn; }
+        Bitmap b = bakes.get(raw);
+        if (b != null || baking || bakeFail.contains(raw)) return b;
+        baking = true;
+        final Paint scanP = scanOn ? new Paint(v.scan) : null;
+        BAKER.execute(() -> {
+            Bitmap out = null;
+            try {
+                out = Bitmap.createBitmap((int) W, (int) H, Bitmap.Config.ARGB_8888);
+                Canvas k = new Canvas(out);
+                k.drawColor(0xFF0A0706);
+                Paint q = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                float ar = raw.getWidth() / (float) raw.getHeight();
+                if (ar >= 1.2f) fillTo(k, raw, 0, 0, W, H, q);
+                else {
+                    q.setAlpha(70); fillTo(k, raw, 0, 0, W, H, q); q.setAlpha(255);
+                    float ph = H, pw = ph * ar, x = W - pw - 40;
+                    k.drawBitmap(raw, null, new RectF(x, 0, x + pw, ph), q);
+                    q.setShader(new LinearGradient(x, 0, x + pw * 0.35f, 0, 0xFF050608, 0x00050608, Shader.TileMode.CLAMP));
+                    k.drawRect(x - 1, 0, x + pw * 0.35f, ph, q); q.setShader(null);
+                }
+                if (scanP != null) k.drawRect(0, 0, W, H, scanP);
+                q.setShader(new LinearGradient(0, 0, W * 0.66f, 0, 0xEB0A0706, 0x000A0706, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W * 0.66f, H, q);
+                q.setShader(new LinearGradient(0, H * 0.48f, 0, H, 0x000A0706, 0xF50A0706, Shader.TileMode.CLAMP)); k.drawRect(0, H * 0.48f, W, H, q);
+                q.setShader(new LinearGradient(0, 0, 0, H * 0.2f, 0x990A0706, 0x000A0706, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, H * 0.2f, q);
+            } catch (Throwable e) { out = null; }
+            final Bitmap fo = out;
+            v.post(() -> {
+                baking = false;
+                if (fo == null) bakeFail.add(raw);
+                if (fo != null) { bakes.put(raw, fo); while (bakes.size() > 2) bakes.remove(bakes.keySet().iterator().next()); }
+                v.invalidate();
+            });
+        });
+        return null;
+    }
+
+    static void fillTo(Canvas k, Bitmap b, float x, float y, float w, float h, Paint q) {
+        float s = Math.max(w / b.getWidth(), h / b.getHeight());
+        float sw = w / s, sh = h / s;
+        int sx = (int) ((b.getWidth() - sw) / 2), sy = (int) Math.max(0, (b.getHeight() - sh) * 0.3f);
+        k.drawBitmap(b, new Rect(sx, sy, (int) (sx + sw), (int) (sy + sh)), new RectF(x, y, x + w, y + h), q);
+    }
+    Shader scrimL, scrimB, scrimT;
 
     boolean drawBackdrop(Canvas c, Item it, long now, float W, float H) {
         String url = it == null ? "" : !it.art.isEmpty() ? it.art : it.img;
         Bitmap b = url.isEmpty() ? null : Img.get(url, v);
-        if (!url.isEmpty() && !url.equals(heroUrl) && b != null) { prevBmp = heroBmp; heroBmp = b; heroUrl = url; heroAt = now; }
-        c.drawColor(0xFF050608);
-        float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / 450f);
+        dimDone = false;
+        if (!url.isEmpty() && !url.equals(heroUrl) && b != null) {
+            prevBmp = heroBmp; heroBmp = b; heroUrl = url;
+            // 2.3 (Chromecast GPU bisect: the backdrop crossfade was the largest single cost, GPU p90 25 → 17 ms
+            // without it). Behind the rows the picture is 75 % dimmed, so there it changes at once; the full
+            // crossfade (220 ms since 2.3: half the two-picture GPU frames on the Chromecast) stays on the hero screen, where it is seen.
+            heroAt = dimE >= 1f ? now - XFADE : now;
+        }
+        float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / (float) XFADE);
+        // 2.2 Chromecast profile: the GPU (Mali-G31) was the limit, not the CPU — every frame filled the screen
+        // 5–6 times (clear, picture, CRT lines, three scrims). The same layers are now drawn once into one picture
+        // per hero (background thread) and each frame draws only that picture. Same pixels; live path until ready.
+        boolean scanOn = v.crt && !Q.lite() && (RetroView.dbgOff & 8) == 0;
+        if ((RetroView.dbgOff & 16) != 0) { c.drawColor(0xFF0A0706); baked = false; return false; }
+        Bitmap ch = heroBmp == null ? null : bake(heroBmp, scanOn, W, H);
+        Bitmap cp = prevBmp == null || a >= 1 ? null : bake(prevBmp, scanOn, W, H);
+        baked = ch != null && (prevBmp == null || a >= 1 || cp != null);
+        if (baked) {
+            dst.set(0, 0, W, H); bp.setShader(null);
+            // 2.2: the rows' dimming (0xC0 of cinema black over everything) as a colour filter on the same draw:
+            // src*(1-α) + black*α — identical result, one full-screen fill instead of two (Chromecast GPU)
+            dimDone = dimE > 0 && cp == null && a >= 1;
+            if (dimDone) {
+                int ai = (int) (0xC0 * dimE), m = 255 - ai;
+                if (ai != dimA) { dimA = ai; dimF = new android.graphics.LightingColorFilter(0xFF000000 | m << 16 | m << 8 | m, 0xFF000000 | (10 * ai / 255) << 16 | (7 * ai / 255) << 8 | (6 * ai / 255)); }
+                bp.setColorFilter(dimF);
+            }
+            if (cp != null) { bp.setAlpha(255); c.drawBitmap(cp, null, dst, bp); }
+            bp.setAlpha((int) (255 * a)); c.drawBitmap(ch, null, dst, bp); bp.setAlpha(255);
+            bp.setColorFilter(null);
+            return a < 1;                       // 2.3: no redraw loop while a bake runs; its finish calls invalidate()
+        }
+        c.drawColor(0xFF0A0706);
         if (prevBmp != null && a < 1) cover(c, prevBmp, 255, W, H);
         if (heroBmp != null) cover(c, heroBmp, (int) (255 * a), W, H);
         else if (v.bg != null) c.drawBitmap(v.bg, null, new RectF(0, 0, W, H), null);
@@ -349,7 +447,7 @@ final class Cinema {
         // buttons (1.18): Play · More info · Watchlist · Next. Focused = white, the rest dark glass, like the big boxes.
         boolean on = heroFocus && !v.inTabs;
         float by = 670, bx = x;
-        String[] pills = {playLabel(it), "Mere info"};
+        String[] pills = {L.t(playLabel(it)), L.t("Mere info")};
         for (int i = 0; i < 2; i++) {
             boolean f = on && heroBtn == i;
             v.tp.setTypeface(med); v.tp.setTextSize(30);
@@ -368,7 +466,7 @@ final class Cinema {
             dst.set(cx - r, by - r, cx + r, by + r);
             pill(c, dst, f, A);
             int fg = f ? (A << 24) | 0x15171C : (A << 24) | 0xFFFFFF;
-            if (i == 2) v.text(c, Store.isFav(it) ? "✓" : "+", cx, by + 12, bold, 36, fg, Paint.Align.CENTER);
+            if (i == 2) recIcon(c, cx, by, Store.isFav(it), f, A, now);
             else chevron(c, cx + 3, by, 11, fg);
             bx += 92;
         }
@@ -395,7 +493,7 @@ final class Cinema {
     }
 
     void shadowText(Canvas c, String s, float x, float y, Typeface tf, float size, int A) {
-        v.tp.setShadowLayer(18, 0, 4, (A * 0x99 / 255) << 24);
+        if ((RetroView.dbgOff & 32) == 0) v.tp.setShadowLayer(18, 0, 4, (A * 0x99 / 255) << 24);
         v.text(c, s, x, y, tf, size, (A << 24) | 0xFFFFFF, Paint.Align.LEFT);
         v.tp.clearShadowLayer();
     }
@@ -404,9 +502,42 @@ final class Cinema {
     void pill(Canvas c, RectF r, boolean f, int A) {
         float rad = r.height() / 2;
         bp.setShader(null);
-        if (f) { bp.setColor((A * 0x55 / 255) << 24); RectF sh = new RectF(r); sh.offset(0, 8); c.drawRoundRect(sh, rad, rad, bp); }
-        bp.setColor(f ? (A << 24) | 0xFFFFFF : (A * 0x8C / 255) << 24 | 0x23262D); c.drawRoundRect(r, rad, rad, bp);
+        if (f) {
+            bp.setColor((A * 0x55 / 255) << 24); RectF sh = new RectF(r); sh.offset(0, 8); c.drawRoundRect(sh, rad, rad, bp);
+            RectF g = new RectF(r); g.inset(-6, -6); bp.setColor((A * 0x40 / 255) << 24 | 0xE8B04A); c.drawRoundRect(g, rad + 6, rad + 6, bp);   // 2.3: amber halo
+        }
+        bp.setColor(f ? (A << 24) | 0xF7EBD2 : (A * 0x8C / 255) << 24 | 0x23262D); c.drawRoundRect(r, rad, rad, bp);
         if (!f) { bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(1.5f); bp.setColor((A * 0x40 / 255) << 24 | 0xFFFFFF); c.drawRoundRect(r, rad, rad, bp); bp.setStyle(Paint.Style.FILL); }
+    }
+
+    /** 2.3 RetroVision REC / save-to-cassette mark (vector, sharp at any size): a small VHS cassette with two reels
+     *  and the red record lamp. Not saved: hollow lamp ring. Saved: lit lamp. It never says it records video — it is a
+     *  bookmark ("Gem på kassette"); the lamp only breathes softly while this button has focus. */
+    void recIcon(Canvas c, float cx, float cy, boolean saved, boolean focus, int A, long now) {
+        int ink = focus ? (A << 24) | 0x15171C : (A << 24) | 0xFFFFFF;
+        float w = 34, h = 22, x = cx - w / 2, y = cy - h / 2 + 2;
+        bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(2.6f); bp.setColor(ink);
+        dst.set(x, y, x + w, y + h); c.drawRoundRect(dst, 4, 4, bp);
+        c.drawCircle(x + 10, y + h * 0.48f, 3.6f, bp); c.drawCircle(x + w - 10, y + h * 0.48f, 3.6f, bp);
+        c.drawLine(x + 7, y + h - 5, x + w - 7, y + h - 5, bp);
+        float lx = cx + w / 2 - 1, ly = y - 3, lr = 6.5f;
+        float pulse = focus ? 1f : 0.8f;     // static (no redraw loop on the Chromecast); brighter when focused
+        bp.setStyle(Paint.Style.FILL);
+        bp.setColor((A << 24) | (focus ? 0xF7EBD2 : 0x1A1412)); c.drawCircle(lx, ly, lr + 2.5f, bp);   // lamp bezel
+        if (saved) {
+            bp.setColor(((int) (A * 0x55 / 255 * pulse)) << 24 | 0xFF2A1E); c.drawCircle(lx, ly, lr + 5, bp);
+            bp.setColor((A << 24) | 0xE8261A); c.drawCircle(lx, ly, lr, bp);
+            bp.setColor((A * 0xCC / 255) << 24 | 0xFFB3A6); c.drawCircle(lx - 2, ly - 2, 1.8f, bp);       // glint
+        } else {
+            bp.setStyle(Paint.Style.STROKE); bp.setStrokeWidth(2.4f); bp.setColor((A << 24) | 0xE8261A); c.drawCircle(lx, ly, lr - 1, bp);
+            bp.setStyle(Paint.Style.FILL);
+        }
+        if (focus) {                                                   // label under the button while focused
+            String lab = saved ? "GEMT PÅ KASSETTE" : "GEM PÅ KASSETTE";
+            v.tp.setLetterSpacing(0.12f);
+            v.text(c, lab, cx, cy + 68, bold, 18, (A * 0xE6 / 255) << 24 | 0xF3D9A0, Paint.Align.CENTER);
+            v.tp.setLetterSpacing(0f);
+        }
     }
 
     void infoGlyph(Canvas c, float cx, float cy, float r, int color) {

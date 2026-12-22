@@ -1,5 +1,45 @@
 # Changelog — RetroVision Danmark
 
+## 2.3.0 — 2026-12-22 · Yvonnes Video, cinema look, faster (tested on the Chromecast)
+Includes everything from the unreleased 2.2 work (amber cinema design, fewer dropped frames on the home screen).
+
+### Yvonnes Video store (ai/claude/design-2.2)
+- Yvonnes Video moved into Mit bibliotek. Real shelves for every tab, recommendations, search, the cassette room (REC catalogue tapes with rename, sort and remove, duplicate guard, kept after restart), REC animation, filled boards, perf fix (label cache). See YVONNES_VIDEO_STORE_FINAL_REPORT.md.
+
+### YouTube variety + Endless TV controls
+- DK YouTube categories: picks now go through Variety (channel first, channel cooldown, title history, exploration).
+  The old pick was a random one of the top 20, which meant the same few big channels.
+- Endless TV:
+  - Pausing no longer eats the programme. Before, the auto change fired right after resuming.
+  - OK while the info bar is up toggles "bliv her" (automatic change off, remembered).
+  - ◀ goes back to the previous programme, where you left it; pressing it again goes back and forth.
+  - The info bar shows the controls and the hold state.
+- tests/VarietyTest: DK YouTube ranking simulation (same channel within 3 picks 384 → 0, channels in 30 picks 4 → 24).
+
+### twelve extras (22.12.2026)
+- Pictures: 60 MB disk cache, failed covers retried after a minute (before: gone until restart), smaller memory use while the player is open.
+- Home: shelves are kept when returning from the player instead of being emptied and fetched again. New shelves: Dagens 5 opdagelser, I aften (19-04), Dansk kultur.
+- Information bar at the top of Hjem (weather with measuring time, DR Kultur, Good News Network, each with source and date). Own small view, so the big screen is not redrawn. Off in settings.
+- Yvonnes Video: the big VHS box stands upright (it had four uneven corners). Own collections, filter, search in the whole Plex library, place kept when shelves update.
+- Se senere: favourites and REC tapes sorted by ikke startet / i gang / åbnet før.
+- Ambient screensaver from Plex artwork (only titles with a rating, none rated for adults); the old one is the fallback.
+- English for menu, shelves and buttons (`L.java`); longer texts are still Danish.
+- Natkontrol (`NightJob`): once a night all sources are tried; report under AI-kontrolrum. Live channels that fail twice rest and come back by themselves.
+
+### Yvonnes Video: living background, seasons (22.12.2026)
+- The wall takes the picture of the selected tape (soft, dark, 0.5 s fade) when the focus rests for 260 ms.
+- Series open season shelves inside the store. Before, "Afspil" on a series added the episodes to the hidden home screen, so nothing seemed to happen.
+- Back goes one step at a time: buttons, shelf, series, header.
+- Empty boards get rental cases.
+- Smoother: box texts are worked out once per tape and cut in one measuring pass (was up to 127 ms), new rows are collected into one refill while the focus rests (was ~86 ms each).
+
+### Web version (GitHub Pages) for PC, tablet and phone
+- Same look as the TV app: cinema home with side menu, information bar (weather and what RetroVision sends now), Yvonnes Video with tapes, seasons, REC cards, collections, filter, search and living background, Se senere, daily and evening picks, English.
+- Keyboard, mouse and touch. The page fills tablets and phones instead of leaving black bars. "Biograf-layout: FRA" gives the classic look.
+- Not on the web, because a browser can't: Danish YouTube shelves and Endless TV with YouTube, DR/Good News lines in the bar, the night check. Live channels that only send http or block browsers don't play. The lists live in each browser and are not shared with the TV.
+
+Verified: regression 20 all passed on the Chromecast (2.3.0 / versionCode 30, installed as an update, data kept), APK SHA-256 4fae805f...c9fb7dfa, certificate bbecf482...7115f431. Web: tests/web_test.js in Chrome with test data. Not tested on the Thomson TV.
+
 ## 2.1.0 — 2026-12-17 · variety, sound and Plex transcode fixes (tested on both devices)
 - **Endless TV variety** (`Variety.java`, new history key `ehistg`): picks a channel first, then a title; a channel
   rests for min(12, channels/2) picks; 20 % exploration toward the least-shown channels. Simulation (30 channels,

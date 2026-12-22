@@ -65,6 +65,7 @@ public class RetroView extends View {
     static final Locale DA = new Locale("da", "DK");
 
     final Host host;
+    final Yvonne yv = new Yvonne(this);   // 2.3 Yvonnes Video · Vesterbro
     @SuppressWarnings("unchecked")
     final List<Row>[] rows = new List[TABS.length];
     int tab = 0;
@@ -200,6 +201,7 @@ public class RetroView extends View {
         if (saver) { saver = false; invalidate(); return true; }
         if (rwItem != null) return true;
         focusAt = t0;
+        if (yv.open && ov == null && yv.key(code)) return true;
         if (ov != null) {
             switch (code) {
                 case KeyEvent.KEYCODE_DPAD_LEFT: ovFocus = Math.max(0, ovFocus - 1); break;
@@ -316,6 +318,13 @@ public class RetroView extends View {
 
     void drawAll(Canvas c) {
         long now = SystemClock.uptimeMillis();
+        if (yv.open && ov == null) {
+            c.save(); c.scale(getWidth() / (float) W, getHeight() / (float) H);
+            yv.draw(c);
+            if (toast != null && now < toastUntil) drawToast(c);
+            c.restore();
+            return;
+        }
         boolean anim = false;
         c.save();
         c.scale(getWidth() / (float) W, getHeight() / (float) H);
@@ -329,12 +338,15 @@ public class RetroView extends View {
             if (android.os.Build.VERSION.SDK_INT >= 26) c.clipOutPath(hole); else c.clipPath(hole, android.graphics.Region.Op.DIFFERENCE);
         }
         rf.set(0, 0, W, H);
-        if (bg != null) c.drawBitmap(bg, null, rf, null); else { p.setShader(null); p.setColor(BG); c.drawRect(rf, p); }
+        // 2.2: in the cinema look the backdrop covers the whole screen, so this layer was a wasted full-screen fill
+        if (cinema && !pv && !saver) { /* Cinema.drawBackdrop paints every pixel */ }
+        else if (bg != null) c.drawBitmap(bg, null, rf, null); else { p.setShader(null); p.setColor(BG); c.drawRect(rf, p); }
         if (pv) c.restore();
         if (fNow != lastFocus) { lastFocus = fNow; final Item ff = fNow; post(() -> host.onFocusChange(ff)); }
-        if (!saver && ov == null && rwItem == null && now - lastInput > SAVER_MS) saver = true;
+        if (!saver && ov == null && rwItem == null && now - lastInput > SAVER_MS) { saver = true; saverAt = now; ambient(); }
         if (saver) {
             palette(true);
+            if (!amb.isEmpty()) { long d = drawAmbient(c, now); palette(false); c.restore(); postInvalidateDelayed(d); return; }
             drawSaver(c, now);
             palette(false);
             c.restore();
@@ -376,12 +388,20 @@ public class RetroView extends View {
     }
 
     void text(Canvas c, String s, float x, float y, Typeface tf, float size, int color, Paint.Align a) {
+        s = L.t(s);
         tp.setTypeface(tf); tp.setTextSize(size); tp.setColor(color); tp.setTextAlign(a); tp.setShader(null);
         c.drawText(s, x, y, tp);
     }
 
     /** Display text without stray separators — see {@link Txt#tidy}. */
-    static String tidy(String s) { return Txt.tidy(s); }
+    static final java.util.HashMap<String, String> TIDY = new java.util.HashMap<>();
+    /** 2.2: memoised (regex per card per frame showed up in the Thomson profile); main thread only. */
+    static String tidy(String s) {
+        if (s == null || s.isEmpty()) return "";
+        String t = TIDY.get(s);
+        if (t == null) { if (TIDY.size() > 2000) TIDY.clear(); t = Txt.tidy(s); TIDY.put(s, t); }
+        return t;
+    }
 
 
     String ell(String s, float w) {
@@ -510,6 +530,8 @@ public class RetroView extends View {
             c.drawRoundRect(rf, r, r, p); p.setShader(null);
             if (b != null) centerCrop(b, x + w * 0.2f, y + h * 0.18f, w * 0.6f, h * 0.6f, 0, true);
             else text(c, initials(it.title), x + w / 2, y + h / 2 + (hero ? 40 : 18), serif, hero ? 120 : 52, 0xFF5D6B82, Paint.Align.CENTER);
+        } else if (b != null && (dbgOff & 64) != 0) {
+            p.setShader(null); p.setColor(0xFF303030); rf.set(x, y, x + w, y + h); c.drawRoundRect(rf, r, r, p);
         } else if (b != null) {
             centerCrop(b, x, y, w, h, r, false);
         } else if (it != null && ("action".equals(it.kind) || "msg".equals(it.kind))) {
@@ -525,8 +547,28 @@ public class RetroView extends View {
                 float ty = y + h / 2 - (ls.size() - 1) * (hero ? 24 : 14) + 8;
                 for (String s : ls) { text(c, s, x + w / 2, ty, condB, hero ? 40 : 23, TXT, Paint.Align.CENTER); ty += hero ? 48 : 28; }
             }
+        } else if (cinema && !hero) {
+            slate(c, it, x, y, w, h, r);
         } else {
             testCard(c, x, y, w, h, r);
+        }
+    }
+
+    /** 2.2: a card without (or still loading) art in the cinema look: a dark warm "film slate" with the title and a
+     *  thin test-card strip at the bottom — the RetroView signature, without a wall of colour bars in a row. */
+    void slate(Canvas c, Item it, float x, float y, float w, float h, float r) {
+        rf.set(x, y, x + w, y + h);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF17120F); c.drawRoundRect(rf, r, r, p);
+        p.setColor(0xFF221A15); rf.set(x, y, x + w, y + h * 0.55f); c.drawRoundRect(rf, r, r, p); c.drawRect(x, y + r, x + w, y + h * 0.55f, p);
+        float sh = Math.max(5, h * 0.035f), bw = (w - 2 * r) / 7f, sy = y + h - sh - r * 0.6f;
+        for (int i = 0; i < 7; i++) { p.setColor(BARS[i] & 0xB3FFFFFF); c.drawRect(x + r + i * bw, sy, x + r + (i + 1) * bw, sy + sh, p); }
+        String t = it == null ? "" : tidy(it.title);
+        if (!t.isEmpty()) {
+            float fs = h > 300 ? 34 : 26;
+            tp.setTypeface(condB); tp.setTextSize(fs);
+            List<String> ls = wrap(t, w - 48, 2);
+            float ty = y + h * 0.48f - (ls.size() - 1) * fs * 0.6f;
+            for (String l : ls) { text(c, l, x + w / 2, ty, condB, fs, 0xFFF3E6C8, Paint.Align.CENTER); ty += fs * 1.2f; }
         }
     }
 
@@ -701,7 +743,7 @@ public class RetroView extends View {
             if (y + rh < rowsClipTop) { y += rh; continue; }
             boolean rf0 = r == focusRow && !inTabs && ov == null && !(cinema && cine.heroFocus);
             // 2.1: a row title is drawn whole or not at all (no half-cut labels at the screen edge)
-            if (cinema) { if (y + 34 <= rowsClipBot && y - 2 >= rowsClipTop) text(c, r.title, 62, y + 26, cine.bold, 30, rf0 ? 0xFFFFFFFF : 0xD9FFFFFF, Paint.Align.LEFT); }
+            if (cinema) { if (y + 34 <= rowsClipBot && y - 2 >= rowsClipTop) text(c, r.title, 62, y + 26, cine.bold, 30, rf0 ? 0xFFF7EBD2 : 0xB3F3E6C8, Paint.Align.LEFT); }
             else text(c, r.title.toUpperCase(DA), 62, y + 26, condB, 25, rf0 ? GOLD : th.rowTitle, Paint.Align.LEFT);
             if (r.items.size() > 1 && !cinema) text(c, (r.col + 1) + " / " + r.items.size(), W - 60, y + 26, cond, 21, DIM, Paint.Align.RIGHT);
             if (r.vhs) { anim |= Perf.why("hylde", drawShelf(c, r, y, rf0, rf0 ? fa : 0)); y += rh; continue; }
@@ -724,6 +766,9 @@ public class RetroView extends View {
     }
 
     int cardRank;
+    /** 2.3 GPU bisect (test scripts only, /t?m=gfx&s=<bits>; never saved): 1 card shadows, 2 amber glow, 4 sheen,
+     *  8 CRT lines, 16 backdrop picture, 32 text shadows, 64 card pictures. 0 = everything on (normal). */
+    static volatile int dbgOff;
 
     /** Cinema card (1.18): no frames or gold; the focused card lifts, grows and gets a soft shadow and a thin light rim. */
     void drawCardCine(Canvas c, Item it, float x, float y, float w, float h, boolean foc, float fa) {
@@ -732,16 +777,20 @@ public class RetroView extends View {
         c.scale(s, s, x + w / 2, y + h / 2);
         if (foc) {
             p.setShader(null); p.setStyle(Paint.Style.FILL);
-            for (int k = 3; k >= 1; k--) { rf.set(x - k * 4, y + 10 + k * 3, x + w + k * 4, y + h + 14 + k * 6); p.setColor((int) (0x1C * fa) << 24); c.drawRoundRect(rf, 22 + k * 4, 22 + k * 4, p); }
+            if ((dbgOff & 1) == 0) for (int k = 3; k >= 1; k--) { rf.set(x - k * 4, y + 10 + k * 3, x + w + k * 4, y + h + 14 + k * 6); p.setColor((int) (0x1C * fa) << 24); c.drawRoundRect(rf, 22 + k * 4, 22 + k * 4, p); }
+            // 2.2 "Sinema gecesi": a warm projector glow behind the focused card (RetroView amber, no white neon)
+            if ((dbgOff & 2) == 0) for (int k = 2; k >= 1; k--) { rf.set(x - k * 7, y - k * 7, x + w + k * 7, y + h + k * 7); p.setColor((int) ((k == 2 ? 0x16 : 0x2A) * fa) << 24 | 0xE8B04A); c.drawRoundRect(rf, 18 + k * 7, 18 + k * 7, p); }
         }
+        long pt0 = System.nanoTime();
         drawImage(c, it, x, y, w, h, 18, false);
+        long pt1 = System.nanoTime(); Perf.add("kort · billede", pt1 - pt0);
         if (foc) {
             rf.set(x, y, x + w, y + h);
-            p.setShader(new LinearGradient(x, y, x + w * 0.6f, y + h, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawRoundRect(rf, 18, 18, p); p.setShader(null);   // glass sheen
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor((int) (0x70 * fa) << 24 | 0xFFFFFF); c.drawRoundRect(rf, 18, 18, p); p.setStyle(Paint.Style.FILL);
+            if ((dbgOff & 4) == 0) { p.setShader(new LinearGradient(x, y, x + w * 0.6f, y + h, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawRoundRect(rf, 18, 18, p); p.setShader(null); }   // glass sheen
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor((int) (0xE6 * fa) << 24 | 0xF3D9A0); c.drawRoundRect(rf, 18, 18, p); p.setStyle(Paint.Style.FILL);
         }
         if (cardRank > 0) {                                                // top-chart number, like the big boxes
-            tp.setShadowLayer(14, 0, 3, 0xAA000000);
+            if ((dbgOff & 32) == 0) tp.setShadowLayer(14, 0, 3, 0xAA000000);
             text(c, String.valueOf(cardRank), x + 20, y + 74, cine.bold, 72, 0xFFFFFFFF, Paint.Align.LEFT);
             tp.clearShadowLayer();
         }
@@ -761,10 +810,15 @@ public class RetroView extends View {
             rf.set(x + 18, y + h - 20, x + w - 18, y + h - 13); p.setColor(0x66FFFFFF); c.drawRoundRect(rf, 4, 4, p);
             rf.right = rf.left + (w - 36) * Math.min(1f, pos / (float) dur); p.setColor(0xFFFFFFFF); c.drawRoundRect(rf, 4, 4, p);
         }
+        long pt2 = System.nanoTime(); Perf.add("kort · mærker", pt2 - pt1);
         tp.setTypeface(cine.med); tp.setTextSize(24);
-        text(c, ell(tidy(it.title), w - 4), x + 4, y + h + 34, cine.med, 24, foc ? 0xFFFFFFFF : 0xE6FFFFFF, Paint.Align.LEFT);
+        String t1 = ell(tidy(it.title), w - 4);
         tp.setTypeface(cine.reg); tp.setTextSize(20);
-        text(c, ell(tidy(it.sub), w - 4), x + 4, y + h + 60, cine.reg, 22, 0xB3FFFFFF, Paint.Align.LEFT);
+        String t2 = ell(tidy(it.sub), w - 4);
+        long pt3 = System.nanoTime(); Perf.add("kort · tekst-forbered", pt3 - pt2);
+        text(c, t1, x + 4, y + h + 34, cine.med, 24, foc ? 0xFFFFFFFF : 0xE6FFFFFF, Paint.Align.LEFT);
+        text(c, t2, x + 4, y + h + 60, cine.reg, 22, 0xB3FFFFFF, Paint.Align.LEFT);
+        Perf.add("kort · tekst-tegn", System.nanoTime() - pt3);
         c.restore();
     }
 
@@ -1446,12 +1500,12 @@ public class RetroView extends View {
         float bx = x + 60, by = y + h - 110;
         tp.setTypeface(condB); tp.setTextSize(26);
         float fr = bx;                                                      // 1.19: many buttons slide sideways so the focused one stays inside
-        for (int i = 0; i <= ovFocus && i < ovBtns.size(); i++) fr += tp.measureText(ovBtns.get(i)) + 64 + 20;
+        for (int i = 0; i <= ovFocus && i < ovBtns.size(); i++) fr += tp.measureText(L.t(ovBtns.get(i))) + 64 + 20;
         float shift = Math.max(0, fr - 20 - (x + 1260 - 60));
         bx -= shift;
         c.save(); c.clipRect(x + 20, by - 30, x + 1260 - 20, by + 90);
         for (int i = 0; i < ovBtns.size(); i++) {
-            String s = ovBtns.get(i);
+            String s = L.t(ovBtns.get(i));
             float bw = tp.measureText(s) + 64;
             rf.set(bx, by, bx + bw, by + 64);
             boolean f = i == ovFocus;
@@ -1562,6 +1616,48 @@ public class RetroView extends View {
         text(c, "◀◀  SPOLER TILBAGE", W / 2f, y + 460, serif, 46, CREAM, Paint.Align.CENTER);
         rf.set(W / 2f - 300, y + 500, W / 2f + 300, y + 512); p.setColor(0x44FFFFFF); c.drawRoundRect(rf, 6, 6, p);
         rf.set(W / 2f - 300, y + 500, W / 2f - 300 + 600 * k, y + 512); p.setColor(GOLD); c.drawRoundRect(rf, 6, 6, p);
+    }
+
+    long saverAt;
+    final List<Item> amb = new ArrayList<>();
+    LinearGradient ambG;
+
+    /** 2.3 ambient screensaver: the artwork of what is on the home and film shelves (rated titles only, none rated for adults: nobody chose them). */
+    void ambient() {
+        amb.clear();
+        if (!Store.flag("ambient", true)) return;
+        java.util.Set<String> had = new java.util.HashSet<>();
+        for (int t : new int[]{T_NOW, T_FILM, T_SERIES}) for (Row r : rows[t]) for (Item it : r.items)
+            if ("plex".equals(it.kind) && !it.art.isEmpty() && !it.rating.isEmpty() && had.add(it.art) && !it.rating.toUpperCase(Locale.ROOT).matches(".*(18|\\bR\\b|\\bX\\b|NC-17|TV-MA|UNRATED|NOT RATED|\\bNR\\b).*") && !it.genre.toLowerCase(Locale.ROOT).matches(".*(eroti|adult|voksen).*")) amb.add(it);
+        java.util.Collections.shuffle(amb);
+        while (amb.size() > 30) amb.remove(amb.size() - 1);
+    }
+
+    /** One picture for 14 s, 1.5 s crossfade. Returns ms to the next frame: once a second while a picture stands still. */
+    long drawAmbient(Canvas c, long now) {
+        long t = now - saverAt; int i = (int) (t / 14_000), n = amb.size();
+        float k = Math.min(1f, (t % 14_000) / 1500f);
+        Item it = amb.get(i % n);
+        if (n > 1 && t % 14_000 > 3000 && Img.get(it.art, this, 1280) == null) {                  // picture missing: drop it, never a black screen
+            amb.remove(i % n); saverAt = now - (long) (i % (n - 1)) * 14_000; return 33;
+        }
+        Bitmap b = Img.get(it.art, this, 1280), a = i > 0 && k < 1 ? Img.get(amb.get((i - 1) % n).art, this, 1280) : null;
+        if (t % 14_000 > 6000) Img.get(amb.get((i + 1) % n).art, this, 1280);                    // the next one ready in time
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000); c.drawRect(0, 0, W, H, p);
+        if (a != null) cover(c, a, 255);
+        if (b != null) cover(c, b, (int) (255 * k));
+        if (ambG == null) ambG = new LinearGradient(0, H * 0.6f, 0, H, 0x000A0706, 0xE60A0706, Shader.TileMode.CLAMP);
+        p.setShader(ambG); c.drawRect(0, H * 0.6f, W, H, p); p.setShader(null);
+        boolean left = i % 2 == 0; float dy = i % 3 * 18;                                         // texts move between pictures: no burn-in
+        text(c, ell2(it.title), left ? 90 : W - 90, H - 110 - dy, serif, 50, CREAM, left ? Paint.Align.LEFT : Paint.Align.RIGHT);
+        text(c, "Plex" + (it.genre.isEmpty() ? "" : " · " + it.genre), left ? 92 : W - 92, H - 70 - dy, cond, 26, 0xFFB9BFC9, left ? Paint.Align.LEFT : Paint.Align.RIGHT);
+        text(c, clockF.format(new Date()), left ? W - 90 : 90, H - 80 - dy, condB, 72, CREAM, left ? Paint.Align.RIGHT : Paint.Align.LEFT);
+        return k < 1 && !Q.lite() ? 33 : 1000;
+    }
+    String ell2(String s) { tp.setTypeface(serif); tp.setTextSize(50); return ell(s, 1200); }
+    void cover(Canvas c, Bitmap b, int alpha) {
+        float s = Math.max(W / (float) b.getWidth(), H / (float) b.getHeight()), w = b.getWidth() * s, h = b.getHeight() * s;
+        rf.set((W - w) / 2, (H - h) / 2, (W + w) / 2, (H + h) / 2); ip.setAlpha(alpha); c.drawBitmap(b, null, rf, ip); ip.setAlpha(255);
     }
 
     /** Idle screensaver: drifting logo plus rotating teletext lines. */
