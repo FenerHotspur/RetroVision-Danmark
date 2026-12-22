@@ -60,7 +60,9 @@ Android only installs an update over an existing app if both are signed with **t
 5. Copy the APK to `release/arkiv/RetroVisionDanmark-<ver>.apk` and `docs/RetroVisionDanmark.apk`, commit.
 6. `python3 tools/apk_cert.py <apk>` must print the fingerprint in `SIGNING_FINGERPRINT.txt`; pull the installed copy
    (`scripts\43_hent_installeret_apk.bat`) and check it too.
-7. Tag `v<ver>` and create the GitHub release with the verified APK. The Release workflow adds a CI-built APK
+7. Tag `v<ver>` and create the GitHub release with the verified APK (owner: GitHub → Releases → Draft a new release →
+   tag `v<ver>` on the release commit → attach `release/arkiv/RetroVisionDanmark-<ver>.apk` → paste the CHANGELOG entry).
+   Claude's session cannot create releases/tags (HTTP 403); ChatGPT/Gemini/owner can. The Release workflow adds a CI-built APK
    (`*-ci-build.apk`) only if the owner's signing secret exists and its fingerprint matches.
 
 ## Rollback
