@@ -66,3 +66,7 @@ Passed: information bar, Dagens 5, Dansk kultur, own collection (made, shown, re
 Plex search in the store, ambient screensaver, night check started by hand, memory, no crash.
 Not tested: the night check running by itself at 03:30, "I aften" on screen (19-04 only; its picks were read from the log),
 "Se senere" with content (the list is empty on this profile), next-day change of the daily picks.
+
+## 63-65 (Chromecast, 22.12.2026)
+Passed: Yvonnes Video opened by remote through Mit bibliotek; Afspil on a Plex film, an episode and an archive film; Game of Thrones with 8 seasons / 73 episodes; Back out of the series to the same tape; background per tape; no crash.
+Not tested: that a half-watched series opens at the right episode (Game of Thrones has no progress in Plex, so S1E1 was right).

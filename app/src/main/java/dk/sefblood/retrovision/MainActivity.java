@@ -319,7 +319,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override public void onTab(int tab) { if (!loaded[tab]) load(tab); }
 
     // ------------------------------------------------------------------ rows
-    void publish(int t) { v.setRows(t, new ArrayList<>(data[t])); renav(t); if (v.yv.open) { v.yv.refill(); v.invalidate(); } }   // 2.3: refill keeps the place; fill() threw the viewer back to the first tape
+    void publish(int t) { v.setRows(t, new ArrayList<>(data[t])); renav(t); if (v.yv.open) v.yv.refillSoon(); }   // 2.3: refill keeps the place; fill() threw the viewer back to the first tape
     /** 2.3: Yvonnes Video fills its shelves from these tabs. */
     void ensureLoaded(int t) { if (!loaded[t] && v.isVisible(t)) load(t); }
 

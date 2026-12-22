@@ -30,7 +30,7 @@ final class L {
             "Populære film", "Popular films", "Nye YouTube-opdagelser", "New YouTube finds", "Optaget på kassette (REC)", "Recorded on tape (REC)", "Film på kassette", "Films on tape", "Serier på kassette", "Series on tape",
             "YouTube på kassette", "YouTube on tape", "Mine lejede bånd", "My rented tapes", "Action & spænding", "Action & thrillers", "Komedie", "Comedy", "Gyser & noir", "Horror & noir", "Familie", "Family", "Klassikere", "Classics",
             "Gemte YouTube-videoer", "Saved YouTube videos", "Set for nylig", "Recently watched", "Ingen kassetter her", "No tapes here", "Hylderne fyldes op…", "Stocking the shelves…",
-            "Sortér: dato", "Sort: date", "Sortér: titel", "Sort: title", "Sortér: kategori", "Sort: category", "Vis: alle", "Show: all", "Vis: film", "Show: films", "Vis: serier", "Show: series", "Vis: YouTube", "Show: YouTube",
+            "Ekstra", "Extras", "Afsnit", "Episodes", "Sortér: dato", "Sort: date", "Sortér: titel", "Sort: title", "Sortér: kategori", "Sort: category", "Vis: alle", "Show: all", "Vis: film", "Show: films", "Vis: serier", "Show: series", "Vis: YouTube", "Show: YouTube",
             "Vis: ikke startet", "Show: not started", "Vis: i gang", "Show: in progress", "Vis: åbnet før", "Show: opened before", "Tryk på en knap for at fortsætte", "Press any button to continue"};
     static { for (int i = 0; i + 1 < D.length; i += 2) M.put(D[i], D[i + 1]); }
 
@@ -38,6 +38,7 @@ final class L {
         if (!en || s == null) return s;
         String e = M.get(s);
         if (e != null) return e;
+        if (s.startsWith("Sæson ")) return "Season " + s.substring(6);
         return s.endsWith(": TIL") ? s.substring(0, s.length() - 3) + "ON" : s.endsWith(": FRA") ? s.substring(0, s.length() - 3) + "OFF" : s;
     }
 }

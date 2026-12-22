@@ -189,3 +189,10 @@
 - Ambient screensaver from Plex artwork (only titles with a rating, none rated for adults); the old one is the fallback.
 - English for menu, shelves and buttons (`L.java`); longer texts are still Danish.
 - Natkontrol (`NightJob`): once a night all sources are tried; report under AI-kontrolrum. Live channels that fail twice rest and come back by themselves.
+
+## 2.3-dev · Yvonnes Video: living background, seasons (22.12.2026)
+- The wall takes the picture of the selected tape (soft, dark, 0.5 s fade) when the focus rests for 260 ms.
+- Series open season shelves inside the store. Before, "Afspil" on a series added the episodes to the hidden home screen, so nothing seemed to happen.
+- Back goes one step at a time: buttons, shelf, series, header.
+- Empty boards get rental cases.
+- Smoother: box texts are worked out once per tape and cut in one measuring pass (was up to 127 ms), new rows are collected into one refill while the focus rests (was ~86 ms each).

@@ -64,7 +64,7 @@ final class Yvonne {
     Yvonne(RetroView v) { this.v = v; }
 
     void show() {
-        open = true; zone = 2; shelf = 0; btn = 0;
+        open = true; zone = 2; shelf = 0; btn = 0; series = null;
         if (v.getContext() instanceof MainActivity) {
             MainActivity a = (MainActivity) v.getContext();
             for (int t : new int[]{RetroView.T_VHS, RetroView.T_FILM, RetroView.T_SERIES, RetroView.T_DKYT}) a.ensureLoaded(t);
@@ -73,11 +73,20 @@ final class Yvonne {
         v.invalidate();
     }
 
-    void close() { open = false; room = null; v.invalidate(); }
+    void close() { open = false; room = null; bgNow = bgOld = null; bgKey = ""; v.invalidate(); }
 
     /** Builds the shelves of the shown tab. Every shelf holds real items only; nothing is invented. */
     void fill() {
         titles.clear(); shelves.clear(); col.clear(); sx.clear(); used.clear();
+        if (series != null) {
+            Map<String, List<Item>> by = new java.util.LinkedHashMap<>();
+            for (Item e : eps) { String k = season(e); if (!by.containsKey(k)) by.put(k, new ArrayList<>()); by.get(k).add(e); }
+            for (Map.Entry<String, List<Item>> e : by.entrySet()) if (!"Ekstra".equals(e.getKey())) add(e.getKey(), e.getValue());
+            if (by.containsKey("Ekstra")) add("Ekstra", by.get("Ekstra"));
+            shelf = Math.min(shelf, shelves.size() - 1);
+            pickHero();
+            return;
+        }
         if (!query.isEmpty()) add("Søgeresultater · " + query, search(query));
         switch (cur) {
             case 0:                                                     // the entrance
@@ -152,8 +161,9 @@ final class Yvonne {
 
     static boolean isYt(Item it) { return "yt".equals(it.kind) || "ytc".equals(it.kind); }
     static boolean isSeries(Item it) { return "show".equals(it.plexType) || "episode".equals(it.plexType) || "season".equals(it.plexType); }
-    static String low(Item it) { return (it.genre + " " + it.sub + " " + it.group).toLowerCase(Locale.ROOT); }
-    static int year(Item it) { java.util.regex.Matcher m = YEAR.matcher(it.sub + " " + it.title); return m.find() ? Integer.parseInt(m.group(1)) : 0; }
+    static String low(Item it) { if (it.lowText == null) it.lowText = (it.genre + " " + it.sub + " " + it.group).toLowerCase(Locale.ROOT); return it.lowText; }
+    static int year(Item it) { if (it.year < 0) it.year = year0(it); return it.year; }
+    static int year0(Item it) { java.util.regex.Matcher m = YEAR.matcher(it.sub + " " + it.title); return m.find() ? Integer.parseInt(m.group(1)) : 0; }
     List<Item> pool(int... tabs) {
         List<Item> l = new ArrayList<>();
         for (int t : tabs) { List<RetroView.Row> rows = v.rows[t]; if (rows == null) continue; for (RetroView.Row r : new ArrayList<>(rows)) l.addAll(new ArrayList<>(r.items)); }
@@ -235,7 +245,7 @@ final class Yvonne {
             if (!seen.add(it.key())) continue;
             if (uniq && !used.add(it.key())) continue;
             l.add(it);
-            if (l.size() >= 60) break;
+            if (l.size() >= (series == null ? 60 : 400)) break;
         }
         if (l.isEmpty()) return;
         titles.add(t); shelves.add(l); col.add(0); sx.add(0f);
@@ -260,6 +270,8 @@ final class Yvonne {
     boolean key(int code) {
         switch (code) {
             case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_ESCAPE:
+                if (zone == 1) { zone = 2; break; }                       // out of the box, back to the shelf
+                if (series != null) { leaveSeries(); break; }
                 if (zone != 0) { zone = 0; tab = cur; break; }
                 if (!query.isEmpty()) { query = ""; fill(); zone = 0; break; }
                 close(); return true;
@@ -286,7 +298,7 @@ final class Yvonne {
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 ok(); break;
             case KeyEvent.KEYCODE_MEDIA_PLAY: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                if (hero != null) v.host.onActivate(hero); break;
+                if (hero != null) play(); break;
             default: return false;
         }
         v.invalidate();
@@ -322,12 +334,12 @@ final class Yvonne {
     void ok() {
         if (zone == 0) {
             if (tab == TABS.length) { search(); return; }
-            cur = tab; shelf = 0; btn = 0; query = ""; fill(); zone = 2; return;
+            series = null; cur = tab; shelf = 0; btn = 0; query = ""; fill(); zone = 2; return;
         }
         if (zone == 1 && cur == 1 && btn == 5) { filter = (filter + 1) % FILTERS.length; shelf = 0; fill(); return; }
         if (hero == null) return;
         if (zone == 2) { zone = 1; btn = 0; selAt = SystemClock.uptimeMillis(); return; }   // opens the tape into the hero
-        if (btn == 0) v.host.onActivate(hero);
+        if (btn == 0) play();
         else if (btn == 1) { boolean on = Store.toggleFav(hero); v.toast(on ? "Lagt på kassette · Min kassettesamling" : "Taget af kassetten"); if (cur == 1) refill(); }
         else if (btn == 2) rec();
         else if (btn == 3) rename();
@@ -358,7 +370,7 @@ final class Yvonne {
     void search() {
         if (!(v.getContext() instanceof MainActivity)) return;
         ((MainActivity) v.getContext()).input("Søg i Yvonnes Video", "Film, serie, afsnit, YouTube eller dine kassetter · tom = ryd", query, q -> {
-            query = q; tab = cur; shelf = 0; fill(); zone = 2;
+            series = null; query = q; tab = cur; shelf = 0; fill(); zone = 2;
             if (!q.isEmpty() && Plex.configured()) Net.IO.execute(() -> {       // 2.3: the whole Plex library, not only what is on the shelves
                 try {
                     List<Item> hits = Plex.items("/search?query=" + Net.enc(q), "Søgning");
@@ -370,8 +382,62 @@ final class Yvonne {
             v.invalidate();
         });
     }
+    // ------------------------------------------------------------------ one series: a shelf per season
+    Item series; List<Item> eps; Item from; String fromAt = "";
+
+    /** A series opens its own shelves here. Before 2.3 the episodes were added to the hidden home screen: Afspil seemed dead. */
+    void play() {
+        if (hero == null) return;
+        if (!"plex".equals(hero.kind) || !"show".equals(hero.plexType)) { v.host.onActivate(hero); return; }
+        final Item show = hero;
+        from = hero; fromAt = shelf < titles.size() ? titles.get(shelf) : "";
+        v.toast("Henter sæsoner…");
+        Net.IO.execute(() -> {
+            List<Item> l = null;
+            try { l = Plex.items("/library/metadata/" + show.id + "/allLeaves", show.title); } catch (Exception e) { Remote.log("sæsoner: " + e.getMessage()); }
+            String od = "";                                               // Plex knows the next episode, also when it was watched on another device
+            try { org.json.JSONObject o = Plex.get("/library/metadata/" + show.id + "?includeOnDeck=1").getJSONArray("Metadata").getJSONObject(0).optJSONObject("OnDeck"); if (o != null) { Object m = o.opt("Metadata"); if (m instanceof org.json.JSONArray) m = ((org.json.JSONArray) m).opt(0); if (m instanceof org.json.JSONObject) od = ((org.json.JSONObject) m).optString("ratingKey"); } } catch (Exception ignored) { }
+            final String deck = od;
+            final List<Item> f = l;
+            v.post(() -> {
+                if (!open || hero != show) return;                         // the viewer went on
+                if (f == null || f.isEmpty()) { v.toast(f == null ? "Plex svarer ikke lige nu" : "Ingen afsnit fundet"); return; }
+                series = show; eps = f; fill(); zone = 2;
+                Set<String> op = Extras.opened();
+                int s0 = 0, c0 = 0; boolean going = false;                 // stand on the episode in progress, else the one after the last watched
+                for (int s = 0; s < shelves.size() && !going; s++) for (int c = 0; c < shelves.get(s).size(); c++) {
+                    int st = Extras.status(shelves.get(s).get(c), op);
+                    if (st == 1) { s0 = s; c0 = c; going = true; break; }
+                    if (!deck.isEmpty()) { if (deck.equals(shelves.get(s).get(c).id)) { s0 = s; c0 = c; } }
+                    else if (st == 2) { if (c + 1 < shelves.get(s).size()) { s0 = s; c0 = c + 1; } else if (s + 1 < shelves.size()) { s0 = s + 1; c0 = 0; } }
+                }
+                shelf = s0; col.set(s0, c0); pickHero(); v.invalidate();
+                Remote.log("sæsoner · " + show.title + ": " + shelves.size() + " sæsoner · " + f.size() + " afsnit · står på " + hero.sub);
+            });
+        });
+    }
+    void leaveSeries() {
+        series = null; eps = null; fill(); zone = 2;
+        int k = Math.max(0, titles.indexOf(fromAt)); shelf = Math.min(k, shelves.size() - 1);
+        if (from != null) for (int i = 0; i < shelves.get(shelf).size(); i++) if (shelves.get(shelf).get(i).key().equals(from.key())) { col.set(shelf, i); break; }
+        pickHero();
+    }
+    static final java.util.regex.Pattern SE = java.util.regex.Pattern.compile("^S(\\d+)E(\\d+) · (.*)$");
+    static String season(Item it) { java.util.regex.Matcher m = SE.matcher(it.sub); return !m.find() ? "Afsnit" : "0".equals(m.group(1)) ? "Ekstra" : "Sæson " + m.group(1); }
+    /** On a season shelf the sticker says which episode it is; the title would be the same on every tape. */
+    String sticker(Item it) { if (series == null) return label(it); java.util.regex.Matcher m = SE.matcher(it.sub); return m.find() ? m.group(2) + ". " + m.group(3) : label(it); }
+
     /** The shelves again, with every shelf and the focus where they were (by shelf title and tape, not by number). */
+    final Runnable later = new Runnable() { @Override public void run() {
+        if (!open) return;
+        if (SystemClock.uptimeMillis() - selAt < 700) { v.postDelayed(this, 700); return; }     // not while the viewer is moving
+        refill(); v.invalidate();
+    } };
+    /** New rows arrived: one refill for all of them, when the focus rests (before: ~86 ms on the main thread for each). */
+    void refillSoon() { v.removeCallbacks(later); v.postDelayed(later, hero == null ? 50 : 700); }
+
     void refill() {
+        long ns = System.nanoTime();
         Map<String, Integer> c0 = new HashMap<>(); Map<String, Float> x0 = new HashMap<>();
         for (int i = 0; i < titles.size(); i++) { c0.put(titles.get(i), col.get(i)); x0.put(titles.get(i), sx.get(i)); }
         String at = shelf < titles.size() ? titles.get(shelf) : ""; int s0 = shelf; Item h0 = hero; long sel = selAt;
@@ -382,17 +448,81 @@ final class Yvonne {
         if (k >= 0 && h0 != null) for (int i = 0; i < shelves.get(k).size(); i++) if (shelves.get(k).get(i).key().equals(h0.key())) { col.set(k, i); break; }
         pickHero();
         if (h0 != null && hero != null && h0.key().equals(hero.key())) selAt = sel;       // same tape: no second lift
+        Perf.add("Y genfyld (hovedtråd)", System.nanoTime() - ns);
     }
 
     // ------------------------------------------------------------------ drawing
     // ------------------------------------------------------------------ drawing (layout measured 1:1 from the owner's
     // reference picture, 2576 px wide → 1920 design units: header 108, hero 160–600, shelves from 675)
+    /** One strip of the room picture (header, boards); the rest of it is empty, so it isn't drawn. */
+    void part(Canvas c, int y0, int y1) { y1 = Math.min(y1, (int) H); if (y0 >= y1) return; crop.set(0, y0, (int) W, y1); r.set(0, y0, W, y1); c.drawBitmap(room, crop, r, null); }
+
+    // 2.3: the wall follows the selected tape: its film picture, soft and dark, faded in when the focus rests
+    Bitmap plain, bgNow, bgOld; String bgKey = ""; long bgAt, wallTick; boolean wallBusy;
+    static final int WW = 480, WH = 270;
+
+    void wall(Canvas c) {
+        long now = SystemClock.uptimeMillis();
+        if (plain == null) {
+            plain = Bitmap.createBitmap(WW, WH, Bitmap.Config.ARGB_8888);
+            Canvas k = new Canvas(plain); Paint q = new Paint();
+            q.setShader(new LinearGradient(0, 0, WW, WH, 0xFF12293A, 0xFF0B1A25, Shader.TileMode.CLAMP)); k.drawRect(0, 0, WW, WH, q);
+            q.setShader(new RadialGradient(140, 100, 175, 0x8022607E, 0x0022607E, Shader.TileMode.CLAMP)); k.drawRect(0, 0, WW, WH, q);
+        }
+        final String u = hero == null ? "" : hero.art.isEmpty() ? hero.img : hero.art;
+        if (!u.isEmpty() && !u.equals(bgKey) && !wallBusy) {
+            long rest = now - selAt;
+            if (rest < 260) { if (now >= wallTick) { wallTick = now + 270 - rest; v.postInvalidateDelayed(270 - rest); } }   // still moving along the shelf
+            else {
+                final Bitmap a = Img.get(u, v, 480);
+                if (a != null) {
+                    wallBusy = true;
+                    Cinema.BAKER.execute(() -> {
+                        Bitmap b = null;
+                        try { b = soft(a); } catch (Throwable e) { Remote.log("Yvonne baggrund: " + e); }
+                        final Bitmap f = b;
+                        v.post(() -> { wallBusy = false; bgKey = u; if (!open || f == null) return; bgOld = bgNow; bgNow = f; bgAt = SystemClock.uptimeMillis(); v.invalidate(); });
+                    });
+                }
+            }
+        }
+        float k = bgNow == null ? 0 : Q.lite() ? 1 : Math.min(1f, (now - bgAt) / 500f);
+        r.set(0, 0, W, H);
+        p.setShader(null); p.setFilterBitmap(true); p.setColor(0xFFFFFFFF);
+        if (k < 1) c.drawBitmap(bgOld != null ? bgOld : plain, null, r, p); else bgOld = null;
+        if (k > 0) { p.setAlpha((int) (255 * k)); c.drawBitmap(bgNow, null, r, p); p.setAlpha(255); }
+        if (bgNow != null && k < 1) v.postInvalidateOnAnimation();
+    }
+
+    /** Cropped to the screen, blurred by scaling far down and up again in steps, darkened so text and tapes stay clear. */
+    static Bitmap soft(Bitmap a) {
+        float s = Math.max(WW / (float) a.getWidth(), WH / (float) a.getHeight());
+        int cw = Math.min(a.getWidth(), Math.round(WW / s)), ch = Math.min(a.getHeight(), Math.round(WH / s));
+        Paint q = new Paint(Paint.FILTER_BITMAP_FLAG);
+        Bitmap src = a; int x = (a.getWidth() - cw) / 2, y = (a.getHeight() - ch) / 3, w = cw, h = ch;
+        for (int[] z : new int[][]{{192, 108}, {80, 45}, {160, 90}, {WW, WH}}) {
+            Bitmap b = Bitmap.createBitmap(z[0], z[1], Bitmap.Config.ARGB_8888);
+            new Canvas(b).drawBitmap(src, new android.graphics.Rect(x, y, x + w, y + h), new RectF(0, 0, z[0], z[1]), q);
+            src = b; x = y = 0; w = z[0]; h = z[1];
+        }
+        Canvas k = new Canvas(src);
+        k.drawColor(0x8C08121A);
+        q.setShader(new LinearGradient(0, WH * 0.3f, 0, WH, 0x00060E14, 0xA0060E14, Shader.TileMode.CLAMP)); k.drawRect(0, 0, WW, WH, q);
+        q.setShader(new LinearGradient(WW * 0.4f, 0, WW, 0, 0x00060E14, 0x66060E14, Shader.TileMode.CLAMP)); k.drawRect(0, 0, WW, WH, q);
+        src.prepareToDraw();
+        return src;
+    }
+
     void draw(Canvas c) {
         if (room == null) room = buildRoom();
-        c.drawBitmap(room, null, new RectF(0, 0, W, H), null);
-        header(c);
-        heroArea(c);
-        shelvesArea(c);
+        long t = System.nanoTime();
+        wall(c);
+        part(c, 0, 110);
+        for (int i = 0; i < 3; i++) { int y = (int) (SHELF0 + i * SHELF_H + CH); part(c, y, y + 72); }
+        t = v.sect("Y baggrund", t);
+        header(c); t = v.sect("Y top", t);
+        heroArea(c); t = v.sect("Y kasse", t);
+        shelvesArea(c); v.sect("Y hylder", t);
     }
 
     /** Wall, the teal light behind the box, header bar and three shelf boards with the warm strip: drawn once. */
@@ -400,8 +530,6 @@ final class Yvonne {
         Bitmap b = Bitmap.createBitmap((int) W, (int) H, Bitmap.Config.ARGB_8888);
         Canvas k = new Canvas(b);
         Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
-        q.setShader(new LinearGradient(0, 0, W, H, 0xFF12293A, 0xFF0B1A25, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, H, q);
-        q.setShader(new RadialGradient(560, 400, 700, 0x8022607E, 0x0022607E, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, H, q);
         q.setShader(new LinearGradient(0, 0, 0, 108, 0xFF15232F, 0xFF121F2A, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, 108, q);
         q.setShader(null); q.setColor(0xFF2A3A47); k.drawRect(0, 108, W, 110, q);
         for (int i = 0; i < 3; i++) {
@@ -429,11 +557,12 @@ final class Yvonne {
         if (fits.size() > 1500) fits.clear();
         f = fit0(s, w, size, tf); fits.put(key, f); return f;
     }
+    /** One measuring pass. The old loop cut one letter at a time and measured again: ~900 passes (127 ms) for a long description. */
     String fit0(String s, float w, float size, Typeface tf) {
         p.setTypeface(tf); p.setTextSize(size);
         if (p.measureText(s) <= w) return s;
-        while (s.length() > 1 && p.measureText(s + "…") > w) s = s.substring(0, s.length() - 1);
-        return s.trim() + "…";
+        int n = p.breakText(s, true, Math.max(1, w - p.measureText("…")), null);
+        return s.substring(0, Math.max(1, n)).trim() + "…";
     }
 
     void header(Canvas c) {
@@ -471,6 +600,7 @@ final class Yvonne {
         p.setColor(REC); c.drawRoundRect(new RectF(1767, 66, lit ? 1826 : 1808, 70), 2, 2, p);
     }
 
+    Item hFor; String hLabel = "", hTitle = "", hMeta = "", hDesc = ""; float hSize;
     void heroArea(Canvas c) {
         Item it = hero;
         if (it == null) {
@@ -481,24 +611,29 @@ final class Yvonne {
         cassetteBox(c, it);
         recFx(c);
         float x = 960;
-        String t = label(it).toUpperCase(RetroView.DA);
-        float size = 82;
-        p.setTypeface(bold); p.setTextSize(size);
-        while (size > 52 && p.measureText(t) > 900) { size -= 3; p.setTextSize(size); }
-        text(c, fit(t, 900, size, bold), x, 305, bold, size, 0xFFF4EDE0, Paint.Align.LEFT, -0.01f);
-        text(c, fit(meta(it), 900, 26, reg), x, 357, reg, 26, 0xFF9DA9B4, Paint.Align.LEFT, 0);
-        String d = RetroView.tidy(it.desc);
-        if (d.isEmpty()) d = VESTERBRO;
-        text(c, fit(d.replace('\n', ' '), 900, 26, reg), x, 405, reg, 26, 0xFFE6EAEE, Paint.Align.LEFT, 0);
+        String lb = label(it);
+        if (hFor != it || !lb.equals(hLabel)) {                            // texts of the box: worked out once per tape, not every frame
+            hFor = it; hLabel = lb;
+            hTitle = lb.toUpperCase(RetroView.DA); hSize = 82;
+            p.setTypeface(bold); p.setTextSize(hSize);
+            while (hSize > 52 && p.measureText(hTitle) > 900) { hSize -= 3; p.setTextSize(hSize); }
+            hTitle = fit0(hTitle, 900, hSize, bold);
+            hMeta = fit0(meta(it), 900, 26, reg);
+            String d = RetroView.tidy(it.desc);
+            hDesc = fit0((d.isEmpty() ? VESTERBRO : d).replace('\n', ' '), 900, 26, reg);
+        }
+        text(c, hTitle, x, 305, bold, hSize, 0xFFF4EDE0, Paint.Align.LEFT, -0.01f);
+        text(c, hMeta, x, 357, reg, 26, 0xFFC4CCD4, Paint.Align.LEFT, 0);
+        text(c, hDesc, x, 405, reg, 26, 0xFFE6EAEE, Paint.Align.LEFT, 0);
         boolean fav = Store.isFav(it), rec = Store.isRec(it);
-        String[] labels = {"Afspil", fav ? "På kassetten" : "Læg på kassette", rec ? "Optaget" : "REC", "Omdøb", "Samling…", "Vis: " + FILTERS[filter], "Sortér: " + SORTS[sort]};
+        String[] labels = {"plex".equals(it.kind) && "show".equals(it.plexType) ? "Se afsnit" : "Afspil", fav ? "På kassetten" : "Læg på kassette", rec ? "Optaget" : "REC", "Omdøb", "Samling…", "Vis: " + FILTERS[filter], "Sortér: " + SORTS[sort]};
         for (int i = 0; i < labels.length; i++) labels[i] = L.t(labels[i]);
         float bx = x, by = 451, bh = 57;
         for (int i = 0; i < nb(); i++) {
             boolean f = zone == 1 && btn == i;
             if (i == 3) { bx = x; by = 526; bh = 50; }                    // the cassette room's own tools on a second line
             p.setTypeface(med); p.setTextSize(23);
-            float bw = i == 0 ? 137 : i >= 3 ? p.measureText(labels[i]) + 52 : p.measureText(labels[i]) + 96;
+            float bw = i == 0 ? Math.max(137, p.measureText(labels[0]) + 87) : i >= 3 ? p.measureText(labels[i]) + 52 : p.measureText(labels[i]) + 96;
             r.set(bx, by, bx + bw, by + bh);
             if (f) { p.setColor(0x663FC6DC); RectF g = new RectF(r); g.inset(-5, -5); c.drawRoundRect(g, 13, 13, p); }
             boolean light = i == 0 || f;
@@ -624,6 +759,10 @@ final class Yvonne {
             if (fs && cur == target) for (int k = 0, j = i; k < 400 && j < Math.min(l.size(), cc + 16); k++, j++) if (82 + xOf(j) - cur > W) Img.get(art(l.get(j)), v, 240);   // covers just outside the screen, fetched while the shelf stands still
             if (fs && cc < l.size()) cassette(c, l.get(cc), 82 + xOf(cc) - cur, y, true);   // the selected tape on top
         }
+        for (int n = shelves.size() - first; n < 3; n++) {                  // boards without a shelf (one season, few tapes): rental cases, never bare wood
+            float y = SHELF0 + n * SHELF_H;
+            for (int i = 0; i < 40; i++) { float x = 82 + xOf(i); if (x > W) break; if (stackBefore(i)) stack(c, x - STACK - GAP, y, i * 31 + n); emptyCase(c, x, y, i + n * 2); }
+        }
     }
 
     static float xOf(int i) { float x = i * (CW + GAP + 30); for (int k = 1; k <= i; k++) if (stackBefore(k)) x += STACK + GAP; return x; }
@@ -711,7 +850,7 @@ final class Yvonne {
         // the shop's title sticker along the bottom of the sleeve
         float lh = 19 + 4 * k;
         p.setColor(0xF2EDE4D2); c.drawRect(r.left + 3, r.bottom - lh - 3, r.right - 3, r.bottom - 3, p);
-        text(c, fit(label(it), r.width() - 12, 13 + 2 * k, cond), r.centerX(), r.bottom - 8 - 2 * k, cond, 13 + 2 * k, 0xFF15191E, Paint.Align.CENTER, 0);
+        text(c, fit(sticker(it), r.width() - 12, 13 + 2 * k, cond), r.centerX(), r.bottom - 8 - 2 * k, cond, 13 + 2 * k, 0xFF15191E, Paint.Align.CENTER, 0);
         if (Store.isRec(it)) { p.setColor(REC); c.drawCircle(r.right - 10, r.top + 10, 5, p); }
         if (f) {
             p.setStyle(Paint.Style.STROKE);

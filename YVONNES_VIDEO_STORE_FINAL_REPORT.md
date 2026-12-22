@@ -60,8 +60,8 @@ Checkpoint before this work: git tag `yv-before-master`.
 
 ## Known limitations / not done
 - No video is ever recorded or downloaded. REC is a catalogue entry and the UI says so.
-- Custom collections beyond the fixed shelves are not implemented. Neither is filtering beyond search and sort.
-- Series seasons and episodes come from the existing Plex rows; there is no season browser inside the store.
+- Custom collections and filters were added on 22.12.2026.
+- Series seasons and episodes come from the existing Plex rows; there is a season browser since 22.12.2026 (see CHANGELOG).
 - "Senest tilføjet" only uses rows the sources already mark as new. Items carry no added timestamp of their own.
 - The UI is drawn at 1080p and scaled by the device. It is not native 4K (the Chromecast UI layer is 1080p).
 - No release APK was made (needs approval).

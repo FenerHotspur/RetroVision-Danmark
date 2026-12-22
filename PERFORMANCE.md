@@ -31,3 +31,11 @@ GPU bisect result: the GPU floor is about 13 ms per frame. The two-bitmap backdr
 - Information bar scrolling: 577 frames in 10 s, janky 0.35 %.
 - Memory (TOTAL PSS): 255 MB before playback, 220 MB during, 200 MB after (script 60).
 - Still open: p99 onDraw 87 ms, when a cover is seen for the first time.
+
+### Later the same day (scripts 63-65, 24 key presses along Film shelves)
+| | 63 (before) | 64 (text fix) | 65 (+ background, one refill) |
+|---|---|---|---|
+| onDraw p90 / p99 | 16.0 / 63.2 ms | 9.5 / 21.8 ms | 9.0 / 26.6 ms |
+| Slowest frame | 131 ms | 130 ms | 58 ms |
+
+Script 65, gfxinfo: 282 frames, janky 3.2 %, frame p50 / p90 31 / 34 ms, GPU 10 / 12 ms. The key sequence differs a little from script 61 (11.6 %).
