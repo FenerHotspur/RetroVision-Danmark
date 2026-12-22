@@ -33,6 +33,13 @@ Includes everything from the unreleased 2.2 work (amber cinema design, fewer dro
 - Empty boards get rental cases.
 - Smoother: box texts are worked out once per tape and cut in one measuring pass (was up to 127 ms), new rows are collected into one refill while the focus rests (was ~86 ms each).
 
+### Web version (GitHub Pages) for PC, tablet and phone
+- Same look as the TV app: cinema home with side menu, information bar (weather and what RetroVision sends now), Yvonnes Video with tapes, seasons, REC cards, collections, filter, search and living background, Se senere, daily and evening picks, English.
+- Keyboard, mouse and touch. The page fills tablets and phones instead of leaving black bars. "Biograf-layout: FRA" gives the classic look.
+- Not on the web, because a browser can't: Danish YouTube shelves and Endless TV with YouTube, DR/Good News lines in the bar, the night check. Live channels that only send http or block browsers don't play. The lists live in each browser and are not shared with the TV.
+
+Verified: regression 20 all passed on the Chromecast (2.3.0 / versionCode 30, installed as an update, data kept), APK SHA-256 4fae805f...c9fb7dfa, certificate bbecf482...7115f431. Web: tests/web_test.js in Chrome with test data. Not tested on the Thomson TV.
+
 ## 2.1.0 — 2026-12-17 · variety, sound and Plex transcode fixes (tested on both devices)
 - **Endless TV variety** (`Variety.java`, new history key `ehistg`): picks a channel first, then a title; a channel
   rests for min(12, channels/2) picks; 20 % exploration toward the least-shown channels. Simulation (30 channels,
