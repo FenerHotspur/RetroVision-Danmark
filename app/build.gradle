@@ -7,8 +7,8 @@ android {
         applicationId 'dk.sefblood.retrovision'
         minSdk 24
         targetSdk 34
-        versionCode 29
-        versionName "2.2.0"
+        versionCode 30
+        versionName "2.3.0"
     }
     // Signing: the owner's laptop signs with its own debug key (C:\Users\Fener\.android\debug.keystore).
     // CI can sign with the same key if the repository secret RV_KEYSTORE_B64 (+ RV_STORE_PASS, RV_KEY_ALIAS,
