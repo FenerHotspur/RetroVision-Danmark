@@ -18,3 +18,16 @@ GPU bisect result: the GPU floor is about 13 ms per frame. The two-bitmap backdr
 ## Not reached yet
 - Steady 60 fps while scrolling Yvonnes shelves: posters decode while the shelf moves.
 - See ROADMAP.md P1 items.
+
+## 22.12.2026, after the twelve extras (Chromecast, same scroll test as script 58)
+| | Script 58 (21.12) | Script 61 (22.12) |
+|---|---|---|
+| Yvonne shelves: onDraw p50 / p90 | 6.7 / 19.6 ms | 6.5 / 10.5 ms |
+| Frame p50 / p90 | 32 / 65 ms | 28 / 38 ms |
+| Janky frames | 15.2 % | 11.6 % |
+| GPU p50 / p90 | 9 / 13 ms | 8 / 12 ms |
+
+- One run each; 18 of 31 covers came from the new disk cache.
+- Information bar scrolling: 577 frames in 10 s, janky 0.35 %.
+- Memory (TOTAL PSS): 255 MB before playback, 220 MB during, 200 MB after (script 60).
+- Still open: p99 onDraw 87 ms, when a cover is seen for the first time.

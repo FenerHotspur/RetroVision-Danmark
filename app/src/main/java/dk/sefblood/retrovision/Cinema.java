@@ -447,7 +447,7 @@ final class Cinema {
         // buttons (1.18): Play · More info · Watchlist · Next. Focused = white, the rest dark glass, like the big boxes.
         boolean on = heroFocus && !v.inTabs;
         float by = 670, bx = x;
-        String[] pills = {playLabel(it), "Mere info"};
+        String[] pills = {L.t(playLabel(it)), L.t("Mere info")};
         for (int i = 0; i < 2; i++) {
             boolean f = on && heroBtn == i;
             v.tp.setTypeface(med); v.tp.setTextSize(30);

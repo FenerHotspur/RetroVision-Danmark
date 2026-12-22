@@ -128,6 +128,21 @@ public final class Store {
         put(pfx("yvrec"), o);
         return true;
     }
+    // 2.3: the user's own tape collections: name → {item key → item + ts}. An empty collection disappears.
+    public static List<String> cols() { List<String> l = new ArrayList<>(); for (Iterator<String> k = ro(pfx("yvcol")).keys(); k.hasNext(); ) l.add(k.next()); java.util.Collections.sort(l, String::compareToIgnoreCase); return l; }
+    public static List<Item> colItems(String n) { JSONObject j = obj(pfx("yvcol")).optJSONObject(n); return j == null ? new ArrayList<>() : sorted(j, "ts", null); }
+    public static boolean inCol(String n, Item it) { JSONObject j = ro(pfx("yvcol")).optJSONObject(n); return j != null && j.has(it.key()); }
+    public static boolean toggleCol(String n, Item it) {
+        JSONObject o = obj(pfx("yvcol")), j = o.optJSONObject(n);
+        boolean on = false;
+        try {
+            if (j == null) o.put(n, j = new JSONObject());
+            if (j.has(it.key())) { j.remove(it.key()); if (j.length() == 0) o.remove(n); }
+            else { j.put(it.key(), it.toJson().put("ts", System.currentTimeMillis())); on = true; }
+        } catch (Exception ignored) { }
+        put(pfx("yvcol"), o);
+        return on;
+    }
     public static void removeRec(Item it) { JSONObject o = obj(pfx("yvrec")); o.remove(it.key()); put(pfx("yvrec"), o); }
     public static String recName(Item it) { JSONObject j = ro(pfx("yvrec")).optJSONObject(it.key()); return j == null ? "" : j.optString("nm"); }
     public static long recTs(Item it) { JSONObject j = ro(pfx("yvrec")).optJSONObject(it.key()); return j == null ? 0 : j.optLong("ts"); }

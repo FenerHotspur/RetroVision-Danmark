@@ -196,7 +196,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     void loop() {
         h.postDelayed(() -> {
-            if (inf && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > (seg != null && "live".equals(seg.src) ? 9_000 : tcOpen ? 40_000 : 20_000)) { Remote.log("start tog for lang tid" + (tcOpen ? " (omkodning)" : "") + " · springer over"); loadStarted = 0; skipSeg(); }
+            if (inf && !infPaused && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > (seg != null && "live".equals(seg.src) ? 9_000 : tcOpen ? 40_000 : 20_000)) { Remote.log("start tog for lang tid" + (tcOpen ? " (omkodning)" : "") + " · springer over"); loadStarted = 0; skipSeg(); }
             else if (!inf && !prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) { if (!reconnect("tidsudløb")) fail("Ingen forbindelse til kilden (tidsudløb)"); }
             if (inf && prepared && !trans && !hold && !paused && segEnd > 0 && System.currentTimeMillis() >= segEnd) transition();
             if (live && prepared && !paused && bufAt > 0 && SystemClock.uptimeMillis() - bufAt > 15_000) { bufAt = 0; reconnect("buffer hang i 15 s"); }

@@ -343,9 +343,10 @@ public class RetroView extends View {
         else if (bg != null) c.drawBitmap(bg, null, rf, null); else { p.setShader(null); p.setColor(BG); c.drawRect(rf, p); }
         if (pv) c.restore();
         if (fNow != lastFocus) { lastFocus = fNow; final Item ff = fNow; post(() -> host.onFocusChange(ff)); }
-        if (!saver && ov == null && rwItem == null && now - lastInput > SAVER_MS) saver = true;
+        if (!saver && ov == null && rwItem == null && now - lastInput > SAVER_MS) { saver = true; saverAt = now; ambient(); }
         if (saver) {
             palette(true);
+            if (!amb.isEmpty()) { long d = drawAmbient(c, now); palette(false); c.restore(); postInvalidateDelayed(d); return; }
             drawSaver(c, now);
             palette(false);
             c.restore();
@@ -387,6 +388,7 @@ public class RetroView extends View {
     }
 
     void text(Canvas c, String s, float x, float y, Typeface tf, float size, int color, Paint.Align a) {
+        s = L.t(s);
         tp.setTypeface(tf); tp.setTextSize(size); tp.setColor(color); tp.setTextAlign(a); tp.setShader(null);
         c.drawText(s, x, y, tp);
     }
@@ -1498,12 +1500,12 @@ public class RetroView extends View {
         float bx = x + 60, by = y + h - 110;
         tp.setTypeface(condB); tp.setTextSize(26);
         float fr = bx;                                                      // 1.19: many buttons slide sideways so the focused one stays inside
-        for (int i = 0; i <= ovFocus && i < ovBtns.size(); i++) fr += tp.measureText(ovBtns.get(i)) + 64 + 20;
+        for (int i = 0; i <= ovFocus && i < ovBtns.size(); i++) fr += tp.measureText(L.t(ovBtns.get(i))) + 64 + 20;
         float shift = Math.max(0, fr - 20 - (x + 1260 - 60));
         bx -= shift;
         c.save(); c.clipRect(x + 20, by - 30, x + 1260 - 20, by + 90);
         for (int i = 0; i < ovBtns.size(); i++) {
-            String s = ovBtns.get(i);
+            String s = L.t(ovBtns.get(i));
             float bw = tp.measureText(s) + 64;
             rf.set(bx, by, bx + bw, by + 64);
             boolean f = i == ovFocus;
@@ -1614,6 +1616,48 @@ public class RetroView extends View {
         text(c, "◀◀  SPOLER TILBAGE", W / 2f, y + 460, serif, 46, CREAM, Paint.Align.CENTER);
         rf.set(W / 2f - 300, y + 500, W / 2f + 300, y + 512); p.setColor(0x44FFFFFF); c.drawRoundRect(rf, 6, 6, p);
         rf.set(W / 2f - 300, y + 500, W / 2f - 300 + 600 * k, y + 512); p.setColor(GOLD); c.drawRoundRect(rf, 6, 6, p);
+    }
+
+    long saverAt;
+    final List<Item> amb = new ArrayList<>();
+    LinearGradient ambG;
+
+    /** 2.3 ambient screensaver: the artwork of what is on the home and film shelves (rated titles only, none rated for adults: nobody chose them). */
+    void ambient() {
+        amb.clear();
+        if (!Store.flag("ambient", true)) return;
+        java.util.Set<String> had = new java.util.HashSet<>();
+        for (int t : new int[]{T_NOW, T_FILM, T_SERIES}) for (Row r : rows[t]) for (Item it : r.items)
+            if ("plex".equals(it.kind) && !it.art.isEmpty() && !it.rating.isEmpty() && had.add(it.art) && !it.rating.toUpperCase(Locale.ROOT).matches(".*(18|\\bR\\b|\\bX\\b|NC-17|TV-MA|UNRATED|NOT RATED|\\bNR\\b).*") && !it.genre.toLowerCase(Locale.ROOT).matches(".*(eroti|adult|voksen).*")) amb.add(it);
+        java.util.Collections.shuffle(amb);
+        while (amb.size() > 30) amb.remove(amb.size() - 1);
+    }
+
+    /** One picture for 14 s, 1.5 s crossfade. Returns ms to the next frame: once a second while a picture stands still. */
+    long drawAmbient(Canvas c, long now) {
+        long t = now - saverAt; int i = (int) (t / 14_000), n = amb.size();
+        float k = Math.min(1f, (t % 14_000) / 1500f);
+        Item it = amb.get(i % n);
+        if (n > 1 && t % 14_000 > 3000 && Img.get(it.art, this, 1280) == null) {                  // picture missing: drop it, never a black screen
+            amb.remove(i % n); saverAt = now - (long) (i % (n - 1)) * 14_000; return 33;
+        }
+        Bitmap b = Img.get(it.art, this, 1280), a = i > 0 && k < 1 ? Img.get(amb.get((i - 1) % n).art, this, 1280) : null;
+        if (t % 14_000 > 6000) Img.get(amb.get((i + 1) % n).art, this, 1280);                    // the next one ready in time
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000); c.drawRect(0, 0, W, H, p);
+        if (a != null) cover(c, a, 255);
+        if (b != null) cover(c, b, (int) (255 * k));
+        if (ambG == null) ambG = new LinearGradient(0, H * 0.6f, 0, H, 0x000A0706, 0xE60A0706, Shader.TileMode.CLAMP);
+        p.setShader(ambG); c.drawRect(0, H * 0.6f, W, H, p); p.setShader(null);
+        boolean left = i % 2 == 0; float dy = i % 3 * 18;                                         // texts move between pictures: no burn-in
+        text(c, ell2(it.title), left ? 90 : W - 90, H - 110 - dy, serif, 50, CREAM, left ? Paint.Align.LEFT : Paint.Align.RIGHT);
+        text(c, "Plex" + (it.genre.isEmpty() ? "" : " · " + it.genre), left ? 92 : W - 92, H - 70 - dy, cond, 26, 0xFFB9BFC9, left ? Paint.Align.LEFT : Paint.Align.RIGHT);
+        text(c, clockF.format(new Date()), left ? W - 90 : 90, H - 80 - dy, condB, 72, CREAM, left ? Paint.Align.RIGHT : Paint.Align.LEFT);
+        return k < 1 && !Q.lite() ? 33 : 1000;
+    }
+    String ell2(String s) { tp.setTypeface(serif); tp.setTextSize(50); return ell(s, 1200); }
+    void cover(Canvas c, Bitmap b, int alpha) {
+        float s = Math.max(W / (float) b.getWidth(), H / (float) b.getHeight()), w = b.getWidth() * s, h = b.getHeight() * s;
+        rf.set((W - w) / 2, (H - h) / 2, (W + w) / 2, (H + h) / 2); ip.setAlpha(alpha); c.drawBitmap(b, null, rf, ip); ip.setAlpha(255);
     }
 
     /** Idle screensaver: drifting logo plus rotating teletext lines. */

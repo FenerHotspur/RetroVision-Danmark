@@ -26,11 +26,11 @@ in that order. No fashionable features. RetroVision stays recognisably RetroVisi
 | P1 | DK YouTube categories repeat the same channels | **Done.** `YtApi.pick` goes through Variety (simulation: 4 → 24 channels in 30 picks) |
 | P1 | Endless TV: changed channel by itself right after a pause | **Done.** The segment clock stops while paused |
 | P1 | Endless TV controls | **Done.** OK while the info bar is up = "bliv her" (auto change off, remembered); ◀ = previous programme |
-| P1 | Plex: artwork delay, request count, memory after playback (item 2 below) | Open |
+| P1 | Plex: artwork delay, request count, memory after playback (item 2 below) | **Done.** Disk cache for pictures, home shelves kept for 5 min, picture cache trimmed while the player is in front (Chromecast 255 MB before, 200 MB after playback) |
 | P1 | 60 fps shelf scrolling on the Chromecast (poster decode off the frame) | Open |
-| P2 | Cassette room: custom collections, filters | Open (REC tapes, rename, sort, remove and search are done) |
-| P3 | Information bar on home: weather (open-meteo, already used by Tekst-TV), DR culture/news RSS with dates, cached, toggle in settings | Open. Needs a careful choice of "positive" sources; no sensational news |
-| P4 | Ambient idle mode, daily discovery | Evaluate later (the screensaver already exists) |
+| P2 | Cassette room: custom collections, filters | **Done** (Samling…, Vis: …) |
+| P3 | Information bar on home | **Done** (`Ticker.java`): Open-Meteo, DR Kultur, Good News Network; dated, hourly, cached, off in settings |
+| P4 | Ambient screensaver, five daily discoveries, evening shelf, Danish culture, "Se senere" by status, English, Plex search in the store, night check | **Done** |
 
 ## Toolchain plan
 - Stay on AGP 8.7.3 / Gradle 8.14.3 / SDK 34 while they build and install fine.

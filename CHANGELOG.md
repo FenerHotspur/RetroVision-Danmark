@@ -179,3 +179,13 @@
   - ◀ goes back to the previous programme, where you left it; pressing it again goes back and forth.
   - The info bar shows the controls and the hold state.
 - tests/VarietyTest: DK YouTube ranking simulation (same channel within 3 picks 384 → 0, channels in 30 picks 4 → 24).
+
+## 2.3-dev · twelve extras (22.12.2026)
+- Pictures: 60 MB disk cache, failed covers retried after a minute (before: gone until restart), smaller memory use while the player is open.
+- Home: shelves are kept when returning from the player instead of being emptied and fetched again. New shelves: Dagens 5 opdagelser, I aften (19-04), Dansk kultur.
+- Information bar at the top of Hjem (weather with measuring time, DR Kultur, Good News Network, each with source and date). Own small view, so the big screen is not redrawn. Off in settings.
+- Yvonnes Video: the big VHS box stands upright (it had four uneven corners). Own collections, filter, search in the whole Plex library, place kept when shelves update.
+- Se senere: favourites and REC tapes sorted by ikke startet / i gang / åbnet før.
+- Ambient screensaver from Plex artwork (only titles with a rating, none rated for adults); the old one is the fallback.
+- English for menu, shelves and buttons (`L.java`); longer texts are still Danish.
+- Natkontrol (`NightJob`): once a night all sources are tried; report under AI-kontrolrum. Live channels that fail twice rest and come back by themselves.

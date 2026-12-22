@@ -60,3 +60,9 @@ Result on the Chromecast:
 - ◀ → back to the previous programme, resumed where it was left (Betty Blue 4516 s → 4547 s).
 - OK OK → automatic change on again.
 - No crash.
+
+## 60–62 (Chromecast, 22.12.2026): the twelve extras
+Passed: information bar, Dagens 5, Dansk kultur, own collection (made, shown, removed again), filter, English on/off,
+Plex search in the store, ambient screensaver, night check started by hand, memory, no crash.
+Not tested: the night check running by itself at 03:30, "I aften" on screen (19-04 only; its picks were read from the log),
+"Se senere" with content (the list is empty on this profile), next-day change of the daily picks.

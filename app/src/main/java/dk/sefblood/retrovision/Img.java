@@ -18,8 +18,41 @@ public final class Img {
         @Override protected void entryRemoved(boolean evicted, String k, Bitmap o, Bitmap n) { if (evicted) Perf.imgEvict++; }   // 2.0: counted in /perf
     };
     static final Set<String> pending = Collections.synchronizedSet(new HashSet<>());
-    static final Set<String> failed = Collections.synchronizedSet(new HashSet<>());
-    static final ExecutorService EX = Executors.newFixedThreadPool(3);
+    /** 2.3: url → when it failed. Tried again after a minute; before, one failure (Plex PC asleep) left the picture away until restart. */
+    static final java.util.Map<String, Long> failed = new java.util.concurrent.ConcurrentHashMap<>();
+    static final ExecutorService EX = Executors.newFixedThreadPool(4);
+    /** 2.3: downloaded pictures on disk (60 MB), so covers don't come over the network again after a restart or a cache eviction. */
+    static volatile java.io.File dir;
+
+    static void disk(java.io.File d) {
+        d.mkdirs(); dir = d;
+        EX.execute(() -> {
+            java.io.File[] fs = d.listFiles();
+            if (fs == null) return;
+            long sum = 0; for (java.io.File f : fs) sum += f.length();
+            if (sum < 60L << 20) return;
+            final java.util.Map<java.io.File, Long> age = new java.util.HashMap<>();
+            for (java.io.File f : fs) age.put(f, f.lastModified());
+            java.util.Arrays.sort(fs, (a, b) -> Long.compare(age.get(a), age.get(b)));
+            for (java.io.File f : fs) { if (sum < 40L << 20) break; sum -= f.length(); f.delete(); }
+        });
+    }
+
+    static byte[] load(String url) throws Exception {
+        if (dir == null) return Net.bytes(url, 4_000_000);
+        int ph = url.indexOf("/photo/:/");                                  // Plex: the same cover whatever the server's address; the token never matters
+        String k = (ph > 0 ? url.substring(ph) : url).replaceAll("[?&]X-Plex-Token=[^&]*", "");
+        byte[] h = java.security.MessageDigest.getInstance("SHA-1").digest(k.getBytes("UTF-8"));
+        java.io.File f = new java.io.File(dir, String.format("%040x", new java.math.BigInteger(1, h)));
+        if (f.exists() && System.currentTimeMillis() - f.lastModified() < 14L * 86_400_000L) {
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) { byte[] d = Net.read(in, 4_000_000); if (d.length > 0) { Perf.imgDisk++; return d; } } catch (Exception ignored) { }
+        }
+        byte[] d = Net.bytes(url, 4_000_000);
+        java.io.File t = new java.io.File(dir, f.getName() + "." + Thread.currentThread().getId());
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(t)) { o.write(d); } catch (Exception e) { t.delete(); return d; }
+        if (!t.renameTo(f)) t.delete();
+        return d;
+    }
 
     static volatile long invAt, invSet;
     static volatile boolean invPending;
@@ -51,17 +84,19 @@ public final class Img {
         final String key = maxW >= 960 ? url : url + "#" + maxW;
         Bitmap b = cache.get(key);
         if (b != null) return b;
-        if (failed.contains(url) || !pending.add(key)) return null;
+        Long ft = failed.get(url);
+        if (ft != null && System.currentTimeMillis() - ft < 60_000) return null;
+        if (!pending.add(key)) return null;
         EX.execute(() -> {
             try {
                 if (url.startsWith("content://")) {
                     Bitmap t = null;
                     if (android.os.Build.VERSION.SDK_INT >= 29)
                         t = v.getContext().getContentResolver().loadThumbnail(android.net.Uri.parse(url), new android.util.Size(384, 216), null);
-                    if (t != null) cache.put(key, t); else failed.add(url);
+                    if (t != null) cache.put(key, t); else failed.put(url, System.currentTimeMillis());
                     return;
                 }
-                byte[] d = Net.bytes(url, 4_000_000);
+                byte[] d = load(url);
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inJustDecodeBounds = true;
                 BitmapFactory.decodeByteArray(d, 0, d.length, o);
@@ -76,9 +111,10 @@ public final class Img {
                     if (sc != bm) bm.recycle();
                     bm = sc;
                 }
-                if (bm != null) { cache.put(key, bm); Perf.imgLoads++; } else { failed.add(url); Perf.imgFail++; }
+                if (bm != null) { bm.prepareToDraw(); cache.put(key, bm); failed.remove(url); Perf.imgLoads++; }   // GPU upload ahead of the frame that shows it
+                else { failed.put(url, System.currentTimeMillis()); Perf.imgFail++; }
             } catch (Throwable e) {
-                failed.add(url);
+                failed.put(url, System.currentTimeMillis());
             } finally {
                 pending.remove(key);
                 inval(v);

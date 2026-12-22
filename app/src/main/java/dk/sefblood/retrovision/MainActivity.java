@@ -58,6 +58,9 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         super.onCreate(b);
         Store.init(this);
         YtApi.dir = getCacheDir();
+        Img.disk(new java.io.File(getCacheDir(), "img"));
+        L.en = Store.flag("en", false);
+        NightJob.schedule(this, false);
         Stats.hook();
         Remote.appCtx = getApplicationContext();
         Backup.migrate(this);
@@ -69,10 +72,14 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         pvView = new android.view.TextureView(this);
         root.addView(pvView, new android.widget.FrameLayout.LayoutParams(1, 1));
         root.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        final Ticker tick = new Ticker(this, v);                          // 2.3: its own small layer above the menu
+        root.addView(tick, new android.widget.FrameLayout.LayoutParams(-1, 40));
         root.addOnLayoutChangeListener((vw, l, tp, r, bt, ol, ot, or, ob) -> {
             float kx = (r - l) / 1920f, ky = (bt - tp) / 1080f;
             android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(Math.round(1148 * kx), Math.round(428 * ky));
             lp.leftMargin = Math.round(76 * kx); lp.topMargin = Math.round(196 * ky);
+            int th = Math.round(40 * ky);
+            if (tick.getLayoutParams().height != th) tick.post(() -> tick.setLayoutParams(new android.widget.FrameLayout.LayoutParams(-1, th)));
             if (pvView.getWidth() != lp.width || pvView.getHeight() != lp.height) pvView.post(() -> pvView.setLayoutParams(lp));
         });
         setContentView(root);
@@ -201,13 +208,17 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         Remote.stop();
     }
 
+    /** 2.3: the player (or another app) is in front: keep only the newest pictures; the rest come back from disk. */
+    @Override protected void onStop() { super.onStop(); Img.cache.trimToSize(20 << 20); if (v.yv.open) v.yv.room = null; }
+    @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) Img.cache.trimToSize(level == TRIM_MEMORY_UI_HIDDEN ? 20 << 20 : 12 << 20); }
+
     @Override protected void onResume() {
         super.onResume();
         Remote.setTop(this);
         checkKidLock();
         Net.IO.execute(() -> { try { List<Item> rv = rvChannels(); List<Item> res = Store.resumeList(); TvHome.update(this, rv, res); } catch (Exception ignored) { } });
         int t = v.tab;
-        if (loaded[T_NOW]) { if (t == T_NOW) load(T_NOW); else loaded[T_NOW] = false; }
+        if (loaded[T_NOW]) { if (android.os.SystemClock.uptimeMillis() - homeAt < 4000) { /* just built in onCreate: once is enough */ } else if (t == T_NOW) load(T_NOW); else loaded[T_NOW] = false; }
         loaded[T_FAV] = false;
         if (t == T_FAV) load(T_FAV);
         if (t == T_VHS && loaded[T_VHS]) refreshRentals();
@@ -308,7 +319,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override public void onTab(int tab) { if (!loaded[tab]) load(tab); }
 
     // ------------------------------------------------------------------ rows
-    void publish(int t) { v.setRows(t, new ArrayList<>(data[t])); renav(t); if (v.yv.open) { v.yv.fill(); v.invalidate(); } }
+    void publish(int t) { v.setRows(t, new ArrayList<>(data[t])); renav(t); if (v.yv.open) { v.yv.refill(); v.invalidate(); } }   // 2.3: refill keeps the place; fill() threw the viewer back to the first tape
     /** 2.3: Yvonnes Video fills its shelves from these tabs. */
     void ensureLoaded(int t) { if (!loaded[t] && v.isVisible(t)) load(t); }
 
@@ -328,9 +339,20 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         return r;
     }
 
+    /** 2.3: home shelves from last time. The home screen is rebuilt on every return from the player; before, each return emptied
+     *  every shelf ("Indlæser…") and asked Plex and YouTube for all of it again. */
+    final Map<String, Object[]> homeMemo = new java.util.HashMap<>();
+    static boolean slow(String title) { return !title.startsWith("Fortsæt") && !title.contains("kanaler") && !title.contains("Kanaler"); }
+
     Row async(int t, String title, boolean vhs, Callable<List<Item>> job, String empty) {
         Row r = new Row(title);
         r.vhs = vhs;
+        final String mk = t == T_NOW ? Store.profile() + "|" + Store.plexBase() + "|" + title : null;
+        Object[] old = mk == null ? null : homeMemo.get(mk);
+        if (old != null) {
+            r.items.addAll((List<Item>) old[1]);
+            if (slow(title) && System.currentTimeMillis() - (Long) old[0] < 5 * 60_000L) return r;
+        } else
         r.items.add(Item.msg("Indlæser…", "Henter fra kilden", ""));
         Net.IO.execute(() -> {
             List<Item> res = null;
@@ -341,7 +363,10 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             final List<Item> fr = res;
             h.post(() -> {
                 int i = data[t].indexOf(r);
+                if (mk != null && fr != null && !fr.isEmpty()) homeMemo.put(mk, new Object[]{System.currentTimeMillis(), new ArrayList<>(fr)});
+                if (mk != null && fr != null && fr.isEmpty()) homeMemo.remove(mk);
                 if (i < 0) return;
+                if (fr == null && old != null) return;                       // the source is away for a moment: keep what we have
                 Row n = new Row(title);
                 n.vhs = vhs && fr != null && !fr.isEmpty();
                 n.rank = r.rank;
@@ -381,7 +406,9 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         return () -> Archive.search(q, sort, n, group, vhs);
     }
 
+    long homeAt = -10_000;
     void load(int t) {
+        if (t == T_NOW) homeAt = android.os.SystemClock.uptimeMillis();
         loaded[t] = true;
         List<Row> l = data[t];
         l.clear();
@@ -523,6 +550,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 l.add(async(t, "Børne-tv", false, arch("collection:classic_tv AND subject:(children OR kids OR puppet)", "downloads desc", 30, "Børne-tv", false), "Intet fundet"));
                 break;
             case T_FAV: {
+                List<List<Item>> later = Extras.later();                     // 2.3: favourites + REC tapes, sorted by where they stand
+                for (int i : new int[]{1, 0, 2}) if (!later.get(i).isEmpty()) l.add(row("Se senere · " + Extras.STATUS[i], later.get(i), ""));
                 List<Item> all = Store.favs();
                 Map<String, List<Item>> by = new LinkedHashMap<>();
                 for (Item it : all) {
@@ -548,6 +577,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 ai.items.add(Item.action("brain_brief", "Dagens briefing", "Nyt på Plex · Trending DK · din smag", "☀"));
                 ai.items.add(Item.action("brain_plan", "Programoversigt", "Hvad Endeløs TV sender de næste timer", "▦"));
                 ai.items.add(Item.action("brain_health", "Diagnostik & statistik", "Målte tal · API · hukommelse · nedbrud", "♥"));
+                ai.items.add(Item.action("night_report", "Natkontrol", "Prøver alle kilder hver nat · se rapporten", "☾"));
                 ai.items.add(Item.action("brain_insight", "Indsigt", Brain.tasteText(2), "◆"));
                 ai.items.add(Item.action("brain_found", "Opdagelser", Store.foundCount() + " danske kanaler fundet", "✦"));
                 ai.items.add(Item.action("brain_log", "Aktivitetslog", "Hvad hjernen har gjort", "≡"));
@@ -596,6 +626,9 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 for (int i = 0; i < Theme.ALL.length; i++)
                     tr.items.add(Item.action("theme:" + i, (Store.theme() == i ? "✓ " : "") + Theme.ALL[i].name, what[i], glyph[i]));
                 tr.items.add(0, Item.action("tg:cinema", "Biograf-layout: " + (Store.flag("cinema", true) ? "TIL" : "FRA"), "Fuldskærm + sidemenu · FRA = klassisk menu", "▣"));
+                tr.items.add(1, Item.action("tg:ticker", "Infobånd: " + (Store.flag("ticker", true) ? "TIL" : "FRA"), "Vejr og gode nyheder øverst på Hjem", "≋"));
+                tr.items.add(2, Item.action("tg:ambient", "Pauseskærm med billeder: " + (Store.flag("ambient", true) ? "TIL" : "FRA"), "Filmbilleder når TV'et står stille", "▨"));
+                tr.items.add(3, Item.action("tg:en", "Language: " + (Store.flag("en", false) ? "English" : "Dansk"), "Menu, hylder og knapper", "EN"));
                 tr.items.add(1, Item.action("toggle_crt", "VHS/CRT-linjer: " + (Store.crt() ? "TIL" : "FRA"), "Scanlinjer over billedet", "≡"));
                 l.add(tr);
                 Row en = new Row("Endeløs TV & DANISH TV");
@@ -841,6 +874,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     }
 
     @Override public void onButton(String b, Item it) {
+        if ("KØR KONTROL NU".equals(b)) { v.closeOverlay(); doAction("night_run"); return; }
         if (stmSrc.containsKey(b)) {
             Item src = stmSrc.get(b);
             v.closeOverlay();
@@ -944,10 +978,11 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                     if (!homeQuery.isEmpty()) v.focusRow(T_NOW, 0);
                 });
                 break;
-            case "tg:auto_endless": case "tg:yt_mix": case "tg:tv_mix": case "tg:dktv": case "tg:bug": case "tg:resume": {
+            case "tg:auto_endless": case "tg:yt_mix": case "tg:tv_mix": case "tg:dktv": case "tg:bug": case "tg:resume": case "tg:ticker": case "tg:ambient": case "tg:en": {
                 String k = a.substring(3);
-                boolean def = !"auto_endless".equals(k);
+                boolean def = !"auto_endless".equals(k) && !"en".equals(k);
                 Store.setFlag(k, !Store.flag(k, def));
+                L.en = Store.flag("en", false);
                 loaded[T_LIVE] = false;
                 load(T_SET);
                 break;
@@ -982,6 +1017,24 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 break;
             }
             case "brain_health": Net.IO.execute(() -> { String hs = Hunter.health(this); h.post(() -> v.openOverlay(info("Diagnostik & statistik", "AI-KONTROLRUM", hs), Arrays.asList("OK"), "")); }); break;
+            case "night_report": {
+                String nr = Store.s("night_report", "");
+                v.openOverlay(info("Natkontrol", "AI-KONTROLRUM", nr.isEmpty() ? "Der er ingen rapport endnu. Kontrollen kører hver nat fra kl. 03.30, når TV'et har strøm og net." : nr), Arrays.asList("KØR KONTROL NU", "LUK"), "");
+                break;
+            }
+            case "saver_now": v.saver = true; v.saverAt = android.os.SystemClock.uptimeMillis(); v.ambient(); v.invalidate(); break;   // test hook
+            case "extras_log": Net.IO.execute(() -> {                         // test hook: what the day/evening shelves hold right now
+                try {
+                    StringBuilder x = new StringBuilder("opdagelser:"); for (Item i : Extras.daily(this)) x.append(" [").append(i.kind).append("] ").append(i.title).append(";");
+                    Remote.log(x.toString());
+                    x = new StringBuilder("i aften:"); for (Item i : Extras.tonight(this)) x.append(" ").append(i.title).append(";");
+                    Remote.log(x.toString());
+                    List<List<Item>> q = Extras.later(); Remote.log("se senere: ikke startet " + q.get(0).size() + " · i gang " + q.get(1).size() + " · åbnet før " + q.get(2).size());
+                } catch (Exception e) { Remote.log("extras: " + e); } }); break;
+            case "night_run":
+                v.toast("Prøver kilderne… det tager op til et par minutter");
+                new Thread(() -> { String nr = NightJob.run(getApplicationContext()); h.post(() -> { if (!isFinishing()) v.openOverlay(info("Natkontrol", "AI-KONTROLRUM", nr), Arrays.asList("LUK"), ""); }); }).start();
+                break;
             case "brain_insight":
                 v.openOverlay(info("Indsigt", "AI-KONTROLRUM", "DIN SMAG: " + Brain.tasteText(6) + "\n\nEFTER TID PÅ DØGNET:\n" + Brain.daypartText()
                         + "\nHVILENDE KILDER (kommer selv tilbage):\n" + Brain.restingText(6)), Arrays.asList("OK"), "");
@@ -1439,6 +1492,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         }
         if (Plex.configured()) l.add(async(t, "Fortsæt med at se", false, () -> Plex.items("/library/onDeck", "Fortsæt"), "Intet i gang på Plex"));
         if (!Store.resumeList().isEmpty()) l.add(row("Fortsæt hvor du slap", Store.resumeList(), ""));
+        if (Extras.evening() && Plex.configured()) l.add(async(t, "I aften · udvalgt til dig", false, () -> Extras.tonight(this), "Ingen film fundet til i aften"));
+        l.add(async(t, "Dagens 5 opdagelser", false, () -> Extras.daily(this), "Dagens opdagelser er ikke klar endnu"));
         l.add(async(t, "Anbefalet til dig", false, this::recommended, "Hjernen lærer stadig · se lidt TV først"));
         if (Plex.configured()) l.add(async(t, "Nyligt tilføjet", false, () -> Plex.items("/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=30", "Nyligt tilføjet"), "Intet nyt på Plex"));
         if (YtApi.on()) {
@@ -1446,6 +1501,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             tr.rank = true; l.add(tr);
             l.add(async(t, "Dansk YouTube · nyt i dag", false, () -> YtApi.list("new"), "Intet nyt i dag endnu"));
         }
+        l.add(async(t, "Dansk kultur · film og historier", false, Extras::danish, "Dansk kultur kunne ikke hentes lige nu"));
         l.add(row("Endeløs TV · kanaler", endlessList(), ""));
         l.add(async(t, "RetroVision-kanaler · døgnet rundt", false, this::rvChannels, "Kanalerne kunne ikke planlægges"));
         l.add(async(t, "Aftenens bio · dagens udvalg", false, () -> Archive.daily(Archive.search(Q_FILM, "downloads desc", 120, "Aftenens bio", false), 14), "Ingen film i dag"));
