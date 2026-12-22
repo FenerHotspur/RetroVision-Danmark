@@ -1,4 +1,7 @@
 import dk.sefblood.retrovision.Variety;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.*;
 
 /**
@@ -74,6 +77,30 @@ public class VarietyTest {
         if (!(nw[1] < o[1])) { bad++; System.out.println("FAIL close channel repeats did not drop"); }
         if (nw[1] != 0) { bad++; System.out.println("FAIL new algorithm repeated a channel within 3 picks"); }
         if (nw[4] != 0) { bad++; System.out.println("FAIL new algorithm repeated a video within 100 picks"); }
+        // 2.3: DK YouTube categories (YtApi.pick). A popularity ranking of 80 videos from 25 channels where 4 big
+        // channels own the top 20. Old: a random unseen one of the top 20. New: the top 80 through Variety.
+        {
+            int oldRep = 0, newRep = 0; Set<String> oldCh = new HashSet<>(), newCh = new HashSet<>();
+            for (long seed = 1; seed <= 20; seed++) {
+                Random rr = new Random(seed);
+                List<Variety.Cand> rank = new ArrayList<>();
+                for (int i = 0; i < 80; i++) rank.add(new Variety.Cand("v" + i, "ch" + (i < 20 ? i % 4 : 4 + rr.nextInt(21)), 1));
+                List<String> rk = new ArrayList<>(), rg = new ArrayList<>(), ok = new ArrayList<>(), og = new ArrayList<>();
+                for (int n = 0; n < 30; n++) {
+                    List<Variety.Cand> fresh = new ArrayList<>();
+                    for (Variety.Cand c : rank.subList(0, 20)) if (!ok.contains(c.key)) fresh.add(c);
+                    Variety.Cand oc = (fresh.isEmpty() ? rank.subList(0, 20) : fresh).get(rr.nextInt(Math.min(20, Math.max(1, fresh.size()))));
+                    if (og.size() > 0 && og.subList(0, Math.min(3, og.size())).contains(oc.group)) oldRep++;
+                    ok.add(0, oc.key); og.add(0, oc.group); if (seed == 1) oldCh.add(oc.group);
+                    Variety.Cand nc = rank.get(Variety.pick(rank, rk, rg, rr));
+                    if (rg.size() > 0 && rg.subList(0, Math.min(3, rg.size())).contains(nc.group)) newRep++;
+                    rk.add(0, nc.key); rg.add(0, nc.group); if (seed == 1) newCh.add(nc.group);
+                }
+            }
+            System.out.printf(Locale.US, "  DK YouTube: same channel within 3 picks   %8d -> %6d  (20 runs x 30)%n", oldRep, newRep);
+            System.out.printf(Locale.US, "  DK YouTube: channels in 30 picks           %8d -> %6d%n", oldCh.size(), newCh.size());
+            if (newRep != 0 || newCh.size() <= oldCh.size()) { bad++; System.out.println("FAIL DK YouTube ranking still repeats channels"); }
+        }
         // safety: weight 0 never picked; tiny pools still play something
         Random r = new Random(3);
         List<Variety.Cand> z = Arrays.asList(new Variety.Cand("a", "g1", 0), new Variety.Cand("b", "g2", 1));

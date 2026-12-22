@@ -23,6 +23,7 @@ import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.Toast;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.VideoView;
@@ -58,6 +59,11 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     long watchT0, watchP0 = -1;
     Endless.Seg seg, nextSeg;
     long segStart, segEnd, lowerAt, transAt;
+    // 2.3: the viewer rules the automatic changes — hold (no auto change), previous programme, pause stops the clock
+    boolean hold;
+    long pausedAt;
+    final java.util.ArrayDeque<Endless.Seg> backSegs = new java.util.ArrayDeque<>();
+    boolean goingBack;
     int fails;
     int liveRetry; long bufAt;                                          // 2.0: live reconnect (3 tries, 2/4/8 s) and stall watchdog
     WebView yt;
@@ -192,7 +198,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         h.postDelayed(() -> {
             if (inf && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > (seg != null && "live".equals(seg.src) ? 9_000 : tcOpen ? 40_000 : 20_000)) { Remote.log("start tog for lang tid" + (tcOpen ? " (omkodning)" : "") + " · springer over"); loadStarted = 0; skipSeg(); }
             else if (!inf && !prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) { if (!reconnect("tidsudløb")) fail("Ingen forbindelse til kilden (tidsudløb)"); }
-            if (inf && prepared && !trans && segEnd > 0 && System.currentTimeMillis() >= segEnd) transition();
+            if (inf && prepared && !trans && !hold && !paused && segEnd > 0 && System.currentTimeMillis() >= segEnd) transition();
             if (live && prepared && !paused && bufAt > 0 && SystemClock.uptimeMillis() - bufAt > 15_000) { bufAt = 0; reconnect("buffer hang i 15 s"); }
             if (watch && prepared && !vidOk && !paused) {
                 int pos = vv.getCurrentPosition();
@@ -226,6 +232,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         tcAt = 0;
         boolean wasInf = inf;
         inf = "inf".equals(cur.kind) || "ytch".equals(cur.kind);
+        hold = inf && Store.flag("inf_hold", false);           // "bliv her" is remembered until switched back
         if (!inf && wasInf) hideYt();
         trans = false; segEnd = 0; nextSeg = null; fails = 0; liveRetry = 0; bufAt = 0;
         prepared = false; triedTranscode = false; paused = false; offAir = false; interlude = false; slot = null;
@@ -343,6 +350,11 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     }
 
     void playSeg(Endless.Seg s) {
+        if (seg != null && seg != s) {                       // remember where we were, for "previous programme"
+            backSegs.remove(s); backSegs.push(seg);
+            while (backSegs.size() > 10) backSegs.removeLast();
+        }
+        goingBack = false;
         seg = s;
         Remote.log("segment " + s.src + " · " + s.it.title + " · codec=" + s.it.vc + " · seek=" + s.seek / 1000 + "s");
         subSrc.clear(); subSel = -1; cues = null;
@@ -373,7 +385,11 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     /** Tell the brain how long the current segment was watched. */
     void endSeg() {
-        if (seg != null && prepared && segStart > 0) Brain.watched(seg.it, System.currentTimeMillis() - segStart);
+        if (seg != null && prepared && segStart > 0) {
+            long w = System.currentTimeMillis() - segStart;
+            Brain.watched(seg.it, w);
+            if (!seg.yt && seg.url == null) { seg.seek += w; seg.len = Math.max(120_000, seg.len - w); }   // "forrige" resumes where it was left
+        }
         segStart = 0;
     }
 
@@ -662,13 +678,28 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 if (osd.error) { start(); return true; }
                 if (offAir || interlude) { osd.show(); return true; }
                 if (!prepared) return true;
+                if (inf && !paused && k != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && osd.shownAt > 0 && SystemClock.uptimeMillis() - osd.shownAt < 5000) {
+                    hold = !hold;                                   // OK while the info bar is up: hold / release this programme
+                    Store.setFlag("inf_hold", hold);
+                    Remote.log(hold ? "endeløs: bliv her (automatisk skift pause)" : "endeløs: automatisk skift slået til");
+                    Toast.makeText(this, hold ? "Automatisk skift er sat på pause — du bliver her. OK igen slår det til." : "Automatisk skift er slået til igen", Toast.LENGTH_SHORT).show();
+                    osd.show(); return true;
+                }
                 if ((live || rv || px || inf) && !paused && k != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { osd.show(); return true; }
                 if (inf && seg != null && seg.yt) { osd.show(); return true; }
                 togglePause();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY: if (paused) togglePause(); return true;
             case KeyEvent.KEYCODE_MEDIA_PAUSE: if (!paused) togglePause(); return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND: if (inf) { osd.show(); return true; } seek(-15_000); return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND:
+                if (inf) {                                          // back to the previous programme (again: back and forth, like a TV's "last channel")
+                    if (backSegs.isEmpty() || trans) { osd.show(); return true; }
+                    nextSeg = backSegs.pop(); goingBack = true;
+                    Remote.log("endeløs: forrige program · " + nextSeg.it.title);
+                    Toast.makeText(this, "Tilbage til: " + nextSeg.it.title, Toast.LENGTH_SHORT).show();
+                    transition(); return true;
+                }
+                seek(-15_000); return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: if (inf) { if (!trans) transition(); return true; } seek(30_000); return true;
             case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_CHANNEL_UP: if (live || rv || px || inf) zap(1); else osd.show(); return true;
             case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_CHANNEL_DOWN: if (live || rv || px || inf) zap(-1); else osd.show(); return true;
@@ -680,7 +711,11 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     }
 
     void togglePause() {
-        if (paused) { vv.start(); paused = false; } else { vv.pause(); paused = true; save(false); }
+        if (paused) {
+            vv.start(); paused = false;
+            if (inf && segEnd > 0 && pausedAt > 0) { long d = System.currentTimeMillis() - pausedAt; segStart += d; segEnd += d; }   // the pause doesn't eat the programme
+            pausedAt = 0;
+        } else { vv.pause(); paused = true; pausedAt = System.currentTimeMillis(); save(false); }
         osd.show();
     }
 
@@ -866,8 +901,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                     rf.set(80, 1010, w - 80, 1020); p.setColor(0x55FFFFFF); c.drawRoundRect(rf, 5, 5, p);
                     rf.set(80, 1010, 80 + (w - 160) * Math.min(1f, (tn - segStart) / (float) (segEnd - segStart)), 1020); p.setColor(0xFFE5483B); c.drawRoundRect(rf, 5, 5, p);
                 }
-                text(c, "inf".equals(cur.kind) ? "[▲ ▼ / CH] NYT INDHOLD  ·  [▶] NÆSTE  ·  [TILBAGE] LUK" : "[▶] NÆSTE  ·  [▲ ▼] SKIFT KANAL  ·  [TILBAGE] LUK", w - 80, 990, cond, 22, 0xFF8C94A3, Paint.Align.RIGHT);
-                if (nextSeg != null) text(c, "Om lidt: " + nextSeg.it.title, w - 80, 950, cond, 24, 0xFFB9BFC9, Paint.Align.RIGHT);
+                text(c, ("inf".equals(cur.kind) ? "[▲ ▼] NYT  ·  [▶] NÆSTE  ·  [◀] FORRIGE  ·  [OK] " : "[▶] NÆSTE  ·  [◀] FORRIGE  ·  [▲ ▼] KANAL  ·  [OK] ") + (hold ? "SKIFT IGEN" : "BLIV HER") + "  ·  [TILBAGE] LUK", w - 80, 990, cond, 22, 0xFF8C94A3, Paint.Align.RIGHT);
+                if (hold) text(c, "❚❚ AUTOMATISK SKIFT PÅ PAUSE", w - 80, 140, condB, 26, 0xFFE8B04A, Paint.Align.RIGHT);
+                if (nextSeg != null && !hold) text(c, "Om lidt: " + nextSeg.it.title, w - 80, 950, cond, 24, 0xFFB9BFC9, Paint.Align.RIGHT);
                 anim = true;
             } else if (info && !error && !offAir && !interlude && !inf) {
                 p.setShader(new LinearGradient(0, 760, 0, 1080, 0x00000000, 0xE6000000, Shader.TileMode.CLAMP));

@@ -236,11 +236,10 @@ public final class YtApi {
     public static Item pick(String cat) throws Exception {
         List<Item> l = list(cat);
         if (l.isEmpty()) throw new Exception("Ingen danske videoer fundet i " + name(cat));
-        Set<String> seen = new HashSet<>(Store.recent());
-        List<Item> fresh = new ArrayList<>();
-        for (Item it : l) if (!seen.contains(it.key())) fresh.add(it);
-        List<Item> from = fresh.isEmpty() ? l : fresh;
-        return from.get(R.nextInt(Math.min(from.size(), 20)));          // the top of the ranking, shuffled
+        // 2.3: was "a random one of the top 20 not seen yet": the top of a popularity ranking is a few big channels,
+        // so the same channels came back all the time. Now the top 80 go through Variety (channel first, channel
+        // cooldown that survives restarts, title history, exploration of the least-shown channels).
+        return Endless.pick(l.size() > 80 ? l.subList(0, 80) : l);
     }
 
     public static List<Item> channels() {

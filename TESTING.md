@@ -50,3 +50,13 @@ Look for: overlapping or cut text, stray separators, focus not visible, anything
 Headless Chrome scripts were used in 2.0 (playback reconnect, CORS message, text collisions at 1080p/4K/21:9/4:3);
 re-run by serving `docs/` locally and opening it at 1920×1080. Never claim an M3U stream works in browsers
 unless it was played: plain-http streams and streams without CORS cannot play on the HTTPS page.
+
+## 59_endless_kontrol.bat (Chromecast, 22.12.2026)
+Endless TV 499 is opened via `/t?m=act&s=endless`. Keys are sent over the app's own `/k?c=<code>`, because wireless adb
+can drop after the install. Proof is read from `/log` ("endeløs: …" lines).
+Result on the Chromecast:
+- OK OK → "bliv her" on.
+- ▶ → next programme.
+- ◀ → back to the previous programme, resumed where it was left (Betty Blue 4516 s → 4547 s).
+- OK OK → automatic change on again.
+- No crash.

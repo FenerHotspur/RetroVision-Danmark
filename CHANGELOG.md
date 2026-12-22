@@ -169,3 +169,13 @@
 
 ## 2.3-dev · Yvonnes Video store (ai/claude/design-2.2)
 - Yvonnes Video moved into Mit bibliotek. Real shelves for every tab, recommendations, search, the cassette room (REC catalogue tapes with rename, sort and remove, duplicate guard, kept after restart), REC animation, filled boards, perf fix (label cache). See YVONNES_VIDEO_STORE_FINAL_REPORT.md.
+
+## 2.3-dev · YouTube variety + Endless TV controls
+- DK YouTube categories: picks now go through Variety (channel first, channel cooldown, title history, exploration).
+  The old pick was a random one of the top 20, which meant the same few big channels.
+- Endless TV:
+  - Pausing no longer eats the programme. Before, the auto change fired right after resuming.
+  - OK while the info bar is up toggles "bliv her" (automatic change off, remembered).
+  - ◀ goes back to the previous programme, where you left it; pressing it again goes back and forth.
+  - The info bar shows the controls and the hold state.
+- tests/VarietyTest: DK YouTube ranking simulation (same channel within 3 picks 384 → 0, channels in 30 picks 4 → 24).
