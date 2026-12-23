@@ -1,5 +1,8 @@
 # Changelog — RetroVision Danmark
 
+## Web 2.4.1 — 2026-12-23
+- Phones: the page was wider than the screen and cut off at both sides (size was read from `innerWidth`). Now it fits, also after turning the phone. The TV app is unchanged (2.4.0).
+
 ## 2.4.0 — 2026-12-23
 ### Tapes
 - Every tape is now photorealistic: rental case, cassette with reels and handwritten label, home tapes and wooden shelves are own 3D models rendered in Blender (`art/vhs`). Film artwork is printed into them in its own shape; stills and video pictures get the shop's own sleeve with the title. Yvonnes Video, VHS-butik, rewind screen and web version.
