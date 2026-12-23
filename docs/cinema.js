@@ -262,7 +262,7 @@ let ai=0;setInterval(()=>{if(!cineOn()||document.hidden)return;
     const l=pool(T.NOW,T.FILM).filter(x=>x.kind==="plex"&&x.art&&x.rating&&!/18|\bR\b|\bX\b|NC-17|TV-MA|unrated|not rated|\bNR\b/i.test(x.rating)&&!/eroti|adult|voksen/i.test(x.genre||""));if(!l.length)return;
     if(amb.hidden||Date.now()-ai>14000){ai=Date.now();const it=l[Math.floor(Math.random()*l.length)],im=new Image();im.onload=()=>{const [a,b]=amb.querySelectorAll("i"),n=a.classList.contains("on")?b:a,o=n===a?b:a;n.style.cssText=css(it.art);n.classList.add("on");o.classList.remove("on");amb.querySelector("span").textContent=it.title;amb.querySelector("b").textContent=hm(Date.now());if(Date.now()-CN.idle>300000)amb.hidden=false};im.src=it.art}}},1000);
 {const f0=fit;fit=function(){const s=$("stage").style;if(!cineOn()){s.width=s.height="";s.removeProperty("--sh");f0();return}
-  const a=innerWidth/innerHeight,w=a>=1.15?1920:1200,h=Math.max(1080,Math.min(2600,Math.round(w/a))),k=Math.min(innerWidth/w,innerHeight/h);
+  const E=document.documentElement,W=E.clientWidth,H=E.clientHeight,a=W/H,w=a>=1.15?1920:1200,h=Math.max(1080,Math.min(2600,Math.round(w/a))),k=Math.min(W/w,H/h); // not innerWidth: on phones it grows with whatever sticks out
   s.width=w+"px";s.height=h+"px";s.setProperty("--sh",Math.min(h,1300)+"px");s.left=s.top="50%";s.transformOrigin="center";s.transform=`translate(-50%,-50%) scale(${k})`;$("stage").classList.toggle("por",w===1200)}}
 addEventListener("resize",()=>fit());
 function apply(){const on=cineOn();document.body.classList.toggle("cine",on);root.hidden=!on;if(!on){yvClose();side.hidden=true;CN.side=null}CN.bg="";fit();tick()}

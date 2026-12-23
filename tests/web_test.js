@@ -42,4 +42,8 @@ async function route(r){const u=new URL(r.request().url()),j=o=>r.fulfill({json:
  p=await mk(1024,768,true,true);await s(p,'10_ipad');await p.tap('#mb');await p.tap('text=Mit bibliotek');await p.tap('text=Yvonnes Video');await p.waitForTimeout(1200);await p.locator('.ysh .tp').nth(3).tap();await p.waitForTimeout(900);await s(p,'11_ipad_yvonne');console.log('errors iPad:',p.errs);
  p=await mk(768,1024,true,true);await s(p,'12_ipad_staaende');await p.evaluate(()=>yvOpen());await p.waitForTimeout(1200);await s(p,'13_staaende_yvonne');
  p=await mk(390,844,false,true);await s(p,'14_telefon');console.log('errors phone, no Plex:',p.errs);
+ // a real phone (isMobile): the page must fit the screen, also after turning it there and back
+ {const c=await b.newContext({viewport:{width:375,height:812},isMobile:true,hasTouch:true,serviceWorkers:'block'}),q=await c.newPage();await c.route('**/*',route);await q.goto('http://localhost:8123/');await q.waitForTimeout(2000);
+  const fits=()=>q.evaluate(()=>{const r=document.getElementById('stage').getBoundingClientRect(),e=document.documentElement;return r.left>=-1&&r.top>=-1&&r.right<=e.clientWidth+1&&r.bottom<=e.clientHeight+1&&innerWidth<=e.clientWidth+1});
+  ok('phone fits',await fits());await q.setViewportSize({width:812,height:375});await q.waitForTimeout(500);ok('phone sideways fits',await fits());await q.setViewportSize({width:375,height:812});await q.waitForTimeout(500);ok('phone turned back fits',await fits())}
  await b.close();process.exit(0)})().catch(e=>{console.log('TESTFEJL',e);process.exit(1)});
