@@ -1075,6 +1075,7 @@ public class RetroView extends View {
         Posters.apply(it, this);
         String wp = Posters.mem.get(it.id);
         if (wp != null && !wp.isEmpty()) { drawPosterTape(c, it, x, y, w, h); return; }   // the film's real poster
+        if ("stm".equals(it.kind)) { drawPosterTape(c, it, x, y, w, h); return; }                         // 2.4: catalogue posters whole, not cropped to the box
         if (!"arch".equals(it.kind)) { drawImage(c, it, x, y, w, h, 6, false); return; }
         shelfShaders();
         int hs = Math.abs(it.id.hashCode());

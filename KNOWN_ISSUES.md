@@ -18,6 +18,8 @@ verified; note the fix in CHANGELOG.md.
 | 10 | Plex | When a title has a default text subtitle in Plex, a transcode (only for sound/picture formats the device cannot play) burns that subtitle into the picture, which makes Plex re-encode the video (software x264 on the laptop) instead of copying it. Start is still ~2 s; `subtitles=none` in the URL is ignored by this Plex version. Fix on the owner's side: turn the default subtitle off in Plex. | Plex log 2026-12-17 01:36 | Low |
 | 11 | Testing | The Chromecast is on the Thomson TV's HDMI input: the TV shows one of them at a time, and HDMI-CEC can switch input. Test the two devices one after the other (`49_hurtig_test.bat`), never at the same time. | 2026-12-17 01:05 / 01:27 | Info |
 | 12 | Sound | Only the focus/mute side of "sound drops" is fixed and logged; a 2-hour listening run was not done (owner chose the 15-min test). If a drop happens, `/log` lines starting with "lyd:" show why. | — | Medium |
+| 13 | Testing | Port 8765 on the Chromecast may belong to another own app. RetroVision then uses 8766 and up; scripts 20, 66 and 67 look for the right one. Older scripts don't. | 2026-12-23 | Low |
+| 14 | Health | Not tested on a device: restoring a damaged setting, an expired Plex login, low storage, the night run, and the 18+ shelf's contents (needs the owner's PIN). | 2026-12-23 | Medium |
 
 Roadmap and priorities moved to `ROADMAP.md` (2.0.2).
 

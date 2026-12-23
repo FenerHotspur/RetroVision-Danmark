@@ -33,6 +33,7 @@ public class CoreTest {
         eq(Adult.marked(Arrays.asList("Drama", "Erotic"), "R"), true, "18+ genre"); eq(Adult.marked(no, "XXX"), true, "18+ rating"); eq(Adult.marked(Arrays.asList("Horror"), "NC-17"), false, "violence isn't erotica"); eq(Adult.marked(Arrays.asList("Comedy"), "R"), false, "R isn't 18+ shelf");
         eq(Adult.collection("18+"), true, "collection"); eq(Adult.collection("Voksenfilm"), true, "collection da"); eq(Adult.collection("Bond"), false, "other collection");
         eq(Adult.never(Arrays.asList("Animation"), "X", ""), true, "animation never"); eq(Adult.never(no, "X", "A 15-year-old girl"), true, "age never"); eq(Adult.never(no, "X", "en 16-årig pige"), true, "age da never"); eq(Adult.never(no, "X", "her high school class"), true, "school never"); eq(Adult.never(no, "X", "A 35-year-old widow in Paris"), false, "adult ok");
+        eq(Adult.removed("ChildBride1938 Child Bride"), true, "removed film"); eq(Adult.removed("The Bride of Frankenstein"), false, "other bride");
         int H = HealthCore.HEALTHY, WA = HealthCore.WARNING, D = HealthCore.DEGRADED, CR = HealthCore.CRITICAL;
         eq(HealthCore.part(1, false, true), WA, "one failure"); eq(HealthCore.part(3, false, false), D, "service down"); eq(HealthCore.part(3, false, true), CR, "vital down"); eq(HealthCore.part(2, true, false), HealthCore.RECOVERING, "retrying");
         eq(HealthCore.all(Arrays.asList(H, H), Arrays.asList(D, H)), WA, "a service away never takes the app down"); eq(HealthCore.all(Arrays.asList(H, CR), Arrays.asList(H)), CR, "vital counts");

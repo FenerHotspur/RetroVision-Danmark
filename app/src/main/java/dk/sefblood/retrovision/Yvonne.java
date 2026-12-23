@@ -704,7 +704,7 @@ final class Yvonne {
 
     void shelvesArea(Canvas c) {
         int first = Math.min(shelf, Math.max(0, shelves.size() - 1));
-        text(c, L.t(titles.get(first)).toUpperCase(RetroView.DA), 80, 641, med, 26, zone == 2 ? 0xFFD3DAE0 : 0xFFA9B4BE, Paint.Align.LEFT, 0.06f);
+        text(c, L.t(titles.get(first)).toUpperCase(RetroView.DA), 80, 634, med, 25, zone == 2 ? 0xFFD3DAE0 : 0xFFA9B4BE, Paint.Align.LEFT, 0.06f);
         for (int s = first, n = 0; s < shelves.size() && n < 3; s++, n++) {
             float y = SHELF0 + n * SHELF_H;
             boolean fs = zone == 2 && s == shelf;
@@ -785,15 +785,15 @@ final class Yvonne {
         float k = f ? Q.still() ? 1 : Math.min(1f, (SystemClock.uptimeMillis() - selAt) / 160f) : 0;
         if (f && k < 1) v.postInvalidateOnAnimation();
         k = 1 - (1 - k) * (1 - k);                                      // ease out
-        float gx = 14 * k, gy = 22 * k;
+        float gx = 14 * k, gy = 18 * k;
         r.set(x - gx, y - gy, x + CW + gx, y + CH);
         p.setShader(null);
         Posters.apply(it, v);                                           // an archive film gets its own poster, when Wikipedia has one
         String nm = sticker(it);
-        Bitmap b = f ? VhsArt.tape(v, it, nm, CW + 28, CH + 22) : null;     // the focused tape has its own sharp picture
+        Bitmap b = f ? VhsArt.tape(v, it, nm, CW + 28, CH + 18) : null;     // the focused tape has its own sharp picture
         if (b == null) b = VhsArt.tape(v, it, nm, CW, CH);
         if (b == null) { p.setColor(0xFF15110F); c.drawRoundRect(r, 3, 3, p); }
-        else { float mx0 = VhsArt.M * r.width() / CW, my0 = VhsArt.M * r.height() / CH; if (f && b.getWidth() > (CW + 2 * VhsArt.M + 4) * VhsArt.scale(v)) { mx0 = VhsArt.M * r.width() / (CW + 28); my0 = VhsArt.M * r.height() / (CH + 22); }
+        else { float mx0 = VhsArt.M * r.width() / CW, my0 = VhsArt.M * r.height() / CH; if (f && b.getWidth() > (CW + 2 * VhsArt.M + 4) * VhsArt.scale(v)) { mx0 = VhsArt.M * r.width() / (CW + 28); my0 = VhsArt.M * r.height() / (CH + 18); }
             RectF o = new RectF(r.left - mx0, r.top - my0, r.right + mx0, r.bottom + my0); p.setColor(0xFFFFFFFF); c.drawBitmap(b, null, o, p); }
         if (f) {
             p.setStyle(Paint.Style.STROKE);

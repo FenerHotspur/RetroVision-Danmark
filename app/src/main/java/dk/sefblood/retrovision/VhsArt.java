@@ -34,10 +34,10 @@ final class VhsArt {
     static final ExecutorService EX = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "rv-vhs"); t.setPriority(Thread.MIN_PRIORITY + 1); return t; });
     /** Margin round a baked tape, for its shadow (layout units). */
     static final float M = 12;
-    static final LruCache<String, Bitmap> made = new LruCache<String, Bitmap>((int) Math.min(20L << 20, Runtime.getRuntime().maxMemory() / 10)) {
+    static final LruCache<String, Bitmap> made = new LruCache<String, Bitmap>((int) Math.min(12L << 20, Runtime.getRuntime().maxMemory() / 16)) {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
     };
-    static final LruCache<Integer, Bitmap> raw = new LruCache<Integer, Bitmap>(14 << 20) { @Override protected int sizeOf(Integer k, Bitmap b) { return b.getByteCount(); } };
+    static final LruCache<Integer, Bitmap> raw = new LruCache<Integer, Bitmap>(5 << 20) { @Override protected int sizeOf(Integer k, Bitmap b) { return b.getByteCount(); } };
     static final Set<String> busy = Collections.synchronizedSet(new HashSet<>());
     static final int[] CASE = {R.drawable.vhs_case0, R.drawable.vhs_case1, R.drawable.vhs_case2, R.drawable.vhs_case3},
             STACK = {R.drawable.vhs_stack0, R.drawable.vhs_stack1, R.drawable.vhs_stack2}, EMPTY = {R.drawable.vhs_empty0, R.drawable.vhs_empty1, R.drawable.vhs_empty2};
@@ -49,7 +49,7 @@ final class VhsArt {
 
     static Bitmap raw(Resources r, int id) {
         Bitmap b = raw.get(id);
-        if (b == null) { BitmapFactory.Options o = new BitmapFactory.Options(); o.inScaled = false; b = BitmapFactory.decodeResource(r, id, o); if (b != null) raw.put(id, b); }
+        if (b == null) { BitmapFactory.Options o = new BitmapFactory.Options(); o.inScaled = false; if ((id == R.drawable.vhs_hero || id == R.drawable.vhs_tape) && r.getDisplayMetrics().widthPixels <= 1920) o.inSampleSize = 2; b = BitmapFactory.decodeResource(r, id, o); if (b != null) raw.put(id, b); }
         return b;
     }
 

@@ -1,5 +1,21 @@
 # Changelog — RetroVision Danmark
 
+## 2.4.0 — 2026-12-23 (branch ai/claude/2.4, not released)
+### Tapes
+- Every tape is now photorealistic: rental case, cassette with reels and handwritten label, home tapes and wooden shelves are own 3D models rendered in Blender (`art/vhs`). Film artwork is printed into them in its own shape; stills and video pictures get the shop's own sleeve with the title. Yvonnes Video, VHS-butik, rewind screen and web version.
+- Archive films get their real poster in Yvonnes Video too (Wikipedia). Catalogue posters are no longer cropped.
+### Voksen 18+
+- Mit bibliotek → Voksen 18+: films from the own Plex library with an erotic genre or X rating, or in an own Plex collection called 18+/Voksen/Erotik. PIN every time, not in child profiles, leaves no trace on the shared shelves. Never shows anything animated, for families or about minors.
+- One exploitation film about a child is removed from all archive shelves (app and web).
+### Health and recovery
+- Mit RetroVision → Systemstatus: nine parts with states, events, "Reparer nu". Safe mode after two crashes at start. Damaged settings come back from backup. Backups are restored and compared every night. See docs/SELF_HEALING_SYSTEM.md.
+- Plex away: fails at once instead of waiting 8 s, saved lists are shown, shelves retry by themselves, expired login says so.
+### Security
+- Logins in channel addresses could be read in /log and /backup on the home network. They are masked now, and requests from other web sites are refused.
+### Remote and comfort
+- Teletext works with the Chromecast remote (▲ ▼ OK), has a modern look on page 800, and says that it isn't DR's. The guide says where each plan comes from.
+- Earlier searches, "Rolige bevægelser", question before closing, holding OK or Back counts once, no video twice on one screen.
+
 ## 2.3.0 — 2026-12-22 · Yvonnes Video, cinema look, faster (tested on the Chromecast)
 Includes everything from the unreleased 2.2 work (amber cinema design, fewer dropped frames on the home screen).
 

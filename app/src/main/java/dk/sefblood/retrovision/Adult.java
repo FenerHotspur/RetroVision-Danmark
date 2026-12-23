@@ -11,6 +11,9 @@ public final class Adult {
             YOUNG_GENRE = Pattern.compile("(?i)^(anime|animation|children|kids|family|familie|børn|coming.of.age)$"),
             YOUNG_TEXT = Pattern.compile("(?i)(\\bteens?\\b|teenage|under-?age|\\bminors?\\b|school-?\\s?(girl|boy)|high school|middle school|junior high|lolita|adolescen|pubescent|child bride|\\bmindreårig|skolepige|skoledreng|folkeskole|gymnasie"
                     + "|\\b(1[0-7]|[1-9])[- ]?(years?[- ]old|year-old|yo\\b|årig|år gammel)|(twelve|thirteen|fourteen|fifteen|sixteen|seventeen)[- ]years?[- ]old)");
+    /** 2.4: archive films that exploit a child are not shown anywhere in the app. */
+    static final Pattern REMOVED = Pattern.compile("(?i)child.?brides?");
+    public static boolean removed(String t) { return REMOVED.matcher(t).find(); }
     public static boolean collection(String title) { return title != null && COLLECTION.matcher(title).matches(); }
     /** Genre or an X rating marks an erotic film. "18" or NC-17 alone doesn't: that is mostly violence. */
     public static boolean marked(Iterable<String> genres, String rating) {

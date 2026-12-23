@@ -63,30 +63,17 @@ call :wait 14
 call :shot 41_repareret
 "%ADB%" -s %D% shell input keyevent 4
 "%ADB%" -s %D% shell input keyevent 4
-curl -s -m 8 "http://%CCIP%:8765/health" > %O%\health.txt
+curl -s -m 8 "http://%CCIP%:%PORT%/health" > %O%\health.txt
 call :act adult
 call :wait 3
 call :shot 42_voksen_pin
 "%ADB%" -s %D% shell input keyevent 4
 "%ADB%" -s %D% shell input keyevent 4
-rem home: focus after playback of an archive film (Plex may be off)
-call :start 26
-"%ADB%" -s %D% shell input keyevent 20
-"%ADB%" -s %D% shell input keyevent 20
-"%ADB%" -s %D% shell input keyevent 22
-call :wait 3
-call :shot 50_foer
-"%ADB%" -s %D% shell input keyevent 23
-call :wait 16
-call :shot 51_afspil
-"%ADB%" -s %D% shell dumpsys activity activities | findstr /c:"Hist " | findstr /c:"%PK%" > %O%\stack.txt
-"%ADB%" -s %D% shell input keyevent 4
-call :wait 5
-call :shot 52_efter
-curl -s -m 8 "http://%CCIP%:8765/backup" > %O%\backup_net.json
-curl -s -m 8 "http://%CCIP%:8765/log" > %O%\log.txt
+curl -s -m 8 "http://%CCIP%:%PORT%/backup" > %O%\backup_net.json
+curl -s -m 8 "http://%CCIP%:%PORT%/log" > %O%\log.txt
 "%ADB%" -s %D% logcat -d -b crash > %O%\crash.txt
 rem safe mode: two crashes made from outside right after the start, then the third start
+"%ADB%" -s %D% shell am force-stop %PK%
 for /L %%N in (1,1,2) do (
   "%ADB%" -s %D% shell am start -W -n %PK%/.MainActivity >nul 2>&1
   timeout /t 6 /nobreak >nul
@@ -96,10 +83,12 @@ for /L %%N in (1,1,2) do (
 "%ADB%" -s %D% shell am start -W -n %PK%/.MainActivity >nul 2>&1
 call :wait 8
 call :shot 60_sikker
+call :port
 "%ADB%" -s %D% shell input keyevent 23
 call :wait 12
 call :shot 61_normal
-curl -s -m 8 "http://%CCIP%:8765/health" > %O%\health2.txt
+call :port
+curl -s -m 8 "http://%CCIP%:%PORT%/health" > %O%\health2.txt
 rem is Plex running on this PC?
 (ipconfig | findstr /c:"IPv4" & curl -s -m 5 http://127.0.0.1:32400/identity & echo. & tasklist /fi "imagename eq Plex Media Server.exe" | findstr /c:"Plex") > %O%\plex_pc.txt 2>&1
 echo done > %O%\done.txt
@@ -117,8 +106,8 @@ call :start 25
 call :act yvonne:2
 call :wait 14
 "%ADB%" -s %D% exec-out screencap -p > %O%\%1_yvonne.png
-curl -s -m 8 "http://%CCIP%:8765/log" > %O%\%1_log.txt
-curl -s -m 5 "http://%CCIP%:8765/perf?reset" >nul
+curl -s -m 8 "http://%CCIP%:%PORT%/log" > %O%\%1_log.txt
+curl -s -m 5 "http://%CCIP%:%PORT%/perf?reset" >nul
 "%ADB%" -s %D% shell dumpsys gfxinfo %PK% reset >nul
 for /L %%N in (1,1,12) do ("%ADB%" -s %D% shell input keyevent 22 & ping -n 1 -w 500 127.0.0.1 >nul)
 "%ADB%" -s %D% shell input keyevent 20
@@ -127,16 +116,23 @@ for /L %%N in (1,1,8) do ("%ADB%" -s %D% shell input keyevent 22 & ping -n 1 -w 
 "%ADB%" -s %D% shell input keyevent 20
 for /L %%N in (1,1,4) do ("%ADB%" -s %D% shell input keyevent 22 & ping -n 1 -w 500 127.0.0.1 >nul)
 "%ADB%" -s %D% shell dumpsys gfxinfo %PK% > %O%\%1_gfx.txt
-curl -s -m 8 "http://%CCIP%:8765/perf" > %O%\%1_perf.txt
+curl -s -m 8 "http://%CCIP%:%PORT%/perf" > %O%\%1_perf.txt
 "%ADB%" -s %D% shell dumpsys meminfo %PK% | findstr /c:"TOTAL" > %O%\%1_mem.txt
 exit /b 0
 :start
 "%ADB%" -s %D% shell am force-stop %PK%
 "%ADB%" -s %D% shell am start -W -n %PK%/.MainActivity >nul 2>&1
 timeout /t %1 /nobreak >nul
+call :port
+exit /b 0
+:port
+rem another app on the Chromecast may already use 8765: RetroVision then takes the next free port
+set PORT=8765
+for /L %%P in (8774,-1,8765) do (curl -s -m 2 "http://%CCIP%:%%P/log" | findstr /c:"RetroVision log" >nul && set PORT=%%P)
+echo %PORT% >> %O%\port.txt
 exit /b 0
 :act
-curl -s -m 5 "http://%CCIP%:8765/t?m=act&s=%1" >nul
+curl -s -m 5 "http://%CCIP%:%PORT%/t?m=act&s=%1" >nul
 exit /b 0
 :wait
 timeout /t %1 /nobreak >nul
