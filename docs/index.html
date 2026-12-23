@@ -266,7 +266,7 @@ async function search(q,sort,rows,group,vhs){
   const k=q+"|"+sort+"|"+rows;
   if(!cache.has(k)){
     const u="https://archive.org/advancedsearch.php?q="+encodeURIComponent("("+q+") AND mediatype:movies")+"&fl[]=identifier&fl[]=title&fl[]=year&fl[]=description&fl[]=runtime&rows="+rows+"&page=1&output=json"+(sort?"&sort[]="+encodeURIComponent(sort):"");
-    cache.set(k,fetch(u).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>j.response.docs.map(d=>{
+    cache.set(k,fetch(u).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>j.response.docs.filter(d=>!/child.?brides?/i.test(d.identifier+" "+first(d.title))).map(d=>{
       const year=String(first(d.year)),rt=String(first(d.runtime));
       return{kind:"arch",id:d.identifier,title:String(first(d.title)||d.identifier),sub:[year,rt].filter(Boolean).join(" · "),
         desc:String(first(d.description)).replace(/<[^>]*>/g," ").replace(/&[a-z]+;/g," ").replace(/\s+/g," ").trim(),img:"https://archive.org/services/img/"+d.identifier,duration:runtime(rt)}})).catch(e=>{cache.delete(k);throw e}));
@@ -397,7 +397,7 @@ function load(t){
       l.push({title:"Kilder",vhs:false,col:0,items:[act("set_m3u","M3U-playliste",host(Store.m3u()),"≡"),act("reload_live","Genindlæs Live TV",liveState,"↻")]});
       l.push({title:"Plex Media Server",vhs:false,col:0,items:Plex.ok()?[act("plex_login","Log ind igen",S.get("pname",""),"P"),act("plex_logout","Log ud af Plex",S.get("pname",""),"⏻")]:[act("plex_login","Log ind med kode","plex.tv/link","P")]});
       l.push({title:"Billede & system",vhs:false,col:0,items:[act("toggle_prev","Live-forhåndsvisning: "+(S.get("prev",true)?"TIL":"FRA"),"Kanalen spiller i den store skærm","▶"),act("sleep","Sov-timer: "+sleepLabel(),"TV'et slukker selv","☾"),act("toggle_crt","CRT-scanlinjer: "+(Store.crt()?"TIL":"FRA"),"Analogt billedfilter","▤"),act("clear_history","Ryd 'Fortsæt'","Glem afspilningspositioner","⌫"),act("clear_rentals","Aflever alle bånd","Nulstil VHS-lån","⏏")]});
-      l.push({title:"Android TV",vhs:false,col:0,items:[act("apk","Hent Android TV-app","RetroVisionDanmark.apk","⬇"),act("install","Installer som app","Telefon, iPad og PC","⤓"),act("about","Om RetroVision","Web-version 2.3","i")]});
+      l.push({title:"Android TV",vhs:false,col:0,items:[act("apk","Hent Android TV-app","RetroVisionDanmark.apk","⬇"),act("install","Installer som app","Telefon, iPad og PC","⤓"),act("about","Om RetroVision","Web-version 2.4","i")]});
       break;
   }
   st.rows[t]=l;if(st.rowIdx[t]>=l.length)st.rowIdx[t]=Math.max(0,l.length-1);render();
@@ -554,7 +554,7 @@ function doAction(a){
       searchRow=asyncRow(T.VHS,"Søgeresultater · "+q,arch(`title:(${e}) AND collection:(feature_films OR SciFi_Horror OR Film_Noir OR Comedy_Films OR classic_cartoons)`,"downloads desc",40,"Søgning",true),`Ingen bånd matcher "${q}"`,true);
       load(T.VHS);st.rowIdx[T.VHS]=2;st.inTabs=false;render()}break}
     case"about_vhs":openOv(info2("Sådan lejer du","VHS-BUTIKKEN","Alle bånd er public domain-film fra Internet Archive. Leje er gratis og varer 48 timer. Lejede bånd ligger under 'Mine lejede bånd', og du kan fortsætte hvor du slap. Aflever når du er færdig — og husk at spole tilbage."),["OK"],"");break;
-    case"about":openOv(info2("RetroVision Danmark","Web-version 2.3","Egne døgnkanaler med reklamepauser og natlukning, Tekst-TV, TV-guide med påmindelser, Plex, sov-timer og kanalvalg med tal. Egne døgnkanaler med natlukning, VHS-butik, live TV fra din M3U-playliste og film fra Internet Archive (public domain). Ingen kanaler er opfundet: hvad kilden ikke leverer, vises ikke. Android TV-appen har desuden Plex, TV-guide, undertekster, profiler og telefon-fjernbetjening."),["OK"],"");break;
+    case"about":openOv(info2("RetroVision Danmark","Web-version 2.4","Egne døgnkanaler med reklamepauser og natlukning, Tekst-TV, TV-guide med påmindelser, Plex, sov-timer og kanalvalg med tal. Egne døgnkanaler med natlukning, VHS-butik, live TV fra din M3U-playliste og film fra Internet Archive (public domain). Ingen kanaler er opfundet: hvad kilden ikke leverer, vises ikke. Android TV-appen har desuden Plex, TV-guide, undertekster, profiler og telefon-fjernbetjening."),["OK"],"");break;
     case"apk":location.href="RetroVisionDanmark.apk";break;
   }
 }

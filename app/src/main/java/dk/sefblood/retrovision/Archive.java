@@ -30,6 +30,7 @@ public final class Archive {
                 it.kind = "arch";
                 it.id = d.optString("identifier");
                 it.title = first(d.opt("title"));
+                if (Adult.removed(it.id + " " + it.title)) continue;
                 if (it.title.isEmpty()) it.title = it.id;
                 String year = first(d.opt("year")), rt = first(d.opt("runtime"));
                 it.sub = (year + (year.isEmpty() || rt.isEmpty() ? "" : " · ") + rt).trim();

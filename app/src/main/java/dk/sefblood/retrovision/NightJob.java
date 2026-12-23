@@ -69,6 +69,8 @@ public final class NightJob extends JobService {
                 for (Item it : bad) { Brain.markFailed(it, "natkontrol: svarer ikke", false); if (names.size() < 8) names.add(it.title); }
                 b.append("Hviler og prøves igen senere:\n· ").append(String.join("\n· ", names)).append(bad.size() > 8 ? " m.fl." : "").append("\n");
             }
+            if (net) Health.bad(Health.NET, "næsten ingen live-kanaler svarede", false); else if (n > 0) { Health.ok(Health.LIVE); Health.ok(Health.NET); }
+            b.append(Health.nightly(c));
             Store.put("night_report", b.toString());
             Remote.log("natkontrol færdig · live " + (n - bad.size()) + "/" + n);
             return b.toString();

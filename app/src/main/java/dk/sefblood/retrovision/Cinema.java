@@ -80,6 +80,7 @@ final class Cinema {
         Cat l = new Cat("Mit bibliotek", "library");
         if (v.isVisible(RetroView.T_FILM)) { if (Plex.configured()) nav(l, "Plex-bibliotek", RetroView.T_FILM, "Plex"); else act(l, "Plex-bibliotek", "plex_login"); }
         if (!kid) act(l, "Yvonnes Video", "yvonne");          // 2.3: the VHS boutique room (Vesterbro)
+        if (!kid && Plex.configured()) act(l, "Voksen 18+", "adult");            // 2.4: behind the PIN, never in a child profile
         nav(l, "VHS-butik", RetroView.T_VHS, "");
         nav(l, "Ønskeliste", RetroView.T_FAV, "");
         nav(l, "Fortsæt med at se", RetroView.T_NOW, "Fortsæt");
@@ -90,7 +91,7 @@ final class Cinema {
             nav(m, "AI-hjernen", RetroView.T_SET, "AI-kontrolrum");
             nav(m, "Personalisering", RetroView.T_SET, "Tema");
             act(m, "Dagens briefing", "brain_brief");
-            act(m, "Systemstatus", "brain_health");
+            act(m, "Systemstatus", "health");
             nav(m, "Tilføjelser", RetroView.T_SET, "Tilføjelser");
             nav(m, "Indstillinger", RetroView.T_SET, "Kilder");
         }
@@ -230,7 +231,7 @@ final class Cinema {
         final float W = RetroView.W, H = RetroView.H;
         boolean expanded = !heroFocus && v.rowIdx[v.tab] >= 1 && !v.rows[v.tab].isEmpty();
         if (expanded != wasExpanded) { wasExpanded = expanded; expandAt = now; }
-        float ex = Q.lite() ? 1f : ease((now - expandAt) / 280f); if (Perf.why("c-udvid", ex < 1)) anim = true;
+        float ex = Q.still() ? 1f : ease((now - expandAt) / 280f); if (Perf.why("c-udvid", ex < 1)) anim = true;
         float e = expanded ? ex : 1 - ex;                                  // 0 = hero, 1 = rows fill the screen
 
         if (heroFocus && !v.inTabs && now - v.lastInput > 9000 && now - featAt > 9000) { featIdx++; featAt = now; }   // gentle carousel
@@ -343,7 +344,7 @@ final class Cinema {
             // crossfade (220 ms since 2.3: half the two-picture GPU frames on the Chromecast) stays on the hero screen, where it is seen.
             heroAt = dimE >= 1f ? now - XFADE : now;
         }
-        float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / (float) XFADE);
+        float a = Q.still() ? 1f : Math.min(1f, (now - heroAt) / (float) XFADE);
         // 2.2 Chromecast profile: the GPU (Mali-G31) was the limit, not the CPU — every frame filled the screen
         // 5–6 times (clear, picture, CRT lines, three scrims). The same layers are now drawn once into one picture
         // per hero (background thread) and each frame draws only that picture. Same pixels; live path until ready.
@@ -613,7 +614,7 @@ final class Cinema {
     boolean drawSidebar(Canvas c, long now) {
         boolean open = v.inTabs && v.ov == null;
         if (open != wasSide) { wasSide = open; sideAt = now; }
-        float t = Q.lite() ? 1f : ease((now - sideAt) / 260f);
+        float t = Q.still() ? 1f : ease((now - sideAt) / 260f);
         float k = open ? t : 1 - t;
         if (k <= 0.001f) return false;
         boolean anim = t < 1;
@@ -654,7 +655,7 @@ final class Cinema {
         List<Cat> cs = cats();
         int oc = Math.min(openCat(cs), cs.size() - 1);
         if (oc != expC) { prevC = expC; expC = oc; expAt = now; }
-        float et = Q.lite() ? 1f : ease((now - expAt) / 220f); if (et < 1) anim = true;
+        float et = Q.still() ? 1f : ease((now - expAt) / 220f); if (et < 1) anim = true;
         float ey = y + 152;
         for (int i = 0; i < cs.size(); i++) {
             Cat cat = cs.get(i);

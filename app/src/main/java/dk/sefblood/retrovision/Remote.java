@@ -56,12 +56,25 @@ public final class Remote {
         port = 0;
     }
 
+    static boolean home(InetAddress a) {
+        byte[] b = a.getAddress();
+        return a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || b.length == 16 && (b[0] & 0xfe) == 0xfc;
+    }
+
     static void handle(Socket s) {
         try {
             BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
             String line = r.readLine();
             if (line == null || line.split(" ").length < 2) { s.close(); return; }
-            String path = line.split(" ")[1];
+            String path = line.split(" ")[1], host = null, origin = null, site = null;
+            for (String x; (x = r.readLine()) != null && !x.isEmpty(); ) {
+                int i = x.indexOf(':'); if (i < 0) continue;
+                String k = x.substring(0, i).toLowerCase(java.util.Locale.ROOT), val = x.substring(i + 1).trim();
+                if (k.equals("host")) host = val; else if (k.equals("origin") || k.equals("referer") && origin == null) origin = val; else if (k.equals("sec-fetch-site")) site = val;
+            }
+            if (!home(s.getInetAddress()) || !Redact.allowed(host, origin, site)) {        // 2.4: only the home network, never a web page from elsewhere
+                s.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes("UTF-8")); s.close(); return;
+            }
             String body = "ok", type = "text/plain; charset=utf-8";
             if (path.startsWith("/k?c=")) {
                 key(Integer.parseInt(path.substring(5).replaceAll("[^0-9]", "")));
@@ -73,12 +86,14 @@ public final class Remote {
             } else if (path.startsWith("/brain")) {
                 body = (appCtx == null ? "" : Hunter.health(appCtx)) + "\n\n" + Store.s("brain_brief", "") + "\n\nLOG:\n" + Brain.logText(60);
             } else if (path.startsWith("/backup")) {
-                body = appCtx == null ? "{}" : Backup.export(appCtx).toString(1);
+                body = appCtx == null ? "{}" : Backup.forNetwork(appCtx);
                 type = "application/json; charset=utf-8";
             } else if (path.startsWith("/perf")) {
                 if (path.contains("reset")) Perf.reset();
                 if (path.contains("deep")) Perf.deep = true; else if (path.contains("flat")) Perf.deep = false;   // 2.1: caller names for redraws
                 body = Perf.text();
+            } else if (path.startsWith("/health")) {
+                body = appCtx == null ? "" : Health.text(appCtx);
             } else if (path.startsWith("/log")) {
                 body = logText();
             } else if (path.startsWith("/t?")) {
@@ -89,6 +104,7 @@ public final class Remote {
                 body = PAGE;
                 type = "text/html; charset=utf-8";
             }
+            if (type.startsWith("text/plain")) body = Redact.text(body);
             byte[] b = body.getBytes("UTF-8");
             OutputStream o = s.getOutputStream();
             o.write(("HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nContent-Length: " + b.length + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
@@ -103,7 +119,8 @@ public final class Remote {
     // ---- diagnostics: the player's recent log, readable at http://<tv>:8765/log
     static final java.util.ArrayDeque<String> LOG = new java.util.ArrayDeque<>();
 
-    public static void log(String s) {
+    public static void log(String s0) {
+        String s = Redact.text(s0);
         android.util.Log.i("RVTV", s);
         synchronized (LOG) {
             LOG.addLast(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + "  " + s);

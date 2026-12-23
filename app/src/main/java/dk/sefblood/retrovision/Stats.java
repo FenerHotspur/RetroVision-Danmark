@@ -65,6 +65,7 @@ public final class Stats {
         JSONObject o = today();
         add(o, "api", units);
         if (!ok) add(o, "apierr", 1);
+        if (ok) Health.ok(Health.YT); else Health.bad(Health.YT, YtApi.quotaBlocked() ? "dagens kvote er brugt" : "svarede med fejl", true);
         if (Math.random() < 0.2 || !ok) flush();                          // written often enough, not on every call
     }
 
@@ -84,6 +85,7 @@ public final class Stats {
                 StackTraceElement[] st = e.getStackTrace();
                 for (int i = 0; i < st.length && i < 4; i++) sb.append("\n   at ").append(st[i]);
                 Store.putNow("crash_last", sb.toString());
+                Health.crashed();
                 Store.putNow("crash_n", String.valueOf(Integer.parseInt(Store.s("crash_n", "0")) + 1));
             } catch (Throwable ignored) { }
             if (prev != null) prev.uncaughtException(t, e);

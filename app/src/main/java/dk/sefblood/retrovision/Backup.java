@@ -36,6 +36,14 @@ public final class Backup {
         return s.equals("ptok") || s.contains("token") || s.contains("ytkey") || s.contains("pass") || s.contains("secret") || s.equals("tmdbkey") || s.equals("addons");   // addon URLs may carry personal config
     }
 
+    /** 2.4: the copy served on the Wi-Fi: playlist/guide addresses that carry a login are left out, logins inside channel addresses are masked.
+     *  The TV's own backup files stay complete. */
+    static String forNetwork(Context c) throws Exception {
+        JSONObject o = export(c), v = o.optJSONObject("prefs");
+        if (v != null) for (String k : new String[]{"m3u", "epg"}) { JSONObject e = v.optJSONObject(k); if (e != null && Redact.has(e.optString("v"))) v.remove(k); }
+        return Redact.text(o.toString(1));
+    }
+
     /** All settings and history as typed JSON, without secrets. */
     public static JSONObject export(Context c) {
         JSONObject o = new JSONObject();
@@ -66,8 +74,10 @@ public final class Backup {
     public static File write(Context c, String tag) {
         try {
             File f = new File(dir(c), "rv-" + new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()) + (tag.isEmpty() ? "" : "-" + tag) + ".json");
-            try (FileOutputStream out = new FileOutputStream(f)) { out.write(export(c).toString().getBytes(StandardCharsets.UTF_8)); }
-            File[] all = dir(c).listFiles();
+            File t = new File(f.getPath() + ".tmp");                      // 2.4: whole or not at all; a power cut can't leave half a backup in place of a good one
+            try (FileOutputStream out = new FileOutputStream(t)) { out.write(export(c).toString().getBytes(StandardCharsets.UTF_8)); out.getFD().sync(); }
+            if (read(t) == null || !t.renameTo(f)) { t.delete(); throw new Exception("backup kunne ikke læses igen"); }
+            File[] all = dir(c).listFiles((d0, n0) -> n0.endsWith(".json"));
             if (all != null && all.length > 10) {
                 Arrays.sort(all, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
                 for (int i = 0; i < all.length - 10; i++) all[i].delete();
@@ -76,8 +86,11 @@ public final class Backup {
         } catch (Exception e) { Brain.log("backup fejlede: " + e.getMessage()); return null; }
     }
 
+    static File[] newest(Context c) { File[] a = dir(c).listFiles((d0, n0) -> n0.endsWith(".json")); if (a == null) return new File[0]; Arrays.sort(a, (x, y) -> Long.compare(y.lastModified(), x.lastModified())); return a; }
+    static JSONObject read(File f) { try { return new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)); } catch (Exception e) { return null; } }
+
     public static File latest(Context c) {
-        File[] all = dir(c).listFiles();
+        File[] all = dir(c).listFiles((d0, n0) -> n0.endsWith(".json"));
         if (all == null || all.length == 0) return null;
         File best = all[0];
         for (File f : all) if (f.lastModified() > best.lastModified()) best = f;
@@ -86,9 +99,16 @@ public final class Backup {
 
     /** Put a backup back. Secrets currently on the TV are kept. */
     public static int restore(Context c, File f) throws Exception {
+        int n = restoreInto(prefs(c), f);
+        Brain.mem.clear();
+        Stats.cache = null;
+        Brain.log("gendannet fra " + f.getName() + " · " + n + " indstillinger");
+        return n;
+    }
+    static int restoreInto(SharedPreferences to, File f) throws Exception {
         JSONObject o = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
         JSONObject v = o.getJSONObject("prefs");
-        SharedPreferences.Editor ed = prefs(c).edit();
+        SharedPreferences.Editor ed = to.edit();
         int n = 0;
         for (Iterator<String> k = v.keys(); k.hasNext(); ) {
             String key = k.next();
@@ -110,9 +130,6 @@ public final class Backup {
             n++;
         }
         ed.commit();
-        Brain.mem.clear();
-        Stats.cache = null;
-        Brain.log("gendannet fra " + f.getName() + " · " + n + " indstillinger");
         return n;
     }
 

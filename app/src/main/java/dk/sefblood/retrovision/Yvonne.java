@@ -37,7 +37,7 @@ final class Yvonne {
     static final String VESTERBRO = "Videobutikken på Vesterbrogade — lej, gem og se, som en fredag aften i 1989.";
     static final String[] TABS = {"Hjem", "Min kassettesamling", "Film", "Serier", "YouTube", "Senest tilføjet"};
     static final int ACC = 0xFF3FC6DC, REC = 0xFFE8261A, INK = 0xFFF3ECDD, SUB = 0xFFAFB8C2;
-    static final float W = 1920, H = 1080, CW = 88, CH = 137, GAP = 28, SHELF0 = 675, SHELF_H = 182, STACK = 152;
+    static final float W = 1920, H = 1080, CW = 89, CH = 146, GAP = 28, SHELF0 = 667, SHELF_H = 182, STACK = 152;
 
     final RetroView v;
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -64,7 +64,7 @@ final class Yvonne {
     Yvonne(RetroView v) { this.v = v; }
 
     void show() {
-        open = true; zone = 2; shelf = 0; btn = 0; series = null;
+        open = true; zone = 2; shelf = 0; btn = 0; series = null; adult = null; VhsArt.warm(v);
         if (v.getContext() instanceof MainActivity) {
             MainActivity a = (MainActivity) v.getContext();
             for (int t : new int[]{RetroView.T_VHS, RetroView.T_FILM, RetroView.T_SERIES, RetroView.T_DKYT}) a.ensureLoaded(t);
@@ -73,11 +73,16 @@ final class Yvonne {
         v.invalidate();
     }
 
-    void close() { open = false; room = null; bgNow = bgOld = null; bgKey = ""; v.invalidate(); }
+    /** 2.4: the shelf behind the counter (Voksen 18+): only these films, and gone again when the viewer leaves it. */
+    Map<String, List<Item>> adult;
+    void showAdult(Map<String, List<Item>> m) { open = true; zone = 2; shelf = 0; btn = 0; series = null; query = ""; tab = cur = 0; adult = m; VhsArt.warm(v); fill(); v.invalidate(); }
+
+    void close() { open = false; adult = null; heroShown = null; room = null; bgNow = bgOld = null; bgKey = ""; v.invalidate(); }
 
     /** Builds the shelves of the shown tab. Every shelf holds real items only; nothing is invented. */
     void fill() {
         titles.clear(); shelves.clear(); col.clear(); sx.clear(); used.clear();
+        if (adult != null) { for (Map.Entry<String, List<Item>> e : adult.entrySet()) add(e.getKey(), e.getValue()); pickHero(); return; }
         if (series != null) {
             Map<String, List<Item>> by = new java.util.LinkedHashMap<>();
             for (Item e : eps) { String k = season(e); if (!by.containsKey(k)) by.put(k, new ArrayList<>()); by.get(k).add(e); }
@@ -272,6 +277,7 @@ final class Yvonne {
             case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_ESCAPE:
                 if (zone == 1) { zone = 2; break; }                       // out of the box, back to the shelf
                 if (series != null) { leaveSeries(); break; }
+                if (adult != null) { close(); return true; }
                 if (zone != 0) { zone = 0; tab = cur; break; }
                 if (!query.isEmpty()) { query = ""; fill(); zone = 0; break; }
                 close(); return true;
@@ -334,7 +340,7 @@ final class Yvonne {
     void ok() {
         if (zone == 0) {
             if (tab == TABS.length) { search(); return; }
-            series = null; cur = tab; shelf = 0; btn = 0; query = ""; fill(); zone = 2; return;
+            series = null; adult = null; cur = tab; shelf = 0; btn = 0; query = ""; fill(); zone = 2; return;
         }
         if (zone == 1 && cur == 1 && btn == 5) { filter = (filter + 1) % FILTERS.length; shelf = 0; fill(); return; }
         if (hero == null) return;
@@ -369,8 +375,8 @@ final class Yvonne {
     }
     void search() {
         if (!(v.getContext() instanceof MainActivity)) return;
-        ((MainActivity) v.getContext()).input("Søg i Yvonnes Video", "Film, serie, afsnit, YouTube eller dine kassetter · tom = ryd", query, q -> {
-            series = null; query = q; tab = cur; shelf = 0; fill(); zone = 2;
+        ((MainActivity) v.getContext()).searchBox("Søg i Yvonnes Video", "Film, serie, afsnit, YouTube eller dine kassetter · tom = ryd", query, q -> {
+            series = null; adult = null; query = q; tab = cur; shelf = 0; fill(); zone = 2;
             if (!q.isEmpty() && Plex.configured()) Net.IO.execute(() -> {       // 2.3: the whole Plex library, not only what is on the shelves
                 try {
                     List<Item> hits = Plex.items("/search?query=" + Net.enc(q), "Søgning");
@@ -486,7 +492,7 @@ final class Yvonne {
                 }
             }
         }
-        float k = bgNow == null ? 0 : Q.lite() ? 1 : Math.min(1f, (now - bgAt) / 500f);
+        float k = bgNow == null ? 0 : Q.still() ? 1 : Math.min(1f, (now - bgAt) / 500f);
         r.set(0, 0, W, H);
         p.setShader(null); p.setFilterBitmap(true); p.setColor(0xFFFFFFFF);
         if (k < 1) c.drawBitmap(bgOld != null ? bgOld : plain, null, r, p); else bgOld = null;
@@ -518,7 +524,9 @@ final class Yvonne {
         long t = System.nanoTime();
         wall(c);
         part(c, 0, 110);
-        for (int i = 0; i < 3; i++) { int y = (int) (SHELF0 + i * SHELF_H + CH); part(c, y, y + 72); }
+        Bitmap wood = VhsArt.room(v);
+        if (wood != null) { r.set(0, 560, W, 1080); p.setShader(null); p.setColor(0xFFFFFFFF); c.drawBitmap(wood, null, r, p); }
+        else for (int i = 0; i < 3; i++) { int y = (int) (SHELF0 + i * SHELF_H + CH); part(c, y, y + 72); }
         t = v.sect("Y baggrund", t);
         header(c); t = v.sect("Y top", t);
         heroArea(c); t = v.sect("Y kasse", t);
@@ -569,10 +577,10 @@ final class Yvonne {
         text(c, "RETROVISION", 80, 58, bold, 38, 0xFFFFFFFF, Paint.Align.LEFT, 0);
         p.setTextSize(38); p.setTypeface(bold); float lw = p.measureText("RETROVISION");
         p.setColor(REC); c.drawCircle(80 + lw + 15, 37, 6.5f, p);
-        text(c, "DANMARK  ·  YVONNES VIDEO · VESTERBRO", 80, 79, med, 13.5f, 0xFFB7C1CB, Paint.Align.LEFT, 0.02f);
+        text(c, adult != null ? "DANMARK  ·  YVONNES VIDEO · VOKSEN 18+" : "DANMARK  ·  YVONNES VIDEO · VESTERBRO", 80, 79, med, 13.5f, 0xFFB7C1CB, Paint.Align.LEFT, 0.02f);
         float x = 470;
         for (int i = 0; i < TABS.length; i++) {
-            boolean sel = i == cur, foc = zone == 0 && i == tab;
+            boolean sel = i == cur && adult == null, foc = zone == 0 && i == tab;
             p.setTypeface(med); p.setTextSize(23); String tb = L.t(TABS[i]); float tw = p.measureText(tb);
             text(c, tb, x, 63, med, 23, sel ? ACC : 0xFF8F9BA7, Paint.Align.LEFT, 0);
             if (sel) { p.setColor(ACC); r.set(x - 24, 104, x + tw + 24, 108.5f); c.drawRect(r, p); }
@@ -673,44 +681,14 @@ final class Yvonne {
         return String.join("   •   ", m);
     }
 
-    /** The focused title as a standing VHS sleeve: cover in perspective, a spine with the vertical title, soft shadow. */
-    /** Upright box turned a little: every vertical edge is vertical, the corner between spine and front is nearest,
-     *  so both sides get shorter away from it. (The first version had four uneven corners and looked crooked.)
-     *  The focused title as a standing, slightly turned VHS sleeve (front cover in perspective, spine on the left). */
+    /** 2.4: the chosen film's case and cassette on the counter (VhsArt.hero). The last one stays until the next is ready: no empty counter. */
+    Bitmap heroShown;
+    static final float HX = 128, HY = 133;
     void cassetteBox(Canvas c, Item it) {
-        p.setShader(null);
-        p.setColor(0x70000000); r.set(366, 562, 690, 604); c.drawOval(r, p);                       // floor shadow
-        float[] front = {424, 172, 668, 186, 668, 576, 424, 590};                                // TL TR BR BL
-        float[] spine = {384, 186, 424, 172, 424, 590, 384, 576};
-        android.graphics.Path sp = quad(spine);
-        p.setShader(new LinearGradient(384, 0, 424, 0, 0xFF1B2733, 0xFF2C3B49, Shader.TileMode.CLAMP)); c.drawPath(sp, p); p.setShader(null);
-        c.save();
-        float cx = 404, cy = 381;
-        c.rotate(90, cx, cy);
-        text(c, fit(label(it).toUpperCase(RetroView.DA), 340, 22, cond), cx, cy + 8, cond, 22, 0xFFD5DCE2, Paint.Align.CENTER, 0.03f);
-        c.restore();
-        Bitmap b = Img.get(art(it), v, 480);
-        android.graphics.Path fp = quad(front);
-        if (b != null) {
-            float[] src = {0, 0, b.getWidth(), 0, b.getWidth(), b.getHeight(), 0, b.getHeight()};
-            mx.setPolyToPoly(src, 0, front, 0, 4);
-            c.save(); c.clipPath(fp); c.concat(mx); c.drawBitmap(b, 0, 0, p); c.restore();
-        } else {
-            // no poster (yet): a plain shop sleeve in the tape's own colour, title and a VHS mark — never a grey slab
-            int tint = it.tint != 0 ? it.tint : RetroView.SPINES[Math.abs(it.key().hashCode()) % RetroView.SPINES.length];
-            p.setShader(new LinearGradient(410, 176, 640, 590, tint, 0xFF0D1218, Shader.TileMode.CLAMP)); c.drawPath(fp, p); p.setShader(null);
-            String t = label(it).toUpperCase(RetroView.DA);
-            String l1 = fit(t, 190, 30, bold), l2 = l1.equals(t) ? "" : fit(t.substring(Math.max(0, l1.length() - 1)).trim(), 190, 30, bold);
-            if (l1.endsWith("…") && !l2.isEmpty()) l1 = l1.substring(0, l1.length() - 1);
-            text(c, l1, 546, 330, bold, 30, INK, Paint.Align.CENTER, 0);
-            if (!l2.isEmpty()) text(c, l2, 546, 368, bold, 30, INK, Paint.Align.CENTER, 0);
-            p.setColor(0xFFF3ECDD); r.set(450, 520, 520, 552); c.drawRoundRect(r, 4, 4, p);
-            text(c, "VHS", 485, 544, bold, 22, 0xFF10151B, Paint.Align.CENTER, 0.08f);
-            text(c, "YVONNES VIDEO", 652, 545, cond, 14, 0xCCF3ECDD, Paint.Align.RIGHT, 0.08f);
-        }
-        p.setShader(new LinearGradient(410, 176, 660, 590, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); c.drawPath(fp, p); p.setShader(null);   // sleeve sheen
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(0x66D8D0C0); c.drawPath(fp, p);                                           // worn cardboard edge
-        p.setStyle(Paint.Style.FILL);
+        Bitmap b = VhsArt.hero(v, it, label(it));
+        if (b != null) heroShown = b;
+        if (heroShown == null) return;
+        r.set(HX, HY, HX + 820, HY + 520); p.setShader(null); p.setColor(0xFFFFFFFF); c.drawBitmap(heroShown, null, r, p);
     }
 
     android.graphics.Path quad(float[] q) {
@@ -726,7 +704,7 @@ final class Yvonne {
 
     void shelvesArea(Canvas c) {
         int first = Math.min(shelf, Math.max(0, shelves.size() - 1));
-        text(c, L.t(titles.get(first)).toUpperCase(RetroView.DA), 80, 641, med, 26, zone == 2 ? 0xFFD3DAE0 : 0xFFA9B4BE, Paint.Align.LEFT, 0.06f);
+        text(c, L.t(titles.get(first)).toUpperCase(RetroView.DA), 80, 634, med, 25, zone == 2 ? 0xFFD3DAE0 : 0xFFA9B4BE, Paint.Align.LEFT, 0.06f);
         for (int s = first, n = 0; s < shelves.size() && n < 3; s++, n++) {
             float y = SHELF0 + n * SHELF_H;
             boolean fs = zone == 2 && s == shelf;
@@ -753,10 +731,10 @@ final class Yvonne {
                 float by = y + CH;
                 String t = L.t(titles.get(s)).toUpperCase(RetroView.DA);
                 p.setTypeface(cond); p.setTextSize(13); float tw = Math.min(p.measureText(t), 520) + 24;
-                r.set(70, by + 3, 70 + tw, by + 18); p.setColor(0xFFE4D6B8); c.drawRoundRect(r, 2, 2, p);
+                r.set(70, by + 2, 70 + tw, by + 18); p.setColor(0xFFE4D6B8); c.drawRoundRect(r, 2, 2, p);
                 text(c, fit(t, 520, 13, cond), 82, by + 15, cond, 13, 0xFF3A2416, Paint.Align.LEFT, 0.05f);
             }
-            if (fs && cur == target) for (int k = 0, j = i; k < 400 && j < Math.min(l.size(), cc + 16); k++, j++) if (82 + xOf(j) - cur > W) Img.get(art(l.get(j)), v, 240);   // covers just outside the screen, fetched while the shelf stands still
+            if (fs && cur == target) for (int k = 0, j = i; k < 400 && j < Math.min(l.size(), cc + 16); k++, j++) if (82 + xOf(j) - cur > W) VhsArt.tape(v, l.get(j), sticker(l.get(j)), CW, CH);   // covers just outside the screen, fetched while the shelf stands still
             if (fs && cc < l.size()) cassette(c, l.get(cc), 82 + xOf(cc) - cur, y, true);   // the selected tape on top
         }
         for (int n = shelves.size() - first; n < 3; n++) {                  // boards without a shelf (one season, few tapes): rental cases, never bare wood
@@ -774,7 +752,7 @@ final class Yvonne {
         if (recAt == 0 || t > 2200) return;
         v.postInvalidateOnAnimation();
         if (t < 1400) {
-            p.setColor(0x33000000); r.set(380, 170, 670, 600); c.drawRect(r, p);
+            p.setColor(0x33000000); c.save(); c.translate(-152, -8); r.set(380, 170, 670, 600); c.drawRect(r, p);
             if ((t / 350) % 2 == 0) { p.setColor(REC); c.drawCircle(408, 204, 9, p); }
             text(c, "REC", 424, 212, bold, 24, 0xFFFFFFFF, Paint.Align.LEFT, 0.05f);
             text(c, String.format(Locale.ROOT, "00:00:%02d:%02d", t / 1000, (t % 1000) * 25 / 1000), 650, 212, med, 20, 0xFFFFFFFF, Paint.Align.RIGHT, 0);
@@ -783,75 +761,40 @@ final class Yvonne {
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0xCCFFFFFF);
             float[][] cr = {{392, 182, 1, 1}, {658, 182, -1, 1}, {392, 588, 1, -1}, {658, 588, -1, -1}};
             for (float[] q : cr) { c.drawLine(q[0], q[1], q[0] + 26 * q[2], q[1], p); c.drawLine(q[0], q[1], q[0], q[1] + 26 * q[3], p); }
-            p.setStyle(Paint.Style.FILL);
+            p.setStyle(Paint.Style.FILL); c.restore();
         } else {
-            int a = (int) (255 * Math.min(1, (2200 - t) / 300f));
+            c.save(); c.translate(-152, -8); int a = (int) (255 * Math.min(1, (2200 - t) / 300f));
             r.set(395, 360, 655, 430); p.setColor((a * 0xE6 / 255) << 24 | 0x14080A); c.drawRoundRect(r, 10, 10, p);
             p.setColor((a << 24) | (REC & 0xFFFFFF)); c.drawCircle(425, 395, 9, p);
-            text(c, "GEMT PÅ KASSETTE", 445, 403, bold, 22, (a << 24) | 0xF4EDE0, Paint.Align.LEFT, 0.03f);
+            text(c, "GEMT PÅ KASSETTE", 445, 403, bold, 22, (a << 24) | 0xF4EDE0, Paint.Align.LEFT, 0.03f); c.restore();
         }
     }
 
-    /** A plain, empty rental case: fills a board so it never looks bare. Decoration only — never focusable. */
-    void emptyCase(Canvas c, float x, float y, int n) {
-        r.set(x, y + 4, x + CW, y + CH);
-        p.setColor(0xFF1A2129); c.drawRoundRect(r, 3, 3, p);
-        p.setColor(0xFF222B35); c.drawRect(x + 6, y + 10, x + CW - 6, y + CH - 8, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1); p.setColor(0x33E8E0D0); c.drawRoundRect(r, 3, 3, p); p.setStyle(Paint.Style.FILL);
-        if (n % 3 == 0) {                                             // a handwritten rental slip
-            c.save(); c.rotate(-6, x + CW / 2, y + 60);
-            p.setColor(0xFFE9DFC6); c.drawRect(x + 12, y + 46, x + CW - 12, y + 76, p);
-            text(c, n % 2 == 0 ? "UDLEJET" : "RETUR", x + CW / 2, y + 67, hand, 15, 0xFF8A2A1E, Paint.Align.CENTER, 0.04f);
-            c.restore();
-        }
+    void prop(Canvas c, int id, float x, float y, float w) {
+        Bitmap b = VhsArt.prop(v, id, w, CH); if (b == null) return;
+        r.set(x - VhsArt.M, y - VhsArt.M, x + w + VhsArt.M, y + CH + VhsArt.M); p.setShader(null); p.setColor(0xFFFFFFFF); c.drawBitmap(b, null, r, p);
     }
-
-    /** A cluster of tape spines and one bare black VHS tape (decoration, like the reference shelves). */
-    void stack(Canvas c, float x, float y, int seed) {
-        float sw = 17;
-        for (int k = 0; k < 6; k++) {
-            int col = RetroView.SPINES[(seed + k * 3) % RetroView.SPINES.length];
-            int tone = k % 2 == 0 ? 0xFF1E2833 : col;
-            r.set(x + k * (sw + 1), y + 2, x + k * (sw + 1) + sw, y + CH);
-            p.setColor(tone); c.drawRect(r, p);
-            p.setColor(0x55FFFFFF); c.drawRect(r.left + 3, r.top + 10, r.left + 5, r.bottom - 20, p);
-            p.setColor(0xCCE8E2D6); c.drawRect(r.left + 2, r.bottom - 18, r.right - 2, r.bottom - 8, p);
-        }
-        float tx = x + 6 * (sw + 1) + 4, tw = STACK - 6 * (sw + 1) - 4;
-        r.set(tx, y + 2, tx + tw, y + CH); p.setColor(0xFF14181C); c.drawRoundRect(r, 4, 4, p);                    // black tape
-        p.setColor(0xFF2A3036); r.set(tx + 5, y + 10, tx + tw - 5, y + 50); c.drawRoundRect(r, 3, 3, p);
-        p.setColor(0xFF0A0C0E); c.drawCircle(tx + tw / 2, y + 30, 10, p);
-        p.setColor(0xFF3A4148); c.drawCircle(tx + tw / 2, y + 30, 4, p);
-        p.setColor(0xFF20262B); r.set(tx + 5, y + 70, tx + tw - 5, y + CH - 10); c.drawRoundRect(r, 3, 3, p);
-    }
+    /** An empty rental case, some with the shop's slip: fills a board so it never looks bare. Decoration only, never focusable. */
+    void emptyCase(Canvas c, float x, float y, int n) { prop(c, VhsArt.EMPTY[n % 3 != 0 ? 0 : n % 2 == 0 ? 1 : 2], x, y, CW); }
+    /** Home tapes with handwritten labels and a bare cassette (decoration). */
+    void stack(Canvas c, float x, float y, int seed) { prop(c, VhsArt.STACK[seed % 3], x, y, STACK); }
 
     /** One small cassette sleeve: poster cover with a worn light edge; the focused one grows with a cyan frame. */
     final android.graphics.Rect crop = new android.graphics.Rect();
     void cassette(Canvas c, Item it, float x, float y, boolean f) {
-        float k = f ? Math.min(1f, (SystemClock.uptimeMillis() - selAt) / 160f) : 0;
+        float k = f ? Q.still() ? 1 : Math.min(1f, (SystemClock.uptimeMillis() - selAt) / 160f) : 0;
         if (f && k < 1) v.postInvalidateOnAnimation();
         k = 1 - (1 - k) * (1 - k);                                      // ease out
-        float gx = 14 * k, gy = 22 * k;
+        float gx = 14 * k, gy = 18 * k;
         r.set(x - gx, y - gy, x + CW + gx, y + CH);
         p.setShader(null);
-        p.setColor(0x80000000); RectF sh = new RectF(r); sh.offset(3, 3); c.drawRoundRect(sh, 3, 3, p);
-        Bitmap b = Img.get(art(it), v, 240);
-        if (b != null) {
-            float w = r.width(), h = r.height();
-            float s = Math.max(w / b.getWidth(), h / b.getHeight());
-            int cw = Math.round(w / s), ch = Math.round(h / s), cx0 = (b.getWidth() - cw) / 2, cy0 = (b.getHeight() - ch) / 2;
-            crop.set(cx0, cy0, cx0 + cw, cy0 + ch);                       // 2.3: a plain picture instead of a new shader per tape per frame
-            p.setFilterBitmap(true); p.setColor(0xFFFFFFFF); c.drawBitmap(b, crop, r, p);
-        } else {
-            p.setColor(RetroView.SPINES[Math.abs(it.key().hashCode()) % RetroView.SPINES.length]); c.drawRoundRect(r, 3, 3, p);
-            text(c, fit(RetroView.tidy(it.title), r.width() - 12, 14, cond), r.centerX(), r.centerY() + 5, cond, 14, INK, Paint.Align.CENTER, 0);
-        }
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(0x66E8E0D0); c.drawRoundRect(r, 3, 3, p); p.setStyle(Paint.Style.FILL);
-        // the shop's title sticker along the bottom of the sleeve
-        float lh = 19 + 4 * k;
-        p.setColor(0xF2EDE4D2); c.drawRect(r.left + 3, r.bottom - lh - 3, r.right - 3, r.bottom - 3, p);
-        text(c, fit(sticker(it), r.width() - 12, 13 + 2 * k, cond), r.centerX(), r.bottom - 8 - 2 * k, cond, 13 + 2 * k, 0xFF15191E, Paint.Align.CENTER, 0);
-        if (Store.isRec(it)) { p.setColor(REC); c.drawCircle(r.right - 10, r.top + 10, 5, p); }
+        Posters.apply(it, v);                                           // an archive film gets its own poster, when Wikipedia has one
+        String nm = sticker(it);
+        Bitmap b = f ? VhsArt.tape(v, it, nm, CW + 28, CH + 18) : null;     // the focused tape has its own sharp picture
+        if (b == null) b = VhsArt.tape(v, it, nm, CW, CH);
+        if (b == null) { p.setColor(0xFF15110F); c.drawRoundRect(r, 3, 3, p); }
+        else { float mx0 = VhsArt.M * r.width() / CW, my0 = VhsArt.M * r.height() / CH; if (f && b.getWidth() > (CW + 2 * VhsArt.M + 4) * VhsArt.scale(v)) { mx0 = VhsArt.M * r.width() / (CW + 28); my0 = VhsArt.M * r.height() / (CH + 18); }
+            RectF o = new RectF(r.left - mx0, r.top - my0, r.right + mx0, r.bottom + my0); p.setColor(0xFFFFFFFF); c.drawBitmap(b, null, o, p); }
         if (f) {
             p.setStyle(Paint.Style.STROKE);
             RectF o = new RectF(r); o.inset(-4, -4);

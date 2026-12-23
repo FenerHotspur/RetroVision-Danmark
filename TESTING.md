@@ -70,3 +70,8 @@ Not tested: the night check running by itself at 03:30, "I aften" on screen (19-
 ## 63-65 (Chromecast, 22.12.2026)
 Passed: Yvonnes Video opened by remote through Mit bibliotek; Afspil on a Plex film, an episode and an archive film; Game of Thrones with 8 seasons / 73 episodes; Back out of the series to the same tape; background per tape; no crash.
 Not tested: that a half-watched series opens at the right episode (Game of Thrones has no progress in Plex, so S1E1 was right).
+
+## 2026-12-23, 2.4.0 on the Chromecast (scripts 67 and 66)
+- VERIFIED ON DEVICE: regression 20 all passed, no crash; update keeps data; built = installed APK (SHA-256 a07456b5…c26968d), certificate matches. Yvonnes Video (Hjem, Film, YouTube, Min kassettesamling), VHS-butik, Systemstatus, Reparer nu with 115 values restored from backup and compared, safe mode after two forced crashes and back to normal, PIN question for Voksen 18+, teletext in both looks, guide, close question, search box, focus after playback, refused requests from other sites, 0 tokens in /log and /backup.
+- TESTED (automatic): 60 cases in CoreTest, web_test.js 11/11 in Chrome with made-up data.
+- NOT VERIFIED: contents of Voksen 18+, list of earlier searches, Rolige bevægelser, rewind screen, restore of a damaged setting, expired Plex login, night run, Thomson TV, real iPad.

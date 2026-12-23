@@ -26,7 +26,7 @@ import java.util.Set;
  * news with source and date. A small view of its own, so scrolling redraws this strip and never the big RetroView.
  * Only shown while the home hero is on screen; never takes focus. Refreshed hourly, kept on disk, off in settings.
  */
-final class Ticker extends View {
+class Ticker extends View {
     static final long TTL = 3_600_000L;
     /** {name, url, "1" = general feed: only items that are clearly about culture}. The first Danish one that answers is used. */
     static final String[][] DK = {
@@ -72,7 +72,7 @@ final class Ticker extends View {
         c.drawRect(0, 0, getWidth(), getHeight(), bg);
         p.setColor(0xFFF3E6C8);
         long t = SystemClock.uptimeMillis() - t0;
-        if (Q.lite()) {                                                    // weak TVs: one line at a time, no scrolling
+        if (Q.still()) {                                                    // weak TVs: one line at a time, no scrolling
             c.drawText(lines.get((int) (t / 9000 % lines.size())), 62 * k, 28 * k, p);
             postInvalidateDelayed(9000 - t % 9000);
             return;

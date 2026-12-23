@@ -6,4 +6,4 @@ set "ADB=%SDK%\platform-tools\adb.exe"
 if not defined JAVA_HOME if exist "%UA%\OpenJDK\bin\java.exe" set "JAVA_HOME=%UA%\OpenJDK"
 set TV=192.168.1.117:33361
 set PK=dk.sefblood.retrovision
-set VER=2.3.0
+set VER=2.4.0

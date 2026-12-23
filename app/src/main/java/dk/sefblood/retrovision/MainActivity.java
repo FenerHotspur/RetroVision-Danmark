@@ -57,14 +57,19 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Store.init(this);
+        Health.start(this);
         YtApi.dir = getCacheDir();
         Img.disk(new java.io.File(getCacheDir(), "img"));
+        Pages.dir = new java.io.File(getCacheDir(), "plex");
+        Q.readCalm(this);
+        Plex.onChange = () -> h.post(() -> { for (int t : new int[]{T_FILM, T_SERIES}) if (v.tab != t && !v.yv.open) loaded[t] = false; });   // the new list shows on the next visit
+        Plex.onStale = () -> h.post(() -> { if (!staleSaid) { staleSaid = true; v.toast("Plex svarer ikke · viser den gemte liste"); } });
         L.en = Store.flag("en", false);
         NightJob.schedule(this, false);
         Stats.hook();
         Remote.appCtx = getApplicationContext();
         Backup.migrate(this);
-        h.postDelayed(dailyCheck, 20_000);
+        if (!Health.safe) h.postDelayed(dailyCheck, 20_000);
         for (int i = 0; i < data.length; i++) data[i] = new ArrayList<>();
         v = new RetroView(this, this);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
@@ -72,7 +77,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         pvView = new android.view.TextureView(this);
         root.addView(pvView, new android.widget.FrameLayout.LayoutParams(1, 1));
         root.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        final Ticker tick = new Ticker(this, v);                          // 2.3: its own small layer above the menu
+        final Ticker tick = Health.safe ? new Ticker(this, v) { @Override void poll() { } } : new Ticker(this, v);                          // 2.3: its own small layer above the menu
         root.addView(tick, new android.widget.FrameLayout.LayoutParams(-1, 40));
         root.addOnLayoutChangeListener((vw, l, tp, r, bt, ol, ot, or, ob) -> {
             float kx = (r - l) / 1920f, ky = (bt - tp) / 1080f;
@@ -92,9 +97,10 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         load(T_NOW);
         if (!Store.kid()) load(T_LIVE);
         int lt = Store.lastTab();                                       // reopen where the viewer left off
-        if (!Store.kid() && lt > 0 && lt != T_SET && v.isVisible(lt)) { v.rowIdx[lt] = Store.lastRow(); v.setTab(lt); }
+        if (!Health.safe && !Store.kid() && lt > 0 && lt != T_SET && v.isVisible(lt)) { v.rowIdx[lt] = Store.lastRow(); v.setTab(lt); }
         Remote.start(this::remoteText);
         if (Store.profiles().length() > 1) h.postDelayed(this::pickProfile, 950);
+        else if (Health.safe) h.postDelayed(() -> v.openOverlay(info("RetroVision er startet i sikker tilstand", "SYSTEMSTATUS", "Appen lukkede ned to gange lige efter start. Ekstra ting er slået fra, og billedlageret er tømt. Dine favoritter, kassetter og indstillinger er urørte."), Arrays.asList("PRØV NORMALT IGEN", "SYSTEMSTATUS"), ""), 900);
         else if (b == null && Store.flag("auto_endless", false) && !Store.kid() && getIntent().getStringExtra("play") == null)
             h.postDelayed(() -> play(endlessList(), 0), 1400);         // "turn it on and lean back"
         handlePlayIntent(getIntent());
@@ -117,7 +123,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     }
 
     @Override protected void onPause() {
-        super.onPause();
+        super.onPause(); front = false;
         stopPreview();
         if (!Store.kid()) Store.setNav(v.tab, v.rowIdx[v.tab]);
     }
@@ -210,11 +216,11 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
 
     /** 2.3: the player (or another app) is in front: keep only the newest pictures; the rest come back from disk. */
     @Override protected void onStop() { super.onStop(); Img.cache.trimToSize(20 << 20); if (v.yv.open) v.yv.room = null; }
-    @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) Img.cache.trimToSize(level == TRIM_MEMORY_UI_HIDDEN ? 20 << 20 : 12 << 20); }
+    @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) { Img.cache.trimToSize(level == TRIM_MEMORY_UI_HIDDEN ? 20 << 20 : 12 << 20); VhsArt.trim(); } }
 
     @Override protected void onResume() {
-        super.onResume();
-        Remote.setTop(this);
+        super.onResume(); front = true;
+        Remote.setTop(this); Q.readCalm(this);
         checkKidLock();
         Net.IO.execute(() -> { try { List<Item> rv = rvChannels(); List<Item> res = Store.resumeList(); TvHome.update(this, rv, res); } catch (Exception ignored) { } });
         int t = v.tab;
@@ -229,6 +235,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            if (held(e)) return true;
             if (!v.overlayOpen()) {
                 if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9) { digit((char) ('0' + k - KeyEvent.KEYCODE_0)); return true; }
                 if (k == KeyEvent.KEYCODE_TV_TELETEXT) { openTeletext(100); return true; }
@@ -314,7 +321,35 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
 
     void jump(int t) { if (!v.isVisible(t)) return; v.setTab(t); v.inTabs = false; v.invalidate(); }
 
-    @Override public void onExit() { finish(); }
+    /** 2.4: Voksen 18+. The owner's own Plex films only; asks for the PIN every time, and there is none in a child profile. */
+    void openAdult() {
+        if (Store.kid()) return;
+        if (Store.pin().isEmpty()) {
+            input("Voksen 18+ · vælg en PIN", "4 cifre · samme PIN som børnelåsen", "", u -> {
+                if (!u.matches("\\d{4}")) { v.toast("PIN skal være 4 cifre"); return; }
+                Store.setPin(u); loaded[T_SET] = false; loadAdult();
+            });
+        } else input("Voksen 18+ · indtast PIN", "4 cifre", "", u -> { if (u.equals(Store.pin())) loadAdult(); else v.toast("Forkert PIN"); });
+    }
+    void loadAdult() {
+        v.toast("Henter hylden…");
+        Net.IO.execute(() -> {
+            try {
+                Map<String, List<Item>> m = Plex.adult(); int n = 0; for (List<Item> l : m.values()) n += l.size();
+                Remote.log("18+: " + m.size() + " hylder · " + n + " film");
+                h.post(() -> { if (m.isEmpty()) v.openOverlay(info("Ingen film på 18+-hylden endnu", "VOKSEN 18+", "Hylden viser film fra din egen Plex med genren Erotic eller Adult. Du kan også lave en samling i Plex, der hedder 18+, og lægge filmene i den."), Arrays.asList("OK"), ""); else v.yv.showAdult(m); });
+            } catch (Exception e) { h.post(() -> v.toast("Plex svarer ikke · prøv igen om lidt")); }
+        });
+    }
+
+    boolean staleSaid;
+    @Override public void onExit() { v.openOverlay(info("Vil du lukke RetroVision?", "Tilbage = bliv her", "Dine kassetter, favoritter og steder i filmene er gemt."), Arrays.asList("LUK RETROVISION", "BLIV HER"), ""); }
+
+    /** 2.4: holding OK or Back sends the key again and again; only the first press counts. */
+    static boolean held(KeyEvent e) {
+        int k = e.getKeyCode();
+        return e.getRepeatCount() > 0 && (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_BACK);
+    }
 
     @Override public void onTab(int tab) { if (!loaded[tab]) load(tab); }
 
@@ -354,30 +389,55 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             if (slow(title) && System.currentTimeMillis() - (Long) old[0] < 5 * 60_000L) return r;
         } else
         r.items.add(Item.msg("Indlæser…", "Henter fra kilden", ""));
+        run(t, r, title, vhs, job, empty, mk, old != null, 0);
+        return r;
+    }
+
+    boolean front;
+    static final long[] AGAIN = {15_000, 30_000, 60_000, 180_000, 300_000};
+
+    /** Fetches one shelf. 2.4: a shelf whose source is away tries again by itself while the menu is in front (15 s to 5 min, five times). */
+    void run(int t, Row r, String title, boolean vhs, Callable<List<Item>> job, String empty, String mk, boolean had, int turn) {
         Net.IO.execute(() -> {
-            List<Item> res = null;
-            try { res = job.call(); } catch (Throwable ignored) { }
+            List<Item> res = null; String err = "";
+            try { res = job.call(); } catch (Throwable e) { err = String.valueOf(e.getMessage()); }
             if (res == null) {                                              // 2.3: one quiet retry (server just found again, Wi-Fi waking)
                 try { Thread.sleep(2500); res = job.call(); } catch (Throwable ignored) { }
             }
-            final List<Item> fr = res;
+            final List<Item> fr0 = res;
+            final boolean login = Plex.loginBad && err.contains("401");
             h.post(() -> {
                 int i = data[t].indexOf(r);
+                final List<Item> fr = i < 0 ? fr0 : once(t, i, fr0);
                 if (mk != null && fr != null && !fr.isEmpty()) homeMemo.put(mk, new Object[]{System.currentTimeMillis(), new ArrayList<>(fr)});
                 if (mk != null && fr != null && fr.isEmpty()) homeMemo.remove(mk);
                 if (i < 0) return;
-                if (fr == null && old != null) return;                       // the source is away for a moment: keep what we have
+                if (fr == null && had) return;                       // the source is away for a moment: keep what we have
                 Row n = new Row(title);
                 n.vhs = vhs && fr != null && !fr.isEmpty();
                 n.rank = r.rank;
-                if (fr == null) n.items.add(Item.msg("Ingen forbindelse til kilden", "OK: prøv igen", "retry:" + t));
+                if (fr == null) {
+                    if (turn > 0) n = r;                                        // same message: nothing to redraw
+                    else n.items.add(login ? Item.msg("Plex-login er udløbet", "OK: log ind igen", "plex_login") : Item.msg("Ingen forbindelse til kilden", "OK: prøv igen", "retry:" + t));
+                    final Row w = n;
+                    if (turn < AGAIN.length && !login) h.postDelayed(() -> { if (front && data[t].contains(w)) run(t, w, title, vhs, job, empty, mk, false, turn + 1); }, AGAIN[turn]);
+                }
                 else if (fr.isEmpty()) n.items.add(Item.msg(empty, "", ""));
                 else n.items.addAll(fr);
                 data[t].set(i, n);
-                publish(t);
+                if (n != r) publish(t);
             });
         });
-        return r;
+    }
+
+    /** 2.4: a YouTube video stands on one shelf per screen, not on several. */
+    List<Item> once(int t, int row, List<Item> l) {
+        if (l == null || l.isEmpty() || !"yt".equals(l.get(0).kind)) return l;
+        java.util.Set<String> on = new java.util.HashSet<>();
+        for (int i = 0; i < data[t].size(); i++) if (i != row) for (Item x : data[t].get(i).items) if ("yt".equals(x.kind)) on.add(x.id);
+        List<String> ids = new ArrayList<>(); for (Item x : l) ids.add(x.id);
+        List<Item> out = new ArrayList<>(); for (int i : Variety.fresh(ids, on, 5)) out.add(l.get(i));
+        return out;
     }
 
     Row asyncRows(int t, String title, Callable<List<Row>> job) {
@@ -618,7 +678,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 2.3.0", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 2.4.0", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -629,6 +689,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 tr.items.add(1, Item.action("tg:ticker", "Infobånd: " + (Store.flag("ticker", true) ? "TIL" : "FRA"), "Vejr og gode nyheder øverst på Hjem", "≋"));
                 tr.items.add(2, Item.action("tg:ambient", "Pauseskærm med billeder: " + (Store.flag("ambient", true) ? "TIL" : "FRA"), "Filmbilleder når TV'et står stille", "▨"));
                 tr.items.add(3, Item.action("tg:en", "Language: " + (Store.flag("en", false) ? "English" : "Dansk"), "Menu, hylder og knapper", "EN"));
+                tr.items.add(4, Item.action("tg:calm", "Rolige bevægelser: " + (Store.flag("calm", false) ? "TIL" : "FRA"), "Menuen skifter uden glid og overgange", "◦"));
                 tr.items.add(1, Item.action("toggle_crt", "VHS/CRT-linjer: " + (Store.crt() ? "TIL" : "FRA"), "Scanlinjer over billedet", "≡"));
                 l.add(tr);
                 Row en = new Row("Endeløs TV & DANISH TV");
@@ -742,7 +803,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override public void onActivate(Item it) {
         switch (it.kind) {
             case "msg":
-                if (it.action.startsWith("retry:")) { int t = Integer.parseInt(it.action.substring(6)); load(t); v.toast("Prøver igen…"); }
+                if (it.action.startsWith("retry:")) { int t = Integer.parseInt(it.action.substring(6)); Plex.gate.ok(); load(t); v.toast("Prøver igen…"); }
                 else if (!it.action.isEmpty()) doAction(it.action);
                 break;
             case "action": doAction(it.action); break;
@@ -926,6 +987,10 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 break;
             }
             case "OK": v.closeOverlay(); break;
+            case "LUK RETROVISION": finish(); break;
+            case "PRØV NORMALT IGEN": Health.normal(); v.closeOverlay(); recreate(); break;
+            case "SYSTEMSTATUS": v.closeOverlay(); doAction("health"); break;
+            case "BLIV HER": v.closeOverlay(); break;
             case "SKIFT PROFIL": v.ovLocked = false; v.closeOverlay(); pickProfile(); break;
             case "SLET PROFIL": v.closeOverlay(); Store.removeProfile(it.id.substring(5)); applyProfile("Profil slettet"); break;
             default:
@@ -970,19 +1035,21 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             case "yvonne": case "yvonne:0": case "yvonne:1": case "yvonne:2": case "yvonne:3": case "yvonne:4": case "yvonne:5":
                 v.yv.tab = v.yv.cur = a.length() > 7 ? a.charAt(7) - '0' : 0; v.yv.query = ""; v.yv.show(); break;
             case "brain_open": v.setTab(T_SET); load(T_SET); v.focusRow(T_SET, 0); break;
+            case "adult": openAdult(); break;
+            case "health": startActivity(new Intent(this, HealthActivity.class)); break;
             case "search_all":
-                input("Søg i RetroVision", "Film, serie, kanal eller emne · tom = ryd søgning", homeQuery, val -> {
+                searchBox("Søg i RetroVision", "Film, serie, kanal eller emne · tom = ryd søgning", homeQuery, val -> {
                     homeQuery = val.trim();
                     loaded[T_NOW] = false;
                     v.setTab(T_NOW); load(T_NOW);
                     if (!homeQuery.isEmpty()) v.focusRow(T_NOW, 0);
                 });
                 break;
-            case "tg:auto_endless": case "tg:yt_mix": case "tg:tv_mix": case "tg:dktv": case "tg:bug": case "tg:resume": case "tg:ticker": case "tg:ambient": case "tg:en": {
+            case "tg:auto_endless": case "tg:yt_mix": case "tg:tv_mix": case "tg:dktv": case "tg:bug": case "tg:resume": case "tg:ticker": case "tg:ambient": case "tg:en": case "tg:calm": {
                 String k = a.substring(3);
-                boolean def = !"auto_endless".equals(k) && !"en".equals(k);
+                boolean def = !"auto_endless".equals(k) && !"en".equals(k) && !"calm".equals(k);
                 Store.setFlag(k, !Store.flag(k, def));
-                L.en = Store.flag("en", false);
+                L.en = Store.flag("en", false); Q.readCalm(this);
                 loaded[T_LIVE] = false;
                 load(T_SET);
                 break;
@@ -1202,6 +1269,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     }
 
     void plexChanged(String msg) {
+        Plex.forget(); staleSaid = false;
         loaded[T_NOW] = loaded[T_FILM] = loaded[T_SERIES] = false;
         load(T_SET);
         if (v.tab != T_SET) load(v.tab);
@@ -1261,6 +1329,22 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                         }).show();
             });
         });
+    }
+
+    /** 2.4: earlier searches first, so a search can be repeated without the on-screen keyboard. */
+    void searchBox(String title, String hint, String now, Consumer<String> run) {
+        Consumer<String> ok = q -> { if (!q.trim().isEmpty()) Store.addSearch(q.trim()); run.accept(q.trim()); };
+        List<String> old = Store.searches();
+        if (old.isEmpty()) { input(title, hint, now, ok); return; }
+        List<String> l = new ArrayList<>(); l.add("⌕  Ny søgning…"); l.addAll(old);
+        final int show = now.isEmpty() ? -1 : l.size(); if (show > 0) l.add("✕  Vis alt igen");
+        final int wipe = l.size(); l.add("⌫  Glem tidligere søgninger");
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title).setItems(l.toArray(new String[0]), (d, w) -> {
+            if (w == 0) input(title, hint, now, ok);
+            else if (w == show) run.accept("");
+            else if (w == wipe) { Store.clearSearches(); v.toast("Tidligere søgninger er glemt"); }
+            else ok.accept(old.get(w - 1));
+        }).show();
     }
 
     void input(String title, String hint, String value, Consumer<String> ok) {

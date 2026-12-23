@@ -78,7 +78,11 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     String digitBuf = "";
     long digitAt, lastTick, acc;
 
+    static long startedAt;
     public static void start(Activity a, List<Item> l, int idx) {
+        long now = SystemClock.uptimeMillis();
+        if (now - startedAt < 700) return;                                  // 2.4: a double press opened two players on top of each other
+        startedAt = now;
         JSONArray arr = new JSONArray();
         for (Item x : l) arr.put(x.toJson());
         Intent i = new Intent(a, PlayerActivity.class);
@@ -175,7 +179,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             return true;
         });
         vv.setOnInfoListener((mp, what, extra) -> {
-            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { vidOk = true; Remote.log("picture ok " + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " · " + (SystemClock.uptimeMillis() - loadStarted) + " ms"); if (liveRetry > 0) Remote.log("live genforbundet efter " + liveRetry + " forsøg"); liveRetry = 0; }
+            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { Health.ok(live ? Health.LIVE : Health.PLAY); vidOk = true; Remote.log("picture ok " + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " · " + (SystemClock.uptimeMillis() - loadStarted) + " ms"); if (liveRetry > 0) Remote.log("live genforbundet efter " + liveRetry + " forsøg"); liveRetry = 0; }
             if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) { osd.buffering = true; bufAt = SystemClock.uptimeMillis(); }
             else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END || what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { osd.buffering = false; bufAt = 0; }
             osd.invalidate();
@@ -559,7 +563,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     }
 
     void open(String url) {
-        Remote.log("open " + (url.contains("/transcode/") ? "PLEX-TRANSCODE" : url.contains("/library/parts/") ? "PLEX-DIRECT" : url.length() > 60 ? url.substring(0, 60) : url));
+        Remote.log("open " + (url.contains("/transcode/") ? "PLEX-TRANSCODE" : url.contains("/library/parts/") ? "PLEX-DIRECT" : Redact.text(url).replaceAll("^(.{80}).+", "$1…")));
         if (url.contains("/transcode/")) tcOpen = true; else tcStop();
         prepared = false;
         vidOk = false; watchP0 = -1;
@@ -623,6 +627,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     void fail(String why) {
         prepared = false;
+        Health.bad(live ? Health.LIVE : Health.PLAY, why, false);
         Sfx.toneOff();
         try { vv.stopPlayback(); } catch (Exception ignored) { }
         osd.fail(why);
@@ -646,6 +651,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (e.getAction() != KeyEvent.ACTION_DOWN) return k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU || super.dispatchKeyEvent(e);
+        if (MainActivity.held(e)) return true;
         if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 && (live || rv || px || inf) && !menu) {
             if (digitBuf.length() < 3) digitBuf += (char) ('0' + k - KeyEvent.KEYCODE_0);
             digitAt = SystemClock.uptimeMillis();
