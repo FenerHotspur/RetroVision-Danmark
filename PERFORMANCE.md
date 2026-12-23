@@ -39,3 +39,17 @@ GPU bisect result: the GPU floor is about 13 ms per frame. The two-bitmap backdr
 | Slowest frame | 131 ms | 130 ms | 58 ms |
 
 Script 65, gfxinfo: 282 frames, janky 3.2 %, frame p50 / p90 31 / 34 ms, GPU 10 / 12 ms. The key sequence differs a little from script 61 (11.6 %).
+
+## 23.12.2026: 2.3.0 against 2.4.0 (Chromecast, shelves in Yvonnes Video)
+| | 2.3.0 (script 67) | 2.4.0 (script 66) |
+|---|---|---|
+| onDraw p50 / p90 / p99 / max | 5.2 / 8.2 / 16.7 / 31 ms | 4.1 / 6.7 / 23.5 / 135 ms |
+| Janky frames | 9.0 % | 2.5 % |
+| Frame p50 / p90 | 27 / 32 ms | 23 / 34 ms |
+| GPU p50 / p90 | 8 / 10 ms | 14 / 16 ms |
+| Memory (PSS) in the store | 208 MB | 313 MB |
+| Memory (PSS) at home | not measured | 172 MB |
+| Start (warm, best) | 947 ms | 1076 ms |
+
+Not a clean comparison: Plex didn't answer during the 2.3.0 run, so fewer covers were loaded, and the number of key presses differs.
+Open: one frame of about 130 ms when the store opens; memory in the store.
