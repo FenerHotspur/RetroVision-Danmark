@@ -1,7 +1,7 @@
 plugins { id 'com.android.application' }
 android {
     namespace 'dk.sefblood.retrovision'
-    compileSdk((project.findProperty('csdk') ?: '34') as int)
+    compileSdk((project.findProperty('csdk') ?: '36') as int)
     if (project.findProperty('btools')) buildToolsVersion project.findProperty('btools')
     defaultConfig {
         applicationId 'dk.sefblood.retrovision'

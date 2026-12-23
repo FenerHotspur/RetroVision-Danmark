@@ -4,16 +4,16 @@
 | Tool | Version | Where it is set |
 |---|---|---|
 | JDK | 17 | `app/build.gradle` compileOptions; CI `setup-java` |
-| Gradle | 8.14.3 | `gradle/wrapper/gradle-wrapper.properties`; CI `setup-gradle` |
-| Android Gradle Plugin | 8.7.3 | `build.gradle` |
-| compileSdk / targetSdk / minSdk | 34 / 34 / 24 | `app/build.gradle` |
+| Gradle | 9.6.1 | `gradle/wrapper/gradle-wrapper.properties`; CI `setup-gradle` |
+| Android Gradle Plugin | 9.5.3 | `build.gradle` |
+| compileSdk / targetSdk / minSdk | 36 / 34 / 24 | `app/build.gradle` |
 | Third-party libraries | none | verified by CI (`dependencies.txt` artifact) |
 
 ## Build anywhere (Linux/macOS/Windows with JDK 17 + Android SDK 34)
 ```
 git clone https://github.com/FenerHotspur/RetroVision-Danmark.git && cd RetroVision-Danmark
 ./tools/run_tests.sh                       # pure-Java unit tests, needs only a JDK
-gradle assembleRelease                     # or gradlew.bat assembleRelease on Windows; Gradle 8.14.3
+gradle assembleRelease                     # or gradlew.bat assembleRelease on Windows; Gradle 9.6.1
 # -> app/build/outputs/apk/release/app-release.apk
 ```
 Set `sdk.dir=<path to Android SDK>` in `local.properties` (not committed) if `ANDROID_HOME` is not set.
@@ -74,5 +74,5 @@ Every APK is in `release/arkiv/` and on the GitHub releases. Install an older on
    `compileSdk`/`targetSdk`, read the Android "behavior changes" page for that level, search the code for the
    affected APIs, build, run `./tools/run_tests.sh` + CI, then the on-TV regression test.
 2. AGP/Gradle major upgrades (Dependabot ignores majors on purpose): upgrade AGP and Gradle together following the
-   AGP compatibility table, fix the build, run all tests. AGP 9 failed CI on 2026-12-16 — see `ROADMAP.md`.
+   AGP compatibility table, fix the build, run all tests. Done on 2026-12-23: AGP 9.5.3 + Gradle 9.6.1 (the 2026-12-16 Dependabot attempt failed only because Gradle was not raised with it).
 3. Never upgrade and add features in the same PR.

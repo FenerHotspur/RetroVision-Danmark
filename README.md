@@ -30,7 +30,7 @@ Android TV (MediaTek MT7632) and Chromecast with Google TV 4K (Android 14).
 ## Quick start
 ```
 ./tools/run_tests.sh          # unit tests, JDK 17 only
-gradle assembleRelease        # Gradle 8.14.3 + Android SDK 34  (or let GitHub Actions build it)
+gradle assembleRelease        # Gradle 9.6.1 + Android SDK 36  (or let GitHub Actions build it)
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 Signing matters for updates — see `BUILD_GUIDE.md` → Signing.
