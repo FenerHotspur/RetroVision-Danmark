@@ -16,7 +16,7 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - run: ./tools/run_tests.sh
       - uses: gradle/actions/setup-gradle@v6
-        with: { gradle-version: '8.14.3' }
+        with: { gradle-version: '9.6.1' }
       - name: Check tag = versionName
         run: |
           V=$(grep -oP 'versionName "\K[^"]+' app/build.gradle)

@@ -33,9 +33,8 @@ in that order. No fashionable features. RetroVision stays recognisably RetroVisi
 | P4 | Ambient screensaver, five daily discoveries, evening shelf, Danish culture, "Se senere" by status, English, Plex search in the store, night check | **Done** |
 
 ## Toolchain plan
-- Stay on AGP 8.7.3 / Gradle 8.14.3 / SDK 34 while they build and install fine.
-- AGP 9.x: failed CI on 2026-12-16 (Dependabot PR #6). Upgrade AGP + Gradle together on a branch when targetSdk 35+
-  becomes necessary, following `BUILD_GUIDE.md` → "Future Android versions".
+- AGP 9.5.3 / Gradle 9.6.1 / compileSdk 36 since 2026-12-23 (Dependabot PR #6 had failed only because Gradle stayed
+  on 8.14.3; AGP 9.5 needs Gradle 9.6+). targetSdk stays 34 until the on-TV behaviour test for 35+ is done.
 - targetSdk 35 (Android 15) brings edge-to-edge and other behaviour changes; test on both TV devices first.
 
 ## Not planned (on purpose)

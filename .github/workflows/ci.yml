@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v6
-        with: { gradle-version: '8.14.3' }             # same Gradle as gradle/wrapper/gradle-wrapper.properties
+        with: { gradle-version: '9.6.1' }             # same Gradle as gradle/wrapper/gradle-wrapper.properties
       - name: Optional owner signing key (repository secret RV_KEYSTORE_B64)
         env:
           KS: ${{ secrets.RV_KEYSTORE_B64 }}

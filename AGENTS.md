@@ -9,7 +9,7 @@ You do not need any earlier conversation: everything needed is in this repositor
 Android TV / Google TV app (plus a small web copy in `docs/`, served by GitHub Pages).
 **Plain Java, no third-party libraries, no Kotlin, no Compose.** The whole menu is drawn by hand on one Canvas
 (`RetroView`, 1920×1080 design units, scaled to the real view size). Package `dk.sefblood.retrovision`,
-minSdk 24, target/compile 34, AGP 8.7.3, Gradle 8.14.3, JDK 17.
+minSdk 24, target 34, compile 36, AGP 9.5.3, Gradle 9.6.1, JDK 17.
 Owner: SefBlood (GitHub `FenerHotspur`). He writes Turkish; the app's UI text is Danish; code and docs are English.
 He intends to use this app for decades: reliability and preservation come before new features.
 
