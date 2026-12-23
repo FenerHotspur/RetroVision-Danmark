@@ -894,6 +894,8 @@ public class RetroView extends View {
         boolean anim = false;
         float top = y + 46, bottom = top + TH;
         shade(wallSh, 0, top - 10); c.drawRect(0, top - 10, W, bottom + 2, shelfP);
+        Bitmap wood = VhsArt.room(this); float ws = wood == null ? 1 : wood.getWidth() / 1920f;
+        if (wood != null) { srcR.set(0, (int) (92 * ws), wood.getWidth(), (int) (240 * ws)); rf.set(0, top - 10, W, bottom); c.drawBitmap(wood, srcR, rf, spineP); }
         float off = 0;
         for (int j = 0; j < r.col && j < r.items.size(); j++) off += (!r.face && (r.items.get(j).tape() || "arch".equals(r.items.get(j).kind)) ? SP : CV) + (r.face ? 22 : GAP);
         float tsx = Math.max(0, off - 560);
@@ -933,8 +935,8 @@ public class RetroView extends View {
         }
         shade(aoSh, 0, bottom - 46); c.drawRect(0, bottom - 46, W, bottom, shelfP);
         shade(lightSh, 0, top - 10); c.drawRect(0, top - 10, W, top + 140, shelfP);
-        shade(plankSh, 0, bottom); c.drawRect(0, bottom, W, bottom + 26, shelfP);
-        shelfP.setShader(null); shelfP.setColor(0x66FFD9A0); c.drawRect(0, bottom, W, bottom + 2, shelfP);
+        if (wood != null) { srcR.set(0, (int) (253 * ws), wood.getWidth(), (int) (273 * ws)); rf.set(0, bottom, W, bottom + 24); c.drawBitmap(wood, srcR, rf, spineP); }
+        else { shade(plankSh, 0, bottom); c.drawRect(0, bottom, W, bottom + 26, shelfP); shelfP.setShader(null); shelfP.setColor(0x66FFD9A0); c.drawRect(0, bottom, W, bottom + 2, shelfP); }
         return anim;
     }
 
@@ -979,7 +981,8 @@ public class RetroView extends View {
                 Canvas bc = new Canvas(b);
                 bc.scale(s, s);
                 drawSpineRaw(bc, it, 0, 0, w, h);
-                spines.put(k, b);
+                Bitmap edge = VhsArt.edge(this);                       // light, wear and plastic of the rendered case
+                if (edge != null) { bc.drawBitmap(edge, null, new RectF(0, 0, w, h), spineP); spines.put(k, b); }
             } catch (Throwable t) { drawSpineRaw(c, it, x, y, w, h); return; }   // out of memory: draw directly, as before
         }
         rf.set(x, y, x + w, y + h);
@@ -987,6 +990,7 @@ public class RetroView extends View {
         spineNs += System.nanoTime() - t0;
     }
 
+    final android.graphics.Rect srcR = new android.graphics.Rect();
     long spineNs, coverNs;                                                  // per-frame totals for the frame meter
 
     void drawSpineRaw(Canvas c, Item it, float x, float y, float w, float h) {
@@ -1113,7 +1117,7 @@ public class RetroView extends View {
             c.drawRect(sx, sy, sx + 10 * k + (q * 3), sy + 1f, p);
         }
         gm.setScale(w / CV, h / TH); gm.postTranslate(x, y); coverGl.setLocalMatrix(gm); gloss.setShader(coverGl);
-        rf.set(x, y, x + w, y + h); c.drawRoundRect(rf, 5 * k, 5 * k, gloss);
+        VhsArt.over(c, this, hs, x, y, w, h);
         long left = Store.rentLeft(it);
         if (left > 0) {
             c.save(); c.rotate(-12, x + w - 34 * k, y + 40 * k);
@@ -1203,7 +1207,7 @@ public class RetroView extends View {
         }
         p.setColor(0x14FFFFFF); c.drawRect(ix, iy, ix + 2 * k, iy + ih, p);
         gm.setScale(w / CV, h / TH); gm.postTranslate(x, y); coverGl.setLocalMatrix(gm); gloss.setShader(coverGl);
-        rf.set(x, y, x + w, y + h); c.drawRoundRect(rf, 5 * k, 5 * k, gloss);
+        VhsArt.over(c, this, hs, x, y, w, h);
         if (Store.rentLeft(it) > 0) {
             c.save(); c.rotate(-12, x + w - 34 * k, y + 52 * k);
             rf.set(x + w - 88 * k, y + 36 * k, x + w + 4 * k, y + 66 * k);
@@ -1593,26 +1597,25 @@ public class RetroView extends View {
         float k = Math.min(1f, (now - rwAt) / 1700f);
         p.setShader(null); p.setStyle(Paint.Style.FILL);
         p.setColor(0xE605080E); c.drawRect(0, 0, W, H, p);
-        float x = W / 2f - 320, y = 330;
-        rf.set(x, y, x + 640, y + 390); p.setColor(0xFF15151B); c.drawRoundRect(rf, 22, 22, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0xFF33333D); c.drawRoundRect(rf, 22, 22, p); p.setStyle(Paint.Style.FILL);
-        rf.set(x + 60, y + 40, x + 580, y + 150); p.setColor(0xFFEFE7D2); c.drawRoundRect(rf, 8, 8, p);
-        tp.setTypeface(condB); tp.setTextSize(30);
-        text(c, ell(rwItem.title.toUpperCase(DA), 480), W / 2f, y + 108, condB, 30, 0xFF222222, Paint.Align.CENTER);
-        rf.set(x + 140, y + 190, x + 500, y + 320); p.setColor(0xFF0A0A0E); c.drawRoundRect(rf, 16, 16, p);
-        float a = (now - rwAt) * -0.9f;
-        float[] cx = {x + 225, x + 415};
-        float[] rad = {28 + 30 * k, 58 - 30 * k};
-        for (int r = 0; r < 2; r++) {
-            p.setColor(0xFF3A2A1E); c.drawCircle(cx[r], y + 255, rad[r] + 8, p);
-            p.setColor(0xFFDAD4C4); c.drawCircle(cx[r], y + 255, 26, p);
-            p.setColor(0xFF15151B);
-            for (int sp = 0; sp < 6; sp++) {
-                c.save(); c.rotate(a + sp * 60, cx[r], y + 255);
-                c.drawRect(cx[r] - 3, y + 231, cx[r] + 3, y + 247, p);
+        float x = W / 2f - 400, y = 280, sc = 800 / 20f, tw = 800, thh = 464;        // 2.4: the rendered cassette; 20 × 11.6 cm of it are the picture
+        Bitmap tb = VhsArt.get("rwt", this, () -> VhsArt.raw(getResources(), R.drawable.vhs_tape)), hub = VhsArt.get("rwh", this, () -> VhsArt.raw(getResources(), R.drawable.vhs_hub));
+        if (tb != null) {
+            Bitmap lb = VhsArt.get("rwl" + rwItem.key(), this, () -> VhsArt.label(rwItem, rwItem.title, 592, 352, false));
+            float[] q = VhsArt.Q_TAPE;
+            if (lb != null) { rf.set(x + q[0] * tw, y + q[1] * thh, x + q[2] * tw, y + q[5] * thh); c.drawBitmap(lb, null, rf, ip); }
+            rf.set(x, y, x + tw, y + thh); c.drawBitmap(tb, null, rf, ip);
+            float cy = y + thh / 2 - 0.35f * sc, a = (now - rwAt) * -0.9f; float[] rad = {1.7f + 2.3f * k, 4.0f - 2.3f * k};
+            for (int r = 0; r < 2 && hub != null; r++) {                      // the reels turn behind the two windows
+                float cx = W / 2f + (r == 0 ? -4.6f : 4.6f) * sc, wx = W / 2f + (r == 0 ? -6.35f : 6.35f) * sc;
+                c.save(); c.clipRect(wx - 1.95f * sc, cy - 2.7f * sc, wx + 1.95f * sc, cy + 2.7f * sc);
+                p.setColor(0xFF0B0A0A); c.drawRect(wx - 90, cy - 120, wx + 90, cy + 120, p);
+                p.setShader(new RadialGradient(cx - 20, cy - 30, rad[r] * sc, 0xFF3A2A20, 0xFF17100C, Shader.TileMode.CLAMP)); c.drawCircle(cx, cy, rad[r] * sc, p); p.setShader(null);
+                c.rotate(a, cx, cy); rf.set(cx - 1.35f * sc, cy - 1.35f * sc, cx + 1.35f * sc, cy + 1.35f * sc); c.drawBitmap(hub, null, rf, ip);
                 c.restore();
+                p.setShader(new LinearGradient(wx - 80, cy - 110, wx + 40, cy + 110, 0x26FFFFFF, 0x04FFFFFF, Shader.TileMode.CLAMP)); c.drawRect(wx - 1.95f * sc, cy - 2.7f * sc, wx + 1.95f * sc, cy + 2.7f * sc, p); p.setShader(null);
             }
         }
+        y = 330;
         text(c, "◀◀  SPOLER TILBAGE", W / 2f, y + 460, serif, 46, CREAM, Paint.Align.CENTER);
         rf.set(W / 2f - 300, y + 500, W / 2f + 300, y + 512); p.setColor(0x44FFFFFF); c.drawRoundRect(rf, 6, 6, p);
         rf.set(W / 2f - 300, y + 500, W / 2f - 300 + 600 * k, y + 512); p.setColor(GOLD); c.drawRoundRect(rf, 6, 6, p);

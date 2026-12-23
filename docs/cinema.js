@@ -190,17 +190,26 @@ function yvFill(keep){
   }
   if(!L.length)L.push({t:Y.cur===1?"Ingen kassetter her":"Hylderne fyldes op…",items:[],col:0});
   Y.shelves=L;if(keep){const i=L.findIndex(s=>s.t===at);Y.sh=i>=0?i:Math.min(Y.sh,L.length-1);if(i>=0&&h0){const j=L[i].items.findIndex(x=>key(x)===key(h0));if(j>=0)L[i].col=j}}else Y.sh=0}
-const deco=(i,s)=>i%7===4?`<div class="st" style="--c:${SPINES[(i+s)%SPINES.length]}"></div>`:"";
+/* 2.4: photorealistic tapes. vhs/*.webp are own 3D renders (art/vhs) laid over each film's own artwork. Q: where cover, spine and label lie in them. */
+const Q=/*QUADS*/{"hero":{"cover":[0.13579,0.07326,0.42899,0.07099,0.43162,0.82353,0.15011,0.87336],"spine":[0.1144,0.07209,0.12919,0.07318,0.14375,0.87162,0.12911,0.84772],"label":[0.59188,0.55585,0.77892,0.56724,0.77448,0.74559,0.58698,0.73034]},"case0":{"cover":[0.0144,0.00887,0.9856,0.00887,0.9856,0.99113,0.0144,0.99113]}};
+const deco=(i,s)=>i%7===4?`<img class="st" src="vhs/stack${(i*31+s)%3}.webp" alt="">`:"";
+const insert=(it,t,box)=>{const u=poster(it),L=t.length;return `<div class="ins${u?"":" w n"}" style="${box};--t:${SPINES[hash(key(it))%SPINES.length]};--z:${L>34?6.2:L>18?7.6:9.5}cqh"><b><span>${esc(t)}</span></b>${u?`<img class="${/ytimg\.com/.test(u)?"yt":""}" src="${esc(u)}" alt="" loading="lazy" draggable="false">`:""}</div>`};
+const pct=q=>`left:${q[0]*100}%;top:${q[1]*100}%;width:${(q[2]-q[0])*100}%;height:${(q[5]-q[1])*100}%`;
+/* the matrix that lays a w × h rectangle on four points (TL TR BR BL) of the 820 × 520 picture */
+function warp(q,w,h){const [x0,y0,x1,y1,x2,y2,x3,y3]=q.map((v,i)=>v*(i%2?520:820)),a=x1-x2,b=x3-x2,c=x0-x1+x2-x3,d=y1-y2,e=y3-y2,f=y0-y1+y2-y3,D=a*e-b*d,g=(c*e-b*f)/D,k=(a*f-c*d)/D;
+  return `width:${w}px;height:${h}px;transform:matrix3d(${[(x1-x0+g*x1)/w,(y1-y0+g*y1)/w,0,g/w,(x3-x0+k*x3)/h,(y3-y0+k*y3)/h,0,k/h,0,0,1,0,x0,y0,0,1].map(v=>+v.toFixed(9)).join()})`}
+yv.addEventListener("load",e=>{const m=e.target,p=m.parentNode;if(p&&p.classList&&p.classList.contains("ins")&&m.naturalWidth>m.naturalHeight*.85)p.classList.add("w")},true);
+yv.addEventListener("error",e=>{const m=e.target,p=m.parentNode;if(p&&p.classList&&p.classList.contains("ins")){m.remove();p.classList.add("w","n")}},true);
 function shelfEl(s,n){let e=Y.els.get(s);if(e)return e;const stick=it=>{const m=Y.series&&/^S\d+E(\d+) · (.*)/.exec(it.sub);return m?m[1]+". "+m[2]:lab(it)};
-  let h="",i=0;for(;i<s.items.length;i++){const it=s.items[i],u=poster(it);h+=(i?deco(i,n):"")+`<div class="tp${X.isRec(it)?" rd":""}" data-i="${i}" style="${u?css(u):"background:"+SPINES[hash(key(it))%SPINES.length]}">${u?"":esc(it.title.slice(0,30))}<u>${esc(stick(it))}</u></div>`}
-  for(;i<16;i++)h+=(i?deco(i,n):"")+`<div class="em${i%3===0?" s":""}" data-s="${i%2?"RETUR":"UDLEJET"}"></div>`;
+  let h="",i=0;for(;i<s.items.length;i++){const it=s.items[i];h+=(i?deco(i,n):"")+`<div class="tp${X.isRec(it)?" rd":""}" data-i="${i}">${insert(it,stick(it),pct(Q.case0.cover))}<img class="ov" src="vhs/case${hash(key(it))%4}.webp" alt=""></div>`}
+  for(;i<16;i++)h+=(i?deco(i,n):"")+`<img class="em" src="vhs/empty${i%3?0:i%2?2:1}.webp" alt="">`;
   e=el(`<div class="ysh"><h3></h3><div class="tr">${h}</div><div class="bd"></div></div>`);e._s=s;Y.els.set(s,e);return e}
 function yvDraw(){
   $("yTop").innerHTML=`<div class="lg"><span>RETROVISION</span><small>DANMARK · YVONNES VIDEO · VESTERBRO</small></div><div class="yn">${YT.map((t,i)=>`<button data-t="${i}" class="${i===Y.cur?"on":""}${Y.zone===0&&Y.tab===i?" f":""}">${esc(tr(t))}</button>`).join("")}<button data-t="${YT.length}" class="${Y.zone===0&&Y.tab===YT.length?"f":""}${Y.q?" on":""}">⌕ ${esc(Y.q)}</button></div><div class="rec">REC</div><button class="x" data-t="x" aria-label="Luk">✕</button>`;
   const it=yHero(),h=$("yHero");
   if(!it)h.innerHTML=`<div id="yTx"><h1>Yvonnes Video</h1><div class="d">Videobutikken på Vesterbrogade — lej, gem og se, som en fredag aften i 1989.</div></div>`;
   else{const f=i=>Y.zone===1&&Y.btn===i?" f":"",u=poster(it),t=lab(it),mt=[it.sub,it.genre,!/min/.test(it.sub||"")&&it.duration?Math.round(it.duration/6e4)+" min":""].filter(Boolean).join(" · ").replace(/ · /g,"   •   "),B=yBtns(it);
-    h.innerHTML=`<div class="box3"><div class="sp">${esc(t.toUpperCase().slice(0,34))}</div><div class="fr" style="${u?css(u):"background:linear-gradient("+SPINES[hash(key(it))%SPINES.length]+",#0D1218)"}">${u?"":esc(t)}</div>${Date.now()-Y.rec<1500?`<div class="rfx">● REC</div>`:""}</div>
+    h.innerHTML=`<div class="box3" style="--t:color-mix(in srgb,${SPINES[hash(key(it))%SPINES.length]} 45%,#1c1815)"><div class="q" style="${warp(Q.hero.cover,330,547)}">${insert(it,t,"inset:0")}</div><div class="q sp" style="${warp(Q.hero.spine,60,547)}"><span>${esc(t.toUpperCase())}</span></div><div class="q lb" style="${warp(Q.hero.label,300,178)}"><div>${esc(t)}</div></div><img class="ov" src="vhs/hero.webp" alt="">${Date.now()-Y.rec<1500?`<div class="rfx">● REC</div>`:""}</div>
 <div id="yTx"><h1 class="${t.length>24?"l":""}">${esc(t)}</h1><div class="m">${esc(mt)}</div><div class="d">${esc(it.desc||"Videobutikken på Vesterbrogade — lej, gem og se, som en fredag aften i 1989.")}</div><div class="yb">${B.map((b,i)=>`<button data-b="${i}" class="${i===0?"p":i===2?"rc":""}${f(i)}">${esc(tr(b))}</button>`).join("")}</div></div>`;
     const bg=it.art||u;if(bg&&bg!==Y.bg){clearTimeout(Y.bt);Y.bt=setTimeout(()=>{Y.bg=bg;const im=new Image();im.onload=()=>{if(Y.bg!==bg)return;const [,a,b]=document.querySelectorAll("#yBg i"),n=a.classList.contains("on")?b:a,o=n===a?b:a;n.style.cssText=css(bg);n.classList.add("on");o.classList.remove("on")};im.src=bg},260)}}
   const box=$("ySh"),w=Y.shelves.map(shelfEl);while(w.length<3)w.push(shelfEl(Y["pad"+w.length]=Y["pad"+w.length]||{t:"",items:[],col:0},w.length));

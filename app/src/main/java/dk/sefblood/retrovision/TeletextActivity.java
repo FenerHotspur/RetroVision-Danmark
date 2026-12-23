@@ -171,11 +171,11 @@ public class TeletextActivity extends Activity {
             JSONObject d = weather.optJSONObject("daily");
             if (d != null) {
                 JSONArray t = d.optJSONArray("time"), c = d.optJSONArray("weather_code"), mx = d.optJSONArray("temperature_2m_max"), mn = d.optJSONArray("temperature_2m_min"), pr = d.optJSONArray("precipitation_sum");
-                add(p, " DAG        VEJR           MIN  MAX  MM", CYN);
+                add(p, " DAG         VEJR           MIN  MAX MM", CYN);
                 for (int i = 0; t != null && i < t.length(); i++) {
                     String day;
                     try { day = new SimpleDateFormat("EEE dd/MM", DA).format(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(t.optString(i))); } catch (Exception e) { day = t.optString(i); }
-                    add(p, " " + pad(day.replace(".", ""), 10) + " " + pad(wmo(c.optInt(i)), 14) + " " + pad(Math.round(mn.optDouble(i)) + "°", 5) + pad(Math.round(mx.optDouble(i)) + "°", 5) + Math.round(pr.optDouble(i)), i == 0 ? YEL : WHT);
+                    add(p, " " + pad(day.replace(".", ""), 11) + " " + pad(wmo(c.optInt(i)), 14) + " " + pad(Math.round(mn.optDouble(i)) + "°", 5) + pad(Math.round(mx.optDouble(i)) + "°", 5) + Math.round(pr.optDouble(i)), i == 0 ? YEL : WHT);
                 }
             }
             add(p, "", WHT);

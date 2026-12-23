@@ -179,7 +179,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             return true;
         });
         vv.setOnInfoListener((mp, what, extra) -> {
-            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { vidOk = true; Remote.log("picture ok " + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " · " + (SystemClock.uptimeMillis() - loadStarted) + " ms"); if (liveRetry > 0) Remote.log("live genforbundet efter " + liveRetry + " forsøg"); liveRetry = 0; }
+            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { Health.ok(live ? Health.LIVE : Health.PLAY); vidOk = true; Remote.log("picture ok " + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " · " + (SystemClock.uptimeMillis() - loadStarted) + " ms"); if (liveRetry > 0) Remote.log("live genforbundet efter " + liveRetry + " forsøg"); liveRetry = 0; }
             if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) { osd.buffering = true; bufAt = SystemClock.uptimeMillis(); }
             else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END || what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { osd.buffering = false; bufAt = 0; }
             osd.invalidate();
@@ -627,6 +627,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     void fail(String why) {
         prepared = false;
+        Health.bad(live ? Health.LIVE : Health.PLAY, why, false);
         Sfx.toneOff();
         try { vv.stopPlayback(); } catch (Exception ignored) { }
         osd.fail(why);

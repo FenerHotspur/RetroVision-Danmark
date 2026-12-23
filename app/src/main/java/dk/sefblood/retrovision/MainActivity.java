@@ -57,6 +57,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Store.init(this);
+        Health.start(this);
         YtApi.dir = getCacheDir();
         Img.disk(new java.io.File(getCacheDir(), "img"));
         Pages.dir = new java.io.File(getCacheDir(), "plex");
@@ -68,7 +69,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         Stats.hook();
         Remote.appCtx = getApplicationContext();
         Backup.migrate(this);
-        h.postDelayed(dailyCheck, 20_000);
+        if (!Health.safe) h.postDelayed(dailyCheck, 20_000);
         for (int i = 0; i < data.length; i++) data[i] = new ArrayList<>();
         v = new RetroView(this, this);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
@@ -76,7 +77,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         pvView = new android.view.TextureView(this);
         root.addView(pvView, new android.widget.FrameLayout.LayoutParams(1, 1));
         root.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        final Ticker tick = new Ticker(this, v);                          // 2.3: its own small layer above the menu
+        final Ticker tick = Health.safe ? new Ticker(this, v) { @Override void poll() { } } : new Ticker(this, v);                          // 2.3: its own small layer above the menu
         root.addView(tick, new android.widget.FrameLayout.LayoutParams(-1, 40));
         root.addOnLayoutChangeListener((vw, l, tp, r, bt, ol, ot, or, ob) -> {
             float kx = (r - l) / 1920f, ky = (bt - tp) / 1080f;
@@ -96,9 +97,10 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
         load(T_NOW);
         if (!Store.kid()) load(T_LIVE);
         int lt = Store.lastTab();                                       // reopen where the viewer left off
-        if (!Store.kid() && lt > 0 && lt != T_SET && v.isVisible(lt)) { v.rowIdx[lt] = Store.lastRow(); v.setTab(lt); }
+        if (!Health.safe && !Store.kid() && lt > 0 && lt != T_SET && v.isVisible(lt)) { v.rowIdx[lt] = Store.lastRow(); v.setTab(lt); }
         Remote.start(this::remoteText);
         if (Store.profiles().length() > 1) h.postDelayed(this::pickProfile, 950);
+        else if (Health.safe) h.postDelayed(() -> v.openOverlay(info("RetroVision er startet i sikker tilstand", "SYSTEMSTATUS", "Appen lukkede ned to gange lige efter start. Ekstra ting er slået fra, og billedlageret er tømt. Dine favoritter, kassetter og indstillinger er urørte."), Arrays.asList("PRØV NORMALT IGEN", "SYSTEMSTATUS"), ""), 900);
         else if (b == null && Store.flag("auto_endless", false) && !Store.kid() && getIntent().getStringExtra("play") == null)
             h.postDelayed(() -> play(endlessList(), 0), 1400);         // "turn it on and lean back"
         handlePlayIntent(getIntent());
@@ -214,7 +216,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
 
     /** 2.3: the player (or another app) is in front: keep only the newest pictures; the rest come back from disk. */
     @Override protected void onStop() { super.onStop(); Img.cache.trimToSize(20 << 20); if (v.yv.open) v.yv.room = null; }
-    @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) Img.cache.trimToSize(level == TRIM_MEMORY_UI_HIDDEN ? 20 << 20 : 12 << 20); }
+    @Override public void onTrimMemory(int level) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) { Img.cache.trimToSize(level == TRIM_MEMORY_UI_HIDDEN ? 20 << 20 : 12 << 20); VhsArt.trim(); } }
 
     @Override protected void onResume() {
         super.onResume(); front = true;
@@ -318,6 +320,27 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     }
 
     void jump(int t) { if (!v.isVisible(t)) return; v.setTab(t); v.inTabs = false; v.invalidate(); }
+
+    /** 2.4: Voksen 18+. The owner's own Plex films only; asks for the PIN every time, and there is none in a child profile. */
+    void openAdult() {
+        if (Store.kid()) return;
+        if (Store.pin().isEmpty()) {
+            input("Voksen 18+ · vælg en PIN", "4 cifre · samme PIN som børnelåsen", "", u -> {
+                if (!u.matches("\\d{4}")) { v.toast("PIN skal være 4 cifre"); return; }
+                Store.setPin(u); loaded[T_SET] = false; loadAdult();
+            });
+        } else input("Voksen 18+ · indtast PIN", "4 cifre", "", u -> { if (u.equals(Store.pin())) loadAdult(); else v.toast("Forkert PIN"); });
+    }
+    void loadAdult() {
+        v.toast("Henter hylden…");
+        Net.IO.execute(() -> {
+            try {
+                Map<String, List<Item>> m = Plex.adult(); int n = 0; for (List<Item> l : m.values()) n += l.size();
+                Remote.log("18+: " + m.size() + " hylder · " + n + " film");
+                h.post(() -> { if (m.isEmpty()) v.openOverlay(info("Ingen film på 18+-hylden endnu", "VOKSEN 18+", "Hylden viser film fra din egen Plex med genren Erotic eller Adult. Du kan også lave en samling i Plex, der hedder 18+, og lægge filmene i den."), Arrays.asList("OK"), ""); else v.yv.showAdult(m); });
+            } catch (Exception e) { h.post(() -> v.toast("Plex svarer ikke · prøv igen om lidt")); }
+        });
+    }
 
     boolean staleSaid;
     @Override public void onExit() { v.openOverlay(info("Vil du lukke RetroVision?", "Tilbage = bliv her", "Dine kassetter, favoritter og steder i filmene er gemt."), Arrays.asList("LUK RETROVISION", "BLIV HER"), ""); }
@@ -965,6 +988,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             }
             case "OK": v.closeOverlay(); break;
             case "LUK RETROVISION": finish(); break;
+            case "PRØV NORMALT IGEN": Health.normal(); v.closeOverlay(); recreate(); break;
+            case "SYSTEMSTATUS": v.closeOverlay(); doAction("health"); break;
             case "BLIV HER": v.closeOverlay(); break;
             case "SKIFT PROFIL": v.ovLocked = false; v.closeOverlay(); pickProfile(); break;
             case "SLET PROFIL": v.closeOverlay(); Store.removeProfile(it.id.substring(5)); applyProfile("Profil slettet"); break;
@@ -1010,6 +1035,8 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             case "yvonne": case "yvonne:0": case "yvonne:1": case "yvonne:2": case "yvonne:3": case "yvonne:4": case "yvonne:5":
                 v.yv.tab = v.yv.cur = a.length() > 7 ? a.charAt(7) - '0' : 0; v.yv.query = ""; v.yv.show(); break;
             case "brain_open": v.setTab(T_SET); load(T_SET); v.focusRow(T_SET, 0); break;
+            case "adult": openAdult(); break;
+            case "health": startActivity(new Intent(this, HealthActivity.class)); break;
             case "search_all":
                 searchBox("Søg i RetroVision", "Film, serie, kanal eller emne · tom = ryd søgning", homeQuery, val -> {
                     homeQuery = val.trim();

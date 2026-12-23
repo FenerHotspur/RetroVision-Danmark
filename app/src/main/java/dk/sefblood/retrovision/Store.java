@@ -170,7 +170,10 @@ public final class Store {
     }
 
     // ---- resume
+    /** 2.4: films opened from the 18+ shelf leave no trace on the shared screens (resume shelf, history, statistics, taste). */
+    static boolean discreet(Item it) { return it != null && "Voksen 18+".equals(it.group); }
     public static void setResume(Item it, long pos, long dur) {
+        if (discreet(it)) return;
         JSONObject o = obj(pfx("res"));
         try { o.put(it.key(), new JSONObject().put("it", it.toJson()).put("p", pos).put("d", dur).put("t", System.currentTimeMillis())); } catch (Exception ignored) { }
         while (o.length() > 40) { // drop the oldest
@@ -399,7 +402,7 @@ public final class Store {
 
     static String weekKey() { java.util.Calendar c = java.util.Calendar.getInstance(); return "wk" + c.get(java.util.Calendar.YEAR) + "_" + c.get(java.util.Calendar.WEEK_OF_YEAR); }
     public static void addWatch(Item it, long ms) {
-        if (ms <= 0 || it == null) return;
+        if (ms <= 0 || it == null || discreet(it)) return;
         JSONObject w = obj(pfx(weekKey()));
         try {
             w.put("total", w.optLong("total") + ms);

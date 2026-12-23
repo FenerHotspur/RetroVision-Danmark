@@ -80,6 +80,7 @@ final class Cinema {
         Cat l = new Cat("Mit bibliotek", "library");
         if (v.isVisible(RetroView.T_FILM)) { if (Plex.configured()) nav(l, "Plex-bibliotek", RetroView.T_FILM, "Plex"); else act(l, "Plex-bibliotek", "plex_login"); }
         if (!kid) act(l, "Yvonnes Video", "yvonne");          // 2.3: the VHS boutique room (Vesterbro)
+        if (!kid && Plex.configured()) act(l, "Voksen 18+", "adult");            // 2.4: behind the PIN, never in a child profile
         nav(l, "VHS-butik", RetroView.T_VHS, "");
         nav(l, "Ønskeliste", RetroView.T_FAV, "");
         nav(l, "Fortsæt med at se", RetroView.T_NOW, "Fortsæt");
@@ -90,7 +91,7 @@ final class Cinema {
             nav(m, "AI-hjernen", RetroView.T_SET, "AI-kontrolrum");
             nav(m, "Personalisering", RetroView.T_SET, "Tema");
             act(m, "Dagens briefing", "brain_brief");
-            act(m, "Systemstatus", "brain_health");
+            act(m, "Systemstatus", "health");
             nav(m, "Tilføjelser", RetroView.T_SET, "Tilføjelser");
             nav(m, "Indstillinger", RetroView.T_SET, "Kilder");
         }

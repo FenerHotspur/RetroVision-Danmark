@@ -194,7 +194,7 @@ public class GuideActivity extends Activity {
             c.scale(getWidth() / 1920f, getHeight() / 1080f);
             long now = System.currentTimeMillis();
             text(c, "TV-GUIDE", 60, 92, serif, 52, 0xFFF3E6C8, Paint.Align.LEFT);
-            text(c, new SimpleDateFormat("EEEE d. MMM", new Locale("da", "DK")).format(new Date(winStart)) + (noGuide > 0 ? "  ·  " + noGuide + " live-kanaler uden programdata vises ikke" : ""), 330, 92, condB, 24, 0xFFE8B04A, Paint.Align.LEFT);
+            text(c, new SimpleDateFormat("EEEE d. MMM", new Locale("da", "DK")).format(new Date(winStart)) + (noGuide > 0 ? "  ·  " + noGuide + " live-kanaler uden programdata vises ikke" : ""), 350, 92, condB, 24, 0xFFE8B04A, Paint.Align.LEFT);
             text(c, hm(now), 1860, 92, condB, 44, 0xFFF3E6C8, Paint.Align.RIGHT);
             P f = cur();
             rf.set(60, 120, 1860, 290);

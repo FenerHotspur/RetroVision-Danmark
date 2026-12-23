@@ -74,11 +74,11 @@ public final class Plex {
         if (!gate.ready(t0)) throw new java.io.IOException("Plex svarer ikke · nyt forsøg om " + (gate.left(t0) / 1000 + 1) + " s");
         try {
             String b = ask(path, t0);
-            gate.ok(); loginBad = false;
+            gate.ok(); loginBad = false; Health.ok(Health.PLEX);
             return b;
         } catch (Exception e) {
             String m = String.valueOf(e.getMessage());
-            if (m.startsWith("HTTP ")) { gate.ok(); loginBad = m.contains("401"); } else gate.fail(android.os.SystemClock.uptimeMillis());
+            if (m.startsWith("HTTP ")) { gate.ok(); loginBad = m.contains("401"); Health.bad(Health.PLEX, loginBad ? "login er udløbet" : m, false); } else { boolean first = gate.ready(android.os.SystemClock.uptimeMillis()); gate.fail(android.os.SystemClock.uptimeMillis()); if (first) Health.bad(Health.PLEX, "serveren svarer ikke", true); }
             throw e;
         }
     }
@@ -162,6 +162,33 @@ public final class Plex {
             }
             if (got.isEmpty()) continue;
             RetroView.Row r = new RetroView.Row("Børn · " + s[1] + " (Plex)"); r.items.addAll(got); out.add(r);
+        }
+        return out;
+    }
+
+    /** 2.4: the 18+ shelf. Films marked erotic by genre or X rating, and films in an own Plex collection called "18+", "Voksen" or "Erotik". */
+    static java.util.LinkedHashMap<String, List<Item>> adult() throws Exception {
+        java.util.LinkedHashMap<String, List<Item>> out = new java.util.LinkedHashMap<>();
+        for (String[] s : sections()) {
+            if (!"movie".equals(s[2])) continue;
+            List<String> paths = new ArrayList<>(), names = new ArrayList<>();
+            try { JSONArray c = new JSONObject(fetch("/library/sections/" + s[0] + "/collections")).getJSONObject("MediaContainer").optJSONArray("Metadata");
+                if (c != null) for (int i = 0; i < c.length(); i++) { String t = c.getJSONObject(i).optString("title"); if (Adult.collection(t)) { paths.add("/library/collections/" + c.getJSONObject(i).optString("ratingKey") + "/children"); names.add(t); } } } catch (Exception e) { Remote.log("18+ samlinger: " + e.getMessage()); }
+            paths.add("/library/sections/" + s[0] + "/all?type=1&sort=titleSort&X-Plex-Container-Start=0&X-Plex-Container-Size=3000"); names.add(s[1]);
+            for (int k = 0; k < paths.size(); k++) {
+                boolean own = k < paths.size() - 1;
+                JSONArray a = new JSONObject(fetch(paths.get(k))).getJSONObject("MediaContainer").optJSONArray("Metadata");
+                List<Item> l = new ArrayList<>();
+                if (a != null) for (int i = 0; i < a.length(); i++) {
+                    JSONObject m = a.getJSONObject(i); List<String> g = new ArrayList<>(); JSONArray ga = m.optJSONArray("Genre");
+                    if (ga != null) for (int j = 0; j < ga.length(); j++) g.add(ga.getJSONObject(j).optString("tag"));
+                    if (!"movie".equals(m.optString("type")) || !own && !Adult.marked(g, m.optString("contentRating")) || Adult.never(g, m.optString("title") + " " + m.optString("originalTitle"), m.optString("summary"))) continue;
+                    Item it = toItem(m, "Voksen 18+"); if (it == null || junk(it.title)) continue;
+                    it.vhs = true; if (!m.optString("thumb").isEmpty()) it.img = photo(m.optString("thumb"), 400, 600); if (!m.optString("art").isEmpty()) it.art = photo(m.optString("art"), 1280, 720);
+                    l.add(it);
+                }
+                if (!l.isEmpty()) out.put(own ? "18+ · " + names.get(k) : "18+ · " + names.get(k) + " (Plex)", l);
+            }
         }
         return out;
     }

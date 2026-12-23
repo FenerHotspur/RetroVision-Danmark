@@ -92,6 +92,8 @@ public final class Remote {
                 if (path.contains("reset")) Perf.reset();
                 if (path.contains("deep")) Perf.deep = true; else if (path.contains("flat")) Perf.deep = false;   // 2.1: caller names for redraws
                 body = Perf.text();
+            } else if (path.startsWith("/health")) {
+                body = appCtx == null ? "" : Health.text(appCtx);
             } else if (path.startsWith("/log")) {
                 body = logText();
             } else if (path.startsWith("/t?")) {
