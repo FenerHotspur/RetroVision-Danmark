@@ -1,6 +1,6 @@
 # Changelog — RetroVision Danmark
 
-## 2.4.0 — 2026-12-23 (branch ai/claude/2.4, not released)
+## 2.4.0 — 2026-12-23
 ### Tapes
 - Every tape is now photorealistic: rental case, cassette with reels and handwritten label, home tapes and wooden shelves are own 3D models rendered in Blender (`art/vhs`). Film artwork is printed into them in its own shape; stills and video pictures get the shop's own sleeve with the title. Yvonnes Video, VHS-butik, rewind screen and web version.
 - Archive films get their real poster in Yvonnes Video too (Wikipedia). Catalogue posters are no longer cropped.
