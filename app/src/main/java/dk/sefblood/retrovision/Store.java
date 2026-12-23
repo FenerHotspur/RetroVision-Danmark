@@ -36,6 +36,13 @@ public final class Store {
         return o;
     }
     static JSONArray arr(String k) { try { return new JSONArray(sp.getString(k, "[]")); } catch (Exception e) { return new JSONArray(); } }
+    /** 2.4: the last 8 searches, per profile. */
+    public static List<String> searches() { List<String> l = new ArrayList<>(); JSONArray a = arr(pfx("srch")); for (int i = 0; i < a.length(); i++) l.add(a.optString(i)); return l; }
+    public static void addSearch(String q) {
+        List<String> l = searches(); l.removeIf(x -> x.equalsIgnoreCase(q)); l.add(0, q);
+        put(pfx("srch"), new JSONArray(l.subList(0, Math.min(8, l.size()))));
+    }
+    public static void clearSearches() { put(pfx("srch"), "[]"); }
     static void put(String k, Object v) { sp.edit().putString(k, v.toString()).apply(); }
     static String s(String k, String d) { return sp.getString(k, d); }
     static int i(String k, int d) { try { return sp.getInt(k, d); } catch (Exception e) { return d; } }   // 2.0

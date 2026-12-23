@@ -50,6 +50,7 @@ public class TeletextActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Store.init(this);
+        modern = Store.flag("ttx_modern", false);
         tv = new TV(this);
         setContentView(tv);
         page = getIntent().getIntExtra("page", 100);
@@ -142,18 +143,19 @@ public class TeletextActivity extends Activity {
         add(p, " Indhold", CYN);
         add(p, "", WHT);
         String[][] idx = {{"101", "RetroVision nu & næste"}, {"200", "Vejret i København"}, {"300", "Nyheder fra DR"}, {"400", "Sport fra DR"},
-                {"500", "VHS-butikken"}, {"600", "Ugens TV"}, {"700", "Påmindelser & sov-timer"}};
+                {"500", "VHS-butikken"}, {"600", "Ugens TV"}, {"700", "Påmindelser & sov-timer"}, {"800", modern ? "Visning: moderne" : "Visning: klassisk"}};
         for (String[] r : idx) l2(p, r[0], r[1]);
         add(p, "", WHT);
-        add(p, " Tast et sidenummer med fjernbetjeningen", WHT);
-        add(p, " ◀ ▶ blader · farveknapperne springer", WHT);
+        add(p, " ▲ ▼ vælg · OK åbn · ◀ ▶ blad", WHT);
+        add(p, " RetroVisions egen tekst-tv, ikke DR's.", CYN);
+        add(p, " Kilder: DR's nyhedsfeed og Open-Meteo", CYN);
 
         p = pg(101, "RETROVISION · NU & NÆSTE", RED);
         long now = System.currentTimeMillis();
         for (int i = 0; i < Schedule.IDS.length; i++) {
             List<Schedule.Slot> s = Schedule.peek(i, now, 3);
             add(p, " RV" + (i + 1) + " " + Schedule.NAMES[i].toUpperCase(DA), YEL);
-            if (s.isEmpty()) add(p, Schedule.dayStart(now) < 0 ? "  Godnat – vi sender igen kl. 06.00" : (i == 3 ? "  Gem favoritter for at fylde kanalen" : "  Planlægges…"), WHT);
+            if (s.isEmpty()) add(p, Schedule.dayStart(now) < 0 ? "  Godnat – vi sender igen kl. 06:00" : (i == 3 ? "  Gem favoritter for at fylde kanalen" : "  Planlægges…"), WHT);
             for (Schedule.Slot sl : s) add(p, "  " + hm(sl.start) + " " + pad(sl.it.title, 31), sl.start <= now ? GRN : WHT);
         }
 
@@ -169,11 +171,11 @@ public class TeletextActivity extends Activity {
             JSONObject d = weather.optJSONObject("daily");
             if (d != null) {
                 JSONArray t = d.optJSONArray("time"), c = d.optJSONArray("weather_code"), mx = d.optJSONArray("temperature_2m_max"), mn = d.optJSONArray("temperature_2m_min"), pr = d.optJSONArray("precipitation_sum");
-                add(p, " DAG       VEJR           MIN MAX MM", CYN);
+                add(p, " DAG        VEJR           MIN  MAX  MM", CYN);
                 for (int i = 0; t != null && i < t.length(); i++) {
                     String day;
                     try { day = new SimpleDateFormat("EEE dd/MM", DA).format(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(t.optString(i))); } catch (Exception e) { day = t.optString(i); }
-                    add(p, " " + pad(day.replace(".", ""), 9) + " " + pad(wmo(c.optInt(i)), 14) + " " + pad(Math.round(mn.optDouble(i)) + "°", 4) + pad(Math.round(mx.optDouble(i)) + "°", 4) + Math.round(pr.optDouble(i)), i == 0 ? YEL : WHT);
+                    add(p, " " + pad(day.replace(".", ""), 10) + " " + pad(wmo(c.optInt(i)), 14) + " " + pad(Math.round(mn.optDouble(i)) + "°", 5) + pad(Math.round(mx.optDouble(i)) + "°", 5) + Math.round(pr.optDouble(i)), i == 0 ? YEL : WHT);
                 }
             }
             add(p, "", WHT);
@@ -205,6 +207,7 @@ public class TeletextActivity extends Activity {
         }
         if (rem.length() == 0) add(p, "  Sæt dem i TV-guiden med OK", WHT);
         if (!pages.containsKey(page)) page = 100;
+        if (sel < 0) sel = first(); else sel = Math.min(sel, links().size() + 3);
         tv.invalidate();
     }
 
@@ -222,7 +225,7 @@ public class TeletextActivity extends Activity {
         }
     }
 
-    static String hm(long t) { return new SimpleDateFormat("HH.mm", Locale.US).format(new Date(t)); }
+    static String hm(long t) { return new SimpleDateFormat("HH:mm", Locale.US).format(new Date(t)); }
 
     static String wmo(int c) {
         if (c == 0) return "Klart";
@@ -239,28 +242,46 @@ public class TeletextActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- keys
+    // 2.4: the Chromecast remote has no digits and no colour keys, so ▲ ▼ move over the page numbers on the screen and the four colour fields.
+    static final int[] FX = {101, 200, 300, 100};
+    final java.util.ArrayDeque<Integer> back = new java.util.ArrayDeque<>();
+    int sel = -1;
+    boolean modern;
+
+    static int link(L l) { return l.dbl || l.t.length() < 5 || l.t.charAt(0) != ' ' || l.t.charAt(4) != ' ' || !l.t.substring(1, 4).matches("[1-8]\\d\\d") ? -1 : Integer.parseInt(l.t.substring(1, 4)); }
+    List<Integer> links() { List<Integer> o = new ArrayList<>(); List<L> l = pages.get(page); if (l != null) for (L x : l) { int n = link(x); if (n == 800 || pages.containsKey(n)) o.add(n); } return o; }
+    int first() { return links().isEmpty() ? -1 : 0; }
+    void open(int n) {
+        if (n == 800) { modern = !modern; Store.setFlag("ttx_modern", modern); int s = sel; build(); sel = s; return; }
+        if (!pages.containsKey(n) || n == page) return;
+        if (n == 100) back.clear(); else back.push(page);
+        page = n; sel = first(); tv.invalidate();
+    }
     void go(int n) { if (pages.containsKey(n)) page = n; else if (pages.ceilingKey(n) != null) page = pages.ceilingKey(n); tv.invalidate(); }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (e.getAction() != KeyEvent.ACTION_DOWN) return k == KeyEvent.KEYCODE_BACK || super.dispatchKeyEvent(e);
+        if (MainActivity.held(e)) return true;
         if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9) {
             typed += (char) ('0' + k - KeyEvent.KEYCODE_0);
             typedAt = SystemClock.uptimeMillis();
-            if (typed.length() == 3) { int n = Integer.parseInt(typed); typed = ""; if (pages.containsKey(n)) page = n; }
+            if (typed.length() == 3) { int n = Integer.parseInt(typed); typed = ""; open(n); }
             tv.invalidate();
             return true;
         }
         Integer t;
         switch (k) {
-            case KeyEvent.KEYCODE_BACK: finish(); return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_CHANNEL_UP: case KeyEvent.KEYCODE_DPAD_DOWN: t = pages.higherKey(page); page = t == null ? pages.firstKey() : t; break;
-            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_CHANNEL_DOWN: case KeyEvent.KEYCODE_DPAD_UP: t = pages.lowerKey(page); page = t == null ? pages.lastKey() : t; break;
-            case KeyEvent.KEYCODE_PROG_RED: page = 101; break;
-            case KeyEvent.KEYCODE_PROG_GREEN: page = 200; break;
-            case KeyEvent.KEYCODE_PROG_YELLOW: page = 300; break;
-            case KeyEvent.KEYCODE_PROG_BLUE: page = 100; break;
-            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: load(); break;
+            case KeyEvent.KEYCODE_BACK: if (back.isEmpty()) finish(); else { page = back.pop(); sel = first(); tv.invalidate(); } return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_CHANNEL_UP: t = pages.higherKey(page); page = t == null ? pages.firstKey() : t; sel = first(); break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_CHANNEL_DOWN: t = pages.lowerKey(page); page = t == null ? pages.lastKey() : t; sel = first(); break;
+            case KeyEvent.KEYCODE_PROG_RED: open(101); break;
+            case KeyEvent.KEYCODE_PROG_GREEN: open(200); break;
+            case KeyEvent.KEYCODE_PROG_YELLOW: open(300); break;
+            case KeyEvent.KEYCODE_PROG_BLUE: open(100); break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: sel = Math.min(links().size() + 3, sel + 1); break;
+            case KeyEvent.KEYCODE_DPAD_UP: sel = Math.max(first(), sel - 1); break;
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: { List<Integer> k3 = links(); if (sel < 0) load(); else open(sel < k3.size() ? k3.get(sel) : FX[sel - k3.size()]); break; }
             default: return super.dispatchKeyEvent(e);
         }
         if (!pages.containsKey(page)) page = 100;
@@ -280,6 +301,7 @@ public class TeletextActivity extends Activity {
         }
 
         @Override protected void onDraw(Canvas c) {
+            if (modern) { drawModern(c); return; }
             c.drawColor(BLK);
             c.save();
             float sx = getWidth() / 1920f, sy = getHeight() / 1080f;
@@ -293,17 +315,62 @@ public class TeletextActivity extends Activity {
             String clock = new SimpleDateFormat("EEE dd/MM HH:mm:ss", DA).format(new Date()).replace(".", "");
             row(c, 0, " " + pad(head, 39 - clock.length() - 1) + clock, WHT, 0, false, cw, ch);
             List<L> l = pages.get(page);
-            int r = 1;
+            int r = 1, n = 0; List<Integer> ls = links();
             if (l != null) for (L line : l) {
                 if (r > 22) break;
-                row(c, r, line.t, line.fg, line.bg, line.dbl, cw, ch);
+                boolean on = ls.contains(link(line)) && n++ == sel;             // teletext way to mark a line: colours swapped
+                row(c, r, on ? pad(line.t, 40) : line.t, on ? BLK : line.fg, on ? line.fg : line.bg, line.dbl, cw, ch);
                 r += line.dbl ? 2 : 1;
             }
             String[] fx = {"RV NU", "VEJR", "NYHEDER", "INDHOLD"};
             int[] fc = {RED, GRN, YEL, CYN};
-            for (int i = 0; i < 4; i++) { p.setColor(fc[i]); c.drawText(fx[i], (1 + i * 10) * cw, 24 * ch + ch * 0.8f, p); }
+            for (int i = 0; i < 4; i++) { boolean on = sel == ls.size() + i; if (on) { bg.setColor(fc[i]); c.drawRect((0.5f + i * 10) * cw, 24 * ch, (9.5f + i * 10) * cw, 25 * ch, bg); } p.setColor(on ? BLK : fc[i]); c.drawText(fx[i], (1 + i * 10) * cw, 24 * ch + ch * 0.8f, p); }
             c.restore();
             if (Store.crt()) c.drawRect(0, 0, getWidth(), getHeight(), scan);
+        }
+
+        final Paint mp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Typeface cond = Typeface.create("sans-serif-condensed", Typeface.NORMAL), condB = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+        final android.graphics.RectF rf = new android.graphics.RectF();
+        void seg(Canvas c, String t, float x, float y, float cw) {                 // each column of the 40-column page keeps its place
+            int i = 0;
+            while (i < t.length()) {
+                while (i < t.length() && t.charAt(i) == ' ') i++;
+                int e = t.indexOf("  ", i); if (e < 0) e = t.length();
+                if (e > i) c.drawText(t, i, e, x + i * cw, y, mp);
+                i = e;
+            }
+        }
+        /** The same pages in a calm, modern dress: larger letters, warm dark background, no scan lines. */
+        void drawModern(Canvas c) {
+            c.drawColor(0xFF0F0B09);
+            c.save(); c.scale(getWidth() / 1920f, getHeight() / 1080f);
+            float x0 = 130, cw = 41.5f, ch = 41;
+            mp.setTypeface(condB); mp.setTextSize(30); mp.setColor(0xFFE8B04A); mp.setTextAlign(Paint.Align.LEFT);
+            c.drawText("TEKST-TV   " + (typed.isEmpty() ? String.valueOf(page) : (typed + "---").substring(0, 3)), x0 + cw, 62, mp);
+            mp.setTextAlign(Paint.Align.RIGHT); mp.setColor(0xFFF3E6C8);
+            c.drawText(new SimpleDateFormat("EEE d. MMM  HH:mm", DA).format(new Date()), 1920 - x0 - cw, 62, mp); mp.setTextAlign(Paint.Align.LEFT);
+            List<L> l = pages.get(page); List<Integer> ls = links(); float y = 80; int n = 0;
+            if (l != null) for (L line : l) {
+                if (y > 80 + 21 * ch) break;
+                if (line.dbl) {
+                    mp.setTypeface(condB); mp.setTextSize(52); mp.setColor(0xFFF3E6C8); c.drawText(line.t.trim(), x0 + cw, y + 58, mp);
+                    mp.setColor(line.bg); c.drawRect(x0 + cw, y + 74, x0 + cw + 160, y + 79, mp); y += 2 * ch; continue;
+                }
+                boolean on = ls.contains(link(line)) && n++ == sel;
+                if (on) { mp.setColor(0xFFE8B04A); rf.set(x0 + 10, y + 1, 1920 - x0 - 10, y + ch + 1); c.drawRoundRect(rf, 12, 12, mp); }
+                mp.setTypeface(line.fg == WHT ? cond : condB); mp.setTextSize(35);
+                mp.setColor(on ? 0xFF15100A : line.fg == YEL ? 0xFFF2C46D : line.fg == CYN ? 0xFFA9D3D6 : line.fg == GRN ? 0xFF9BE0A0 : 0xFFF1EBDD);
+                seg(c, line.t, x0, y + 33, cw); y += ch;
+            }
+            String[] fx = {"RV nu", "Vejr", "Nyheder", "Indhold"}; int[] fc = {RED, GRN, YEL, BLU};
+            for (int i = 0; i < 4; i++) {
+                boolean on = sel == ls.size() + i; float x = x0 + cw + i * 400;
+                if (on) { mp.setColor(0xFFE8B04A); rf.set(x - 14, 1004, x + 250, 1056); c.drawRoundRect(rf, 26, 26, mp); }
+                mp.setColor(fc[i]); c.drawCircle(x + 12, 1030, 11, mp);
+                mp.setTypeface(condB); mp.setTextSize(30); mp.setColor(on ? 0xFF15100A : 0xFFF1EBDD); c.drawText(fx[i], x + 38, 1041, mp);
+            }
+            c.restore();
         }
 
         void row(Canvas c, int r, String t, int fg, int band, boolean dbl, float cw, float ch) {

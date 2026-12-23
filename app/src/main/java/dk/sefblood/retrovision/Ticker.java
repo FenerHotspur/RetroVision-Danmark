@@ -72,7 +72,7 @@ final class Ticker extends View {
         c.drawRect(0, 0, getWidth(), getHeight(), bg);
         p.setColor(0xFFF3E6C8);
         long t = SystemClock.uptimeMillis() - t0;
-        if (Q.lite()) {                                                    // weak TVs: one line at a time, no scrolling
+        if (Q.still()) {                                                    // weak TVs: one line at a time, no scrolling
             c.drawText(lines.get((int) (t / 9000 % lines.size())), 62 * k, 28 * k, p);
             postInvalidateDelayed(9000 - t % 9000);
             return;

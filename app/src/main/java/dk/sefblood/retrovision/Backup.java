@@ -36,6 +36,14 @@ public final class Backup {
         return s.equals("ptok") || s.contains("token") || s.contains("ytkey") || s.contains("pass") || s.contains("secret") || s.equals("tmdbkey") || s.equals("addons");   // addon URLs may carry personal config
     }
 
+    /** 2.4: the copy served on the Wi-Fi: playlist/guide addresses that carry a login are left out, logins inside channel addresses are masked.
+     *  The TV's own backup files stay complete. */
+    static String forNetwork(Context c) throws Exception {
+        JSONObject o = export(c), v = o.optJSONObject("prefs");
+        if (v != null) for (String k : new String[]{"m3u", "epg"}) { JSONObject e = v.optJSONObject(k); if (e != null && Redact.has(e.optString("v"))) v.remove(k); }
+        return Redact.text(o.toString(1));
+    }
+
     /** All settings and history as typed JSON, without secrets. */
     public static JSONObject export(Context c) {
         JSONObject o = new JSONObject();

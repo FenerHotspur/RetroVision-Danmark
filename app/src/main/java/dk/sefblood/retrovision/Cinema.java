@@ -230,7 +230,7 @@ final class Cinema {
         final float W = RetroView.W, H = RetroView.H;
         boolean expanded = !heroFocus && v.rowIdx[v.tab] >= 1 && !v.rows[v.tab].isEmpty();
         if (expanded != wasExpanded) { wasExpanded = expanded; expandAt = now; }
-        float ex = Q.lite() ? 1f : ease((now - expandAt) / 280f); if (Perf.why("c-udvid", ex < 1)) anim = true;
+        float ex = Q.still() ? 1f : ease((now - expandAt) / 280f); if (Perf.why("c-udvid", ex < 1)) anim = true;
         float e = expanded ? ex : 1 - ex;                                  // 0 = hero, 1 = rows fill the screen
 
         if (heroFocus && !v.inTabs && now - v.lastInput > 9000 && now - featAt > 9000) { featIdx++; featAt = now; }   // gentle carousel
@@ -343,7 +343,7 @@ final class Cinema {
             // crossfade (220 ms since 2.3: half the two-picture GPU frames on the Chromecast) stays on the hero screen, where it is seen.
             heroAt = dimE >= 1f ? now - XFADE : now;
         }
-        float a = Q.lite() ? 1f : Math.min(1f, (now - heroAt) / (float) XFADE);
+        float a = Q.still() ? 1f : Math.min(1f, (now - heroAt) / (float) XFADE);
         // 2.2 Chromecast profile: the GPU (Mali-G31) was the limit, not the CPU — every frame filled the screen
         // 5–6 times (clear, picture, CRT lines, three scrims). The same layers are now drawn once into one picture
         // per hero (background thread) and each frame draws only that picture. Same pixels; live path until ready.
@@ -613,7 +613,7 @@ final class Cinema {
     boolean drawSidebar(Canvas c, long now) {
         boolean open = v.inTabs && v.ov == null;
         if (open != wasSide) { wasSide = open; sideAt = now; }
-        float t = Q.lite() ? 1f : ease((now - sideAt) / 260f);
+        float t = Q.still() ? 1f : ease((now - sideAt) / 260f);
         float k = open ? t : 1 - t;
         if (k <= 0.001f) return false;
         boolean anim = t < 1;
@@ -654,7 +654,7 @@ final class Cinema {
         List<Cat> cs = cats();
         int oc = Math.min(openCat(cs), cs.size() - 1);
         if (oc != expC) { prevC = expC; expC = oc; expAt = now; }
-        float et = Q.lite() ? 1f : ease((now - expAt) / 220f); if (et < 1) anim = true;
+        float et = Q.still() ? 1f : ease((now - expAt) / 220f); if (et < 1) anim = true;
         float ey = y + 152;
         for (int i = 0; i < cs.size(); i++) {
             Cat cat = cs.get(i);

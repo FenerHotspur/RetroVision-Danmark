@@ -369,7 +369,7 @@ final class Yvonne {
     }
     void search() {
         if (!(v.getContext() instanceof MainActivity)) return;
-        ((MainActivity) v.getContext()).input("Søg i Yvonnes Video", "Film, serie, afsnit, YouTube eller dine kassetter · tom = ryd", query, q -> {
+        ((MainActivity) v.getContext()).searchBox("Søg i Yvonnes Video", "Film, serie, afsnit, YouTube eller dine kassetter · tom = ryd", query, q -> {
             series = null; query = q; tab = cur; shelf = 0; fill(); zone = 2;
             if (!q.isEmpty() && Plex.configured()) Net.IO.execute(() -> {       // 2.3: the whole Plex library, not only what is on the shelves
                 try {
@@ -486,7 +486,7 @@ final class Yvonne {
                 }
             }
         }
-        float k = bgNow == null ? 0 : Q.lite() ? 1 : Math.min(1f, (now - bgAt) / 500f);
+        float k = bgNow == null ? 0 : Q.still() ? 1 : Math.min(1f, (now - bgAt) / 500f);
         r.set(0, 0, W, H);
         p.setShader(null); p.setFilterBitmap(true); p.setColor(0xFFFFFFFF);
         if (k < 1) c.drawBitmap(bgOld != null ? bgOld : plain, null, r, p); else bgOld = null;
@@ -828,7 +828,7 @@ final class Yvonne {
     /** One small cassette sleeve: poster cover with a worn light edge; the focused one grows with a cyan frame. */
     final android.graphics.Rect crop = new android.graphics.Rect();
     void cassette(Canvas c, Item it, float x, float y, boolean f) {
-        float k = f ? Math.min(1f, (SystemClock.uptimeMillis() - selAt) / 160f) : 0;
+        float k = f ? Q.still() ? 1 : Math.min(1f, (SystemClock.uptimeMillis() - selAt) / 160f) : 0;
         if (f && k < 1) v.postInvalidateOnAnimation();
         k = 1 - (1 - k) * (1 - k);                                      // ease out
         float gx = 14 * k, gy = 22 * k;

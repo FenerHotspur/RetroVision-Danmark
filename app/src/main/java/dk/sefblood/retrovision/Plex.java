@@ -43,7 +43,47 @@ public final class Plex {
             Object[] m = memo.get(key);
             if (m != null && System.currentTimeMillis() - (Long) m[0] < MEMO_MS) return new JSONObject((String) m[1]).getJSONObject("MediaContainer");
         }
+        boolean disk = cacheable && path.startsWith("/library/sections");
+        if (disk && fresh.add(key)) {                                       // 2.4: first time this run: last time's list at once, the new one in the background
+            String old = Pages.read(path);
+            if (old != null) {
+                synchronized (memo) { memo.put(key, new Object[]{System.currentTimeMillis(), old}); }
+                Net.IO.execute(() -> { try { String now = fetch(path); keep(key, path, now); if (!now.equals(old) && onChange != null) onChange.run(); } catch (Exception e) { fresh.remove(key); if (onStale != null) onStale.run(); } });
+                Remote.log("PLEX gemt liste " + (path.length() > 70 ? path.substring(0, 70) : path));
+                return new JSONObject(old).getJSONObject("MediaContainer");
+            }
+        }
+        String body = fetch(path);
+        if (disk) keep(key, path, body); else if (cacheable) synchronized (memo) { memo.put(key, new Object[]{System.currentTimeMillis(), body}); }
+        return new JSONObject(body).getJSONObject("MediaContainer");
+    }
+
+    static final java.util.Set<String> fresh = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    static volatile Runnable onChange, onStale;
+    static final Backoff gate = new Backoff();
+    static volatile boolean loginBad;                                       // the server answers, but refuses our login
+
+    static void keep(String key, String path, String body) {
+        synchronized (memo) { memo.put(key, new Object[]{System.currentTimeMillis(), body}); }
+        Pages.write(path, body);
+    }
+    static void forget() { synchronized (memo) { memo.clear(); } fresh.clear(); gate.ok(); loginBad = false; Pages.clear(); }
+
+    static String fetch(String path) throws Exception {
         long t0 = android.os.SystemClock.uptimeMillis();
+        if (!gate.ready(t0)) throw new java.io.IOException("Plex svarer ikke · nyt forsøg om " + (gate.left(t0) / 1000 + 1) + " s");
+        try {
+            String b = ask(path, t0);
+            gate.ok(); loginBad = false;
+            return b;
+        } catch (Exception e) {
+            String m = String.valueOf(e.getMessage());
+            if (m.startsWith("HTTP ")) { gate.ok(); loginBad = m.contains("401"); } else gate.fail(android.os.SystemClock.uptimeMillis());
+            throw e;
+        }
+    }
+
+    static String ask(String path, long t0) throws Exception {
         String body, base0 = Store.plexBase();
         try {
             body = Net.text(base0 + path, hdr(Store.plexToken()));
@@ -56,8 +96,7 @@ public final class Plex {
         }
         long ms = android.os.SystemClock.uptimeMillis() - t0;
         Remote.log("PLEX " + ms + " ms " + body.length() / 1024 + " KB " + (path.length() > 70 ? path.substring(0, 70) : path).replaceAll("X-Plex-Token=[^&]*", ""));
-        if (cacheable) synchronized (memo) { memo.put(key, new Object[]{System.currentTimeMillis(), body}); }
-        return new JSONObject(body).getJSONObject("MediaContainer");
+        return body;
     }
 
     static long relocAt;

@@ -28,6 +28,17 @@ import java.util.Set;
 public final class Variety {
     private Variety() { }
 
+    /** 2.4: positions to keep so no id is shown twice, neither in the shelf nor against shelves already on the screen. A shelf that would
+     *  get shorter than min is filled up again with its first own titles: never an empty shelf because of variety. */
+    public static List<Integer> fresh(List<String> ids, Set<String> onScreen, int min) {
+        List<Integer> keep = new ArrayList<>(), again = new ArrayList<>();
+        Set<String> had = new HashSet<>();
+        for (int i = 0; i < ids.size(); i++) if (had.add(ids.get(i))) (onScreen.contains(ids.get(i)) ? again : keep).add(i);
+        for (int i = 0; i < again.size() && keep.size() < min; i++) keep.add(again.get(i));
+        java.util.Collections.sort(keep);
+        return keep;
+    }
+
     public static final class Cand {
         public final String key, group;
         public final double weight;

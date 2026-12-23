@@ -32,6 +32,7 @@ public class GuideActivity extends Activity {
     final Handler h = new Handler(Looper.getMainLooper());
     int r, pi;
     long winStart;
+    int noGuide;                                                        // 2.4: live channels whose guide data we don't have
     String status = "Indlæser programoversigten…", flash;
     long flashAt;
     GView gv;
@@ -80,9 +81,11 @@ public class GuideActivity extends Activity {
                     out.add(g);
                 }
             }
+            int none = 0;
             if (!Store.kid()) {
                 for (Item ch : live) {
                     String k = Epg.keyFor(ch);
+                    if (k == null) none++;
                     if (k == null || out.size() > 200) continue;
                     GRow g = new GRow();
                     g.ch = ch;
@@ -90,11 +93,13 @@ public class GuideActivity extends Activity {
                     if (!g.progs.isEmpty()) out.add(g);
                 }
             }
+            final int without = none;
             h.post(() -> {
                 rows.clear(); rows.addAll(out);
                 rvList.clear(); rvList.addAll(rvs);
                 pxList.clear(); pxList.addAll(pxs);
                 status = rows.size() <= 3 && !Store.kid() ? "Tilføj en XMLTV-guide under LIVE TV → Guide & kilde for at se M3U-kanalernes programmer" : "";
+                noGuide = without;
                 r = 0;
                 pi = indexAt(System.currentTimeMillis());
                 gv.invalidate();
@@ -125,6 +130,7 @@ public class GuideActivity extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         if (e.getAction() != KeyEvent.ACTION_DOWN) return k == KeyEvent.KEYCODE_BACK || super.dispatchKeyEvent(e);
+        if (MainActivity.held(e)) return true;
         if (rows.isEmpty()) { if (k == KeyEvent.KEYCODE_BACK) finish(); return true; }
         P p = cur();
         long focusT = p == null ? System.currentTimeMillis() : Math.max(p.start, Math.max(winStart, System.currentTimeMillis()));
@@ -188,7 +194,7 @@ public class GuideActivity extends Activity {
             c.scale(getWidth() / 1920f, getHeight() / 1080f);
             long now = System.currentTimeMillis();
             text(c, "TV-GUIDE", 60, 92, serif, 52, 0xFFF3E6C8, Paint.Align.LEFT);
-            text(c, "RETROVISION DANMARK", 330, 92, condB, 24, 0xFFE8B04A, Paint.Align.LEFT);
+            text(c, new SimpleDateFormat("EEEE d. MMM", new Locale("da", "DK")).format(new Date(winStart)) + (noGuide > 0 ? "  ·  " + noGuide + " live-kanaler uden programdata vises ikke" : ""), 330, 92, condB, 24, 0xFFE8B04A, Paint.Align.LEFT);
             text(c, hm(now), 1860, 92, condB, 44, 0xFFF3E6C8, Paint.Align.RIGHT);
             P f = cur();
             rf.set(60, 120, 1860, 290);
@@ -197,7 +203,7 @@ public class GuideActivity extends Activity {
                 Item ch = rows.get(r).ch;
                 tp.setTypeface(serif); tp.setTextSize(40);
                 text(c, ell(f.title, 1700), 90, 180, serif, 40, 0xFFF3E6C8, Paint.Align.LEFT);
-                String when = hm(f.start) + "–" + hm(f.end) + "  ·  " + ("rvch".equals(ch.kind) ? "RV" + ch.num : String.format(Locale.US, "%02d", ch.num)) + " " + ch.title;
+                String when = hm(f.start) + "–" + hm(f.end) + "  ·  " + ("rvch".equals(ch.kind) ? "RV" + ch.num : String.format(Locale.US, "%02d", ch.num)) + " " + ch.title + "  ·  " + ("rvch".equals(ch.kind) ? "RetroVisions egen plan" : "pxch".equals(ch.kind) ? "Egen plan af dit Plex-bibliotek" : "Sendeplan fra XMLTV-guiden");
                 boolean on = f.start <= now && now < f.end;
                 text(c, when + (on ? "  ·  SENDES NU" : ""), 92, 222, condB, 26, on ? 0xFFFF8A7E : 0xFFB9BFC9, Paint.Align.LEFT);
                 tp.setTypeface(cond); tp.setTextSize(24);

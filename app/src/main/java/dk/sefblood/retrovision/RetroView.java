@@ -380,7 +380,7 @@ public class RetroView extends View {
         if (rwItem != null) { drawRewind(c, now); anim = true; }
         if (toast != null && now < toastUntil) drawToast(c);
         long boot = now - bootAt;
-        if (boot < 900 && !Q.lite()) { drawBoot(c, boot); anim = true; }
+        if (boot < 900 && !Q.still()) { drawBoot(c, boot); anim = true; }
         if (offAt > 0) { drawBoot(c, Math.max(0, 900 - (now - offAt))); anim = true; if (now - offAt > 900) { p.setColor(0xFF000000); c.drawRect(0, 0, W, H, p); } }
         palette(false);
         c.restore();
@@ -734,7 +734,7 @@ public class RetroView extends View {
         c.clipRect(0, rowsClipTop, W, rowsClipBot);
         float y = rowsY0 - scrollY;
         Row focusRow = curRow();
-        float fa = Q.lite() ? 1f : Math.min(1f, (now - focusAt) / 160f);
+        float fa = Q.still() ? 1f : Math.min(1f, (now - focusAt) / 160f);
         if (Perf.why("fokus-fade", fa < 1f)) anim = true;
         for (int i = 0; i < l.size(); i++) {
             Row r = l.get(i);
@@ -1361,7 +1361,7 @@ public class RetroView extends View {
                 rf.set(rx - 90, ry - 90, rx + 90, ry + 90); c.drawArc(rf, sw - 20, 20, true, p);
                 p.setColor(0xFF7CFF8A); c.drawCircle(rx - 36, ry - 52, 4, p); c.drawCircle(rx + 44, ry - 28, 3, p);
                 text(c, "SCANNER AKTIV", rx, ry + 22, condB, 16, 0xFF7CFF8A, Paint.Align.CENTER);
-                if (!Q.lite()) postInvalidateDelayed(Q.balanced() ? 250 : 120);
+                if (!Q.still()) postInvalidateDelayed(Q.balanced() ? 250 : 120);
                 break;
             }
             case Theme.XMAS: {
@@ -1388,7 +1388,7 @@ public class RetroView extends View {
                 rf.set(ix, hy, ix + iw, hy + hh); c.drawRoundRect(rf, 24, 24, p);
                 p.setStyle(Paint.Style.FILL);
                 holly(c, hx + hw - 40, hy + hh - 30); holly(c, ix + 34, hy + hh - 26); holly(c, hx + 40, hy + 22);
-                if (!Q.lite()) postInvalidateDelayed(Q.balanced() ? 1400 : 700);
+                if (!Q.still()) postInvalidateDelayed(Q.balanced() ? 1400 : 700);
                 break;
             }
             case Theme.WEST: {
@@ -1652,7 +1652,7 @@ public class RetroView extends View {
         text(c, ell2(it.title), left ? 90 : W - 90, H - 110 - dy, serif, 50, CREAM, left ? Paint.Align.LEFT : Paint.Align.RIGHT);
         text(c, "Plex" + (it.genre.isEmpty() ? "" : " · " + it.genre), left ? 92 : W - 92, H - 70 - dy, cond, 26, 0xFFB9BFC9, left ? Paint.Align.LEFT : Paint.Align.RIGHT);
         text(c, clockF.format(new Date()), left ? W - 90 : 90, H - 80 - dy, condB, 72, CREAM, left ? Paint.Align.RIGHT : Paint.Align.LEFT);
-        return k < 1 && !Q.lite() ? 33 : 1000;
+        return k < 1 && !Q.still() ? 33 : 1000;
     }
     String ell2(String s) { tp.setTypeface(serif); tp.setTextSize(50); return ell(s, 1200); }
     void cover(Canvas c, Bitmap b, int alpha) {
