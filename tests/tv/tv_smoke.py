@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Remote-control smoke test on an Android TV emulator. usage: tv_smoke.py <apk> <package> <activity> <out dir>
-Proves behaviour (starts, survives keys / offline / background, BACK works), not the speed of a real TV.
+Proves behaviour (starts, survives keys / restart / background, BACK works), not the speed of a real TV.
 Never run it on the owner's TV: it reinstalls the app and clears nothing it did not create itself."""
 import os, random, re, subprocess, sys, time
 APK, PK, ACT, OUT = sys.argv[1:5]; os.makedirs(OUT, exist_ok=True); res = []
@@ -69,10 +69,10 @@ info("BACK presses to leave from the start screen:", left)
 start(); p1 = pid()
 for _ in range(5): sh("input keyevent 3"); time.sleep(1.5); start()
 check("5x HOME and back: process survives", p1 != "" and pid() == p1 and focus().startswith(PK), f"{p1}->{pid()} {focus()}"); shot("3_resume")
-sh("svc wifi disable; svc data disable; cmd connectivity airplane-mode enable"); time.sleep(3); info("ping while offline:", "blocked" if "bytes from" not in sh("ping -c1 -W2 8.8.8.8") else "STILL ONLINE"); sh(f"am force-stop {PK}"); start(); time.sleep(20); shot("4_offline")
+sh("svc wifi disable; svc data disable; cmd connectivity airplane-mode enable"); time.sleep(3); info("network: this emulator keeps its wired connection, so running without internet is NOT tested here"); sh(f"am force-stop {PK}"); start(); time.sleep(20); shot("4_offline")
 keys([20, 22, 23, 20, 20, 23, 4, 22, 23], .6); time.sleep(3); shot("5_offline_keys"); n2, log = crashes()
-check("offline start and keys: no crash", pid() != "" and n2 == n, f"crashes={n2 - n}")
-sh("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable"); time.sleep(12); check("alive after the network is back", pid() != "" and focus().startswith(PK), focus()); shot("6_online_again")
+check("restart and more keys: no crash", pid() != "" and n2 == n, f"crashes={n2 - n}")
+sh("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable"); time.sleep(12); check("still running at the end", pid() != "" and focus().startswith(PK), focus()); shot("6_online_again")
 info("memory MB at the end", pss(), "web renderer:", wv())
 _, log = crashes(); open(f"{OUT}/logcat.txt", "w").write(log)
 for l in [x for x in adb('logcat','-d','-b','all','-v','time').split('\n') if PK in x and re.search(r'Killing|am_kill|am_proc_died|has died|am_crash|am_anr|Force stopping|wm_finish',x)][-25:]: info('LIFE', l[:190])
