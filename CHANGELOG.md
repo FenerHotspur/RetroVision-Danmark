@@ -1,5 +1,10 @@
 # Changelog — RetroVision Danmark
 
+## Unreleased — new icon (2026-12-24)
+- New launcher icon, TV banner and web icons, drawn as vector and exported from the owner's icon set. The old files are in the tag `backup/icons-2026-12-24`.
+- No new APK yet: it has to be built and signed on the owner's laptop.
+- Not tested on a TV yet. The banner now shows the whole name; the old one was cut off at the right edge.
+
 ## 2.4.0 — 2026-12-23
 ### Tapes
 - Every tape is now photorealistic: rental case, cassette with reels and handwritten label, home tapes and wooden shelves are own 3D models rendered in Blender (`art/vhs`). Film artwork is printed into them in its own shape; stills and video pictures get the shop's own sleeve with the title. Yvonnes Video, VHS-butik, rewind screen and web version.
