@@ -2,7 +2,7 @@
 name: TV emulator test
 on:
   push:
-    branches: ['ai/**']
+    branches: ['tmp/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
           profile: tv_1080p
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: pip install -q --break-system-packages pillow; python3 tests/tv/tv_smoke.py app/build/outputs/apk/release/app-release.apk dk.sefblood.retrovision dk.sefblood.retrovision.MainActivity tv-results
+          script: pip install -q --break-system-packages pillow; python3 tests/tv/boot.py
       - if: always()
         uses: actions/upload-artifact@v6
         with: { name: tv-results, path: "tv-results*", retention-days: 14 }

@@ -308,7 +308,7 @@ public class RetroView extends View {
     }
 
     // ------------------------------------------------------------------ drawing
-    @Override protected void onDraw(Canvas c) {
+    int qn; @Override protected void onDraw(Canvas c) { qn++; final long qd=android.os.SystemClock.uptimeMillis(); if(qn<6) post(() -> android.util.Log.i("RVBOOT","draw at "+(qd-android.os.Process.getStartUptimeMillis())+" cost "+(android.os.SystemClock.uptimeMillis()-qd)));
         long t0 = System.nanoTime();
         try { drawAll(c); } finally { Perf.frame(System.nanoTime() - t0); }
     }

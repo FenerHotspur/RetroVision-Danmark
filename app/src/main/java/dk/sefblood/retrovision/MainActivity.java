@@ -54,31 +54,53 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
 
     static final String Q_FILM = "collection:feature_films";
 
-    @Override protected void onCreate(Bundle b) {
+    @Override protected void onCreate(Bundle b) { final long[] q0={android.os.SystemClock.uptimeMillis()}; android.util.Log.i("RVBOOT","proc->onCreate "+(q0[0]-android.os.Process.getStartUptimeMillis()));
         super.onCreate(b);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","super onCreate b  "+(q-q0[0])); q0[0]=q; }
         Store.init(this);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Store init this  "+(q-q0[0])); q0[0]=q; }
         Health.start(this);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Health start this  "+(q-q0[0])); q0[0]=q; }
         YtApi.dir = getCacheDir();
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","YtApi dir getCacheDir  "+(q-q0[0])); q0[0]=q; }
         Img.disk(new java.io.File(getCacheDir(), "img"));
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Img disk new java io File ge "+(q-q0[0])); q0[0]=q; }
         Pages.dir = new java.io.File(getCacheDir(), "plex");
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Pages dir new java io File g "+(q-q0[0])); q0[0]=q; }
         Q.readCalm(this);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Q readCalm this  "+(q-q0[0])); q0[0]=q; }
         Plex.onChange = () -> h.post(() -> { for (int t : new int[]{T_FILM, T_SERIES}) if (v.tab != t && !v.yv.open) loaded[t] = false; });   // the new list shows on the next visit
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Plex onChange h post for int "+(q-q0[0])); q0[0]=q; }
         Plex.onStale = () -> h.post(() -> { if (!staleSaid) { staleSaid = true; v.toast("Plex svarer ikke · viser den gemte liste"); } });
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Plex onStale h post if stale "+(q-q0[0])); q0[0]=q; }
         L.en = Store.flag("en", false);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","L en Store flag en false  "+(q-q0[0])); q0[0]=q; }
         NightJob.schedule(this, false);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","NightJob schedule this false "+(q-q0[0])); q0[0]=q; }
         Stats.hook();
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Stats hook  "+(q-q0[0])); q0[0]=q; }
         Remote.appCtx = getApplicationContext();
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Remote appCtx getApplication "+(q-q0[0])); q0[0]=q; }
         Backup.migrate(this);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Backup migrate this  "+(q-q0[0])); q0[0]=q; }
         if (!Health.safe) h.postDelayed(dailyCheck, 20_000);
         for (int i = 0; i < data.length; i++) data[i] = new ArrayList<>();
         v = new RetroView(this, this);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","v new RetroView this this  "+(q-q0[0])); q0[0]=q; }
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","android widget FrameLayout r "+(q-q0[0])); q0[0]=q; }
         root.setBackgroundColor(0xFF000000);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","root setBackgroundColor 0xFF "+(q-q0[0])); q0[0]=q; }
         pvView = new android.view.TextureView(this);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","pvView new android view Text "+(q-q0[0])); q0[0]=q; }
         root.addView(pvView, new android.widget.FrameLayout.LayoutParams(1, 1));
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","root addView pvView new andr "+(q-q0[0])); q0[0]=q; }
         root.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","root addView v new android w "+(q-q0[0])); q0[0]=q; }
         final Ticker tick = Health.safe ? new Ticker(this, v) { @Override void poll() { } } : new Ticker(this, v);                          // 2.3: its own small layer above the menu
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","final Ticker tick Health saf "+(q-q0[0])); q0[0]=q; }
         root.addView(tick, new android.widget.FrameLayout.LayoutParams(-1, 40));
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","root addView tick new androi "+(q-q0[0])); q0[0]=q; }
         root.addOnLayoutChangeListener((vw, l, tp, r, bt, ol, ot, or, ob) -> {
             float kx = (r - l) / 1920f, ky = (bt - tp) / 1080f;
             android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(Math.round(1148 * kx), Math.round(428 * ky));
@@ -87,18 +109,29 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
             if (tick.getLayoutParams().height != th) tick.post(() -> tick.setLayoutParams(new android.widget.FrameLayout.LayoutParams(-1, th)));
             if (pvView.getWidth() != lp.width || pvView.getHeight() != lp.height) pvView.post(() -> pvView.setLayoutParams(lp));
         });
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","  "+(q-q0[0])); q0[0]=q; }
         setContentView(root);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","setContentView root  "+(q-q0[0])); q0[0]=q; }
         getWindow().setBackgroundDrawable(null);   // 2.2: RetroView paints every pixel; the black window background was one more full-screen fill per frame
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","getWindow setBackgroundDrawa "+(q-q0[0])); q0[0]=q; }
         v.requestFocus();
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","v requestFocus  "+(q-q0[0])); q0[0]=q; }
         Alerts.start();
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Alerts start  "+(q-q0[0])); q0[0]=q; }
         v.setVisible(Store.kid() ? KIDS : ADULT);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","v setVisible Store kid KIDS  "+(q-q0[0])); q0[0]=q; }
         v.setTheme(Store.theme());
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","v setTheme Store theme  "+(q-q0[0])); q0[0]=q; }
         v.setCinema(Store.flag("cinema", true));
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","v setCinema Store flag cinem "+(q-q0[0])); q0[0]=q; }
         load(T_NOW);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","load T_NOW  "+(q-q0[0])); q0[0]=q; }
         if (!Store.kid()) load(T_LIVE);
         int lt = Store.lastTab();                                       // reopen where the viewer left off
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","int lt Store lastTab  "+(q-q0[0])); q0[0]=q; }
         if (!Health.safe && !Store.kid() && lt > 0 && lt != T_SET && v.isVisible(lt)) { v.rowIdx[lt] = Store.lastRow(); v.setTab(lt); }
         Remote.start(this::remoteText);
+        { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","Remote start this remoteText "+(q-q0[0])); q0[0]=q; }
         if (Store.profiles().length() > 1) h.postDelayed(this::pickProfile, 950);
         else if (Health.safe) h.postDelayed(() -> v.openOverlay(info("RetroVision er startet i sikker tilstand", "SYSTEMSTATUS", "Appen lukkede ned to gange lige efter start. Ekstra ting er slået fra, og billedlageret er tømt. Dine favoritter, kassetter og indstillinger er urørte."), Arrays.asList("PRØV NORMALT IGEN", "SYSTEMSTATUS"), ""), 900);
         else if (b == null && Store.flag("auto_endless", false) && !Store.kid() && getIntent().getStringExtra("play") == null)
