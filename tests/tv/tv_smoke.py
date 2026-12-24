@@ -17,8 +17,23 @@ def focus():
 def shot(n):
     p = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
     open(f"{OUT}/{n}.png", "wb").write(p); return p
+def sheet():
+    """Small contact sheet in the log, so results can be read without downloading the artifact."""
+    try:
+        from PIL import Image
+        import base64, glob, io
+        fs = sorted(glob.glob(f"{OUT}/*.png")); W, H = 480, 270; im = Image.new("RGB", (W * 4, H * ((len(fs) + 3) // 4)))
+        for i, f in enumerate(fs):
+            try: im.paste(Image.open(f).convert("RGB").resize((W, H)), (i % 4 * W, i // 4 * H))
+            except Exception as e: print("SHEET skip", f, e)
+        b = io.BytesIO(); im.save(b, "JPEG", quality=62); d = base64.b64encode(b.getvalue()).decode()
+        print("SHEET files", " ".join(os.path.basename(f) for f in fs))
+        for i in range(0, len(d), 3000): print("SHEETDATA", d[i:i + 3000])
+    except ImportError: print("SHEET no Pillow")
 def pss():
     m = re.search(r"TOTAL PSS:\s+(\d+)", sh(f"dumpsys meminfo {PK}")); return int(m.group(1)) // 1024 if m else -1
+def wv():
+    ps = [x for x in sh('dumpsys meminfo').split('\n') if 'sandboxed_process' in x]; return ' | '.join(x.strip()[:90] for x in ps[:2])
 def start(): sh(f"am start -n {PK}/{ACT}"); time.sleep(5)
 def check(n, ok, info=""): res.append(bool(ok)); print("PASS" if ok else "FAIL", n, info, flush=True)
 def info(*a): print("INFO", *a, flush=True)
@@ -50,7 +65,7 @@ sh("svc wifi disable; svc data disable; cmd connectivity airplane-mode enable");
 keys([20, 22, 23, 20, 20, 23, 4, 22, 23], .6); time.sleep(3); shot("5_offline_keys"); n2, log = crashes()
 check("offline start and keys: no crash", pid() != "" and n2 == n, f"crashes={n2 - n}")
 sh("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable"); time.sleep(12); check("alive after the network is back", pid() != "" and focus().startswith(PK), focus()); shot("6_online_again")
-info("memory MB at the end", pss())
+info("memory MB at the end", pss(), "web renderer:", wv())
 _, log = crashes(); open(f"{OUT}/logcat.txt", "w").write(log)
 for l in [x for x in log.split("\n") if "FATAL" in x or "ANR in" in x or ("AndroidRuntime" in x and "at " in x)][:15]: info(l[:180])
-print(f"RESULT {sum(res)} PASS / {len(res) - sum(res)} FAIL"); sys.exit(0 if all(res) else 1)
+sheet(); print(f"RESULT {sum(res)} PASS / {len(res) - sum(res)} FAIL"); sys.exit(0 if all(res) else 1)

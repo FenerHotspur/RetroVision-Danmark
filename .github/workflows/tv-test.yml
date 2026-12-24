@@ -16,7 +16,7 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v6
         with: { gradle-version: "9.6.1" }
-      - run: gradle --no-daemon assembleDebug
+      - run: gradle --no-daemon assembleRelease
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -30,7 +30,7 @@ jobs:
           profile: tv_1080p
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: python3 tests/tv/tv_smoke.py app/build/outputs/apk/debug/app-debug.apk dk.sefblood.retrovision dk.sefblood.retrovision.MainActivity tv-results
+          script: pip install -q --break-system-packages pillow; python3 tests/tv/tv_smoke.py app/build/outputs/apk/release/app-release.apk dk.sefblood.retrovision dk.sefblood.retrovision.MainActivity tv-results
       - if: always()
         uses: actions/upload-artifact@v6
         with: { name: tv-results, path: "tv-results*", retention-days: 14 }
