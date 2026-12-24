@@ -1,7 +1,7 @@
 # Changelog — RetroVision Danmark
 
 ## Unreleased — new icon (2026-12-24)
-- New launcher icon, TV banner and web icons, drawn as vector and exported from the owner's icon set. The old files are in the tag `backup/icons-2026-12-24`.
+- New launcher icon, TV banner and web icons, drawn as vector and exported from the owner's icon set. The old files are in the history at commit `e8f9d62`.
 - No new APK yet: it has to be built and signed on the owner's laptop.
 - Not tested on a TV yet. The banner now shows the whole name; the old one was cut off at the right edge.
 
