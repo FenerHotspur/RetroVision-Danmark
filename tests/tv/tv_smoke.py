@@ -40,7 +40,8 @@ def info(*a): print("INFO", *a, flush=True)
 def crashes():
     l = adb("logcat", "-d", "-v", "brief"); return l.count("FATAL EXCEPTION") + l.count(f"ANR in {PK}") + l.count("Render process's crash"), l
 
-adb("uninstall", PK); for _ in range(3):                      # a cold emulator can hang on the first install
+adb("uninstall", PK)
+for _ in range(3):                      # a cold emulator can hang on the first install
     r = adb("install", "-r", APK, t=240)
     if "Success" in r: break
     info("install retry", r.strip()[-80:]); time.sleep(20)
