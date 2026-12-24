@@ -54,7 +54,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
 
     static final String Q_FILM = "collection:feature_films";
 
-    @Override protected void onCreate(Bundle b) { final long[] q0={android.os.SystemClock.uptimeMillis()}; android.util.Log.i("RVBOOT","proc->onCreate "+(q0[0]-android.os.Process.getStartUptimeMillis()));
+    @Override protected void onCreate(Bundle b) { final Thread mt=Thread.currentThread(); new Thread(() -> { java.util.HashMap<String,Integer> n=new java.util.HashMap<>(); for(int i=0;i<200;i++){ StackTraceElement[] st=mt.getStackTrace(); StringBuilder sb=new StringBuilder(); int k=0; for(StackTraceElement e:st){ if(k<3||e.getClassName().startsWith("dk.sefblood")){ sb.append(e.getClassName().replaceAll(".*\\.","")).append('.').append(e.getMethodName()).append(':').append(e.getLineNumber()).append(" < "); k++; } if(k>9) break; } n.merge(sb.toString(),1,Integer::sum); try{Thread.sleep(20);}catch(Exception x){} } n.entrySet().stream().sorted((a,b)->b.getValue()-a.getValue()).limit(9).forEach(e->android.util.Log.i("RVBOOT","STACK "+e.getValue()+" "+e.getKey())); }).start(); final long[] q0={android.os.SystemClock.uptimeMillis()}; android.util.Log.i("RVBOOT","proc->onCreate "+(q0[0]-android.os.Process.getStartUptimeMillis()));
         super.onCreate(b);
         { long q=android.os.SystemClock.uptimeMillis(); if(q-q0[0]>8) android.util.Log.i("RVBOOT","super onCreate b  "+(q-q0[0])); q0[0]=q; }
         Store.init(this);
