@@ -4,6 +4,8 @@
 - New launcher icon, TV banner and web icons, drawn as vector and exported from the owner's icon set. The old files are in the history at commit `e8f9d62`.
 - No new APK yet: it has to be built and signed on the owner's laptop.
 - Not tested on a TV yet. The banner now shows the whole name; the old one was cut off at the right edge.
+## Web 2.4.1 — 2026-12-23
+- Phones: the page was wider than the screen and cut off at both sides (size was read from `innerWidth`). Now it fits, also after turning the phone. The TV app is unchanged (2.4.0).
 
 ## 2.4.0 — 2026-12-23
 ### Tapes
