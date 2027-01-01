@@ -940,7 +940,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         save(false);
         ag.release();
         if (inf) { tcStop(); endSeg(); infPaused = true; token++; trans = false; segEnd = 0; hideYt(); drop(); return; }
-        if (prepared && !paused) { try { vv.pause(); } catch (Exception ignored) { } paused = true; autoPaused = true; pausedAt = System.currentTimeMillis(); }
+        if (prepared && !paused) { try { vv.pause(); } catch (Exception ignored) { } paused = true; autoPaused = true; pausedAt = System.currentTimeMillis(); sess(); }
     }
     boolean autoPaused;                    // a panel (settings, assistant) came in front: go on when it closes
 
@@ -1093,7 +1093,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (tape() && !vcr && !error && !Q.still()) anim |= drawTracking(c, w, now);
             String subT = prepared ? Subs.at(cues, vv.getCurrentPosition() - subShift) : null;
             if (subT != null) {
-                float sy = info ? 860 : 1000;
+                float sy = nextAt > 0 && nextReady() ? info ? 510 : 720 : info ? 860 : 1000;      // above the next-episode card
                 String[] ls = subT.split("\n");
                 for (int i = ls.length - 1; i >= 0; i--) {
                     int z = SUB_PX[subSize()];
