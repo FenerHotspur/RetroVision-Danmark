@@ -37,8 +37,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: |
+            python3 tests/tv/tv_play.py tv-results app/build/outputs/apk/release/app-release.apk
             python3 tests/tv/tv_smoke.py app/build/outputs/apk/release/app-release.apk dk.sefblood.retrovision dk.sefblood.retrovision.MainActivity tv-results
-            python3 tests/tv/tv_play.py tv-results
       - if: always()
         uses: actions/upload-artifact@v6
         with: 

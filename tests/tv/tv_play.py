@@ -11,8 +11,15 @@ def sh(c, t=60): return adb("shell", c, t=t)
 def key(*k, d=.25):
     for x in k: sh(f"input keyevent {x}"); time.sleep(d)
 def shot(n): open(f"{OUT}/play_{n}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
-def log(): return adb("logcat", "-d", "-v", "brief", "-s", "RVTV:I")
-def clear(): adb("logcat", "-b", "main", "-c")
+last = ""                                   # the app keeps its own log (http /log); the release build writes nothing to logcat
+def lines():
+    try: return urllib.request.urlopen("http://127.0.0.1:18765/log", timeout=10).read().decode("utf-8", "replace").strip().split("\n")
+    except Exception: return []
+def log():
+    l = lines(); k = max((i for i, x in enumerate(l) if x == last), default=-1); return "\n".join(l[k + 1:])
+def clear():
+    global last
+    l = lines(); last = l[-1] if l else ""
 def wait(rx, t=30):
     e = time.time() + t
     while time.time() < e:
@@ -30,14 +37,15 @@ def times(i): return [(a, int(b) // 1000) for a, b in re.findall(rf"/:/timeline\
 def pos():
     m = re.findall(r"state=(?:PlaybackState \{)?state=(\w+)(?:\(\d\))?, position=(\d+)", sh("dumpsys media_session")); return m[0] if m else ("none", "0")
 
+if len(sys.argv) > 2: print("INFO left install", adb("install", "-r", sys.argv[2], t=240).strip()[-40:])
 sh(f"am force-stop {PK}"); time.sleep(1)
 open("rv.xml", "w").write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map><string name=\"pbase\">http://10.0.2.2:32400</string><string name=\"ptok\">made-up</string><string name=\"pname\">Test</string></map>\n")
 adb("push", "rv.xml", "/data/local/tmp/rv.xml"); sh("chmod 644 /data/local/tmp/rv.xml")
 print("INFO left settings:", sh(f"run-as {PK} sh -c 'mkdir -p shared_prefs; cp /data/local/tmp/rv.xml shared_prefs/rv.xml; grep -c pbase shared_prefs/rv.xml'").strip())
 adb("logcat", "-c"); sh(f"am start -n {PK}/.MainActivity"); time.sleep(12); shot("0_home")
-ports = re.findall(r":(22[34][0-9A-F]) ", sh("cat /proc/net/tcp6 /proc/net/tcp")); adb("forward", "tcp:18765", f"tcp:{int(ports[0], 16) if ports else 8765}")
+adb("forward", "tcp:18765", "tcp:8765")
 check("home shows the Plex server", "PLEX" in log(), log()[-300:])
-if not res[-1]: print("PLAY RESULT not run: the made-up server was never asked"); sys.exit(1)
+if not res[-1]: print("LOG", "\n".join(lines()), "\nREQ", open("requests.log").read()[-600:], "\n", sh("cat /proc/net/tcp6 | head -8")); shot("x"); print("PLAY RESULT not run: the made-up server was never asked"); sys.exit(1)
 
 check("episode plays from its saved place", play(101, 120) and wait(r"fortsætter fra 120 s", 5), (wait(r"picture ok.*", 1) or ["-"])[0]); time.sleep(4); shot("1_episode")
 check("the system sees what is playing (Assistant, TV remote)", pos()[0] in ("3", "PLAYING"), pos())
