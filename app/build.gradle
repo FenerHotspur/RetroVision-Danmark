@@ -27,6 +27,7 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            if (project.hasProperty('rvTest')) debuggable true     // CI playback test only: lets the test write the made-up server's address
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             signingConfig project.findProperty('rvStore') ? signingConfigs.owner : signingConfigs.debug

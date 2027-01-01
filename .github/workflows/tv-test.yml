@@ -16,7 +16,7 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v6
         with: { gradle-version: "9.6.1" }
-      - run: gradle --no-daemon assembleRelease
+      - run: gradle --no-daemon assembleRelease -PrvTest
       - name: A test film (six minutes, Danish and English sound) and a made-up Plex server
         run: |
           sudo apt-get install -y -q ffmpeg >/dev/null; pip install -q --break-system-packages pillow

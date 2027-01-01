@@ -21,20 +21,23 @@ def wait(rx, t=30):
         time.sleep(1)
     return []
 def check(n, ok, i=""): res.append(bool(ok)); print("PASS" if ok else "FAIL", n, i, flush=True)
-def say(m, s): return urllib.request.urlopen(f"http://127.0.0.1:18765/t?m={m}&s={s}", timeout=10).read()
+def say(m, s):
+    for _ in range(3):
+        try: return urllib.request.urlopen(f"http://127.0.0.1:18765/t?m={m}&s={s}", timeout=10).read()
+        except Exception as e: print("INFO left no answer from the app:", e); time.sleep(5)
 def play(i, at=0, tape=""): clear(); say("plexplay", f"{i}:{at}{tape}"); return wait(r"picture ok")
 def times(i): return [(a, int(b) // 1000) for a, b in re.findall(rf"/:/timeline\?ratingKey={i}&.*?state=(\w+)&time=(\d+)", open("requests.log").read())]
 def pos():
     m = re.findall(r"state=(?:PlaybackState \{)?state=(\w+)(?:\(\d\))?, position=(\d+)", sh("dumpsys media_session")); return m[0] if m else ("none", "0")
 
-adb("root"); time.sleep(4); adb("wait-for-device"); sh(f"am force-stop {PK}")
-uid = re.search(r"userId=(\d+)|appId=(\d+)", sh(f"dumpsys package {PK}")); uid = uid and (uid[1] or uid[2])
-d = f"/data/data/{PK}/shared_prefs"
+sh(f"am force-stop {PK}"); time.sleep(1)
 open("rv.xml", "w").write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map><string name=\"pbase\">http://10.0.2.2:32400</string><string name=\"ptok\">made-up</string><string name=\"pname\">Test</string></map>\n")
-sh(f"mkdir -p {d}"); adb("push", "rv.xml", f"{d}/rv.xml"); sh(f"chown -R {uid}:{uid} {d}; chmod 660 {d}/rv.xml; restorecon -R {d}")
+adb("push", "rv.xml", "/data/local/tmp/rv.xml"); sh("chmod 644 /data/local/tmp/rv.xml")
+print("INFO left settings:", sh(f"run-as {PK} sh -c 'mkdir -p shared_prefs; cp /data/local/tmp/rv.xml shared_prefs/rv.xml; grep -c pbase shared_prefs/rv.xml'").strip())
 adb("logcat", "-c"); sh(f"am start -n {PK}/.MainActivity"); time.sleep(12); shot("0_home")
 ports = re.findall(r":(22[34][0-9A-F]) ", sh("cat /proc/net/tcp6 /proc/net/tcp")); adb("forward", "tcp:18765", f"tcp:{int(ports[0], 16) if ports else 8765}")
-check("home shows the Plex server", "PLEX" in log())
+check("home shows the Plex server", "PLEX" in log(), log()[-300:])
+if not res[-1]: print("PLAY RESULT not run: the made-up server was never asked"); sys.exit(1)
 
 check("episode plays from its saved place", play(101, 120) and wait(r"fortsætter fra 120 s", 5), (wait(r"picture ok.*", 1) or ["-"])[0]); time.sleep(4); shot("1_episode")
 check("the system sees what is playing (Assistant, TV remote)", pos()[0] in ("3", "PLAYING"), pos())
