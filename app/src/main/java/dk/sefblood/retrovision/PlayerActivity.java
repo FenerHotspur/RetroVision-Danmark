@@ -927,6 +927,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         super.onResume();
         Remote.setTop(this);
         if (offAir) Sfx.toneOn();
+        if (autoPaused && !away && prepared && paused && !inf) { ag.acquire("panel lukket"); togglePause(); Remote.log("fortsætter efter panel"); }
+        autoPaused = false;
         if (inf && infPaused) { infPaused = false; nextInf(); }
     }
 
@@ -938,8 +940,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         save(false);
         ag.release();
         if (inf) { tcStop(); endSeg(); infPaused = true; token++; trans = false; segEnd = 0; hideYt(); drop(); return; }
-        if (prepared && !paused) { try { vv.pause(); } catch (Exception ignored) { } paused = true; }
+        if (prepared && !paused) { try { vv.pause(); } catch (Exception ignored) { } paused = true; autoPaused = true; pausedAt = System.currentTimeMillis(); }
     }
+    boolean autoPaused;                    // a panel (settings, assistant) came in front: go on when it closes
 
     /** Stops and forgets the source. VideoView keeps the old address otherwise and opens it by itself when the window comes back. */
     void drop() { try { vv.stopPlayback(); vv.setVideoURI(null); } catch (Exception ignored) { } prepared = false; }
@@ -950,7 +953,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         h.removeCallbacks(tick); h.removeCallbacks(land); scrubTo = -1;
         if (ses != null) ses.off();
         if (isFinishing() || inf) return;
-        away = true; tcStop(); drop();
+        away = true; autoPaused = false; tcStop(); drop();
         Remote.log("afspiller i baggrunden · " + (vod() ? "plads gemt ved " + lastPos / 1000 + " s" : "kanal slippes"));
     }
     boolean wasPaused;
@@ -1135,8 +1138,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                         : rv && slot != null ? cur.title + "  ·  " + hmF.format(new java.util.Date(slot.start)) + "–" + hmF.format(new java.util.Date(slot.end)) : cur.sub;
                 if (live) { Epg.Prog pn = Epg.now(cur, System.currentTimeMillis()); if (pn != null) sub = "NU " + hmF.format(new java.util.Date(pn.start)) + "–" + hmF.format(new java.util.Date(pn.end)) + " · " + pn.title; }
                 boolean film = vod();
-                text(c, fit(title, serif, 56, film ? w - 160 : w - 620), 80, 930, serif, 56, 0xFFF3E6C8, Paint.Align.LEFT);
-                text(c, fit(sub, cond, 28, w - 900), 82, 975, cond, 28, 0xFFB9BFC9, Paint.Align.LEFT);
+                if (scrubTo < 0) text(c, fit(title, serif, 56, film ? w - 160 : w - 620), 80, 930, serif, 56, 0xFFF3E6C8, Paint.Align.LEFT);
+                if (scrubTo < 0) text(c, fit(sub, cond, 28, w - 900), 82, 975, cond, 28, 0xFFB9BFC9, Paint.Align.LEFT);
                 if ((rv || pxOn()) && slot != null) {
                     long tn = System.currentTimeMillis();
                     rf.set(80, 1010, w - 80, 1020); p.setColor(0x55FFFFFF); c.drawRoundRect(rf, 5, 5, p);
@@ -1266,7 +1269,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             text(c, "VHS · PAL", w - 120, 980, m, 56, 0xFFFFFFFF, Paint.Align.RIGHT);
             rf.set(w / 2 - 430, 430, w / 2 + 430, 640); p.setColor(0xFFF1EAD6); c.drawRoundRect(rf, 10, 10, p);
             p.setColor(0xFFE5483B); c.drawRect(w / 2 - 430, 452, w / 2 + 430, 462, p); p.setColor(0xFFE8B04A); c.drawRect(w / 2 - 430, 466, w / 2 + 430, 472, p);
-            text(c, fit(cur.title, Typeface.create("casual", Typeface.BOLD), 54, 800), w / 2, 556, Typeface.create("casual", Typeface.BOLD), 54, 0xFF1B2240, Paint.Align.CENTER);
+            Typeface hand = Typeface.create("casual", Typeface.BOLD); float z = 54;
+            tp.setTypeface(hand); tp.setTextSize(z); while (z > 32 && tp.measureText(cur.title) > 800) { z -= 4; tp.setTextSize(z); }
+            text(c, fit(cur.title, hand, z, 800), w / 2, 556, hand, z, 0xFF1B2240, Paint.Align.CENTER);
             text(c, fit(cur.sub, cond, 28, 800), w / 2, 608, cond, 28, 0xFF5A5F73, Paint.Align.CENTER);
             if (!Q.still()) bands(c, w, now, 2, 60);
         }

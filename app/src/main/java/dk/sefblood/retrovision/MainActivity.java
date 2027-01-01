@@ -220,6 +220,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
 
     @Override protected void onResume() {
         super.onResume(); front = true;
+        v.lastInput = android.os.SystemClock.uptimeMillis(); v.saver = false;      // 2.5: after a film the menu greeted you with the screen saver
         Remote.setTop(this); Q.readCalm(this);
         checkKidLock();
         Net.IO.execute(() -> { try { List<Item> rv = rvChannels(); List<Item> res = Store.resumeList(); TvHome.update(this, rv, res); } catch (Exception ignored) { } });

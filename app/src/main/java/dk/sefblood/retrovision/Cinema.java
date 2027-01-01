@@ -429,11 +429,11 @@ final class Cinema {
         while (size > 64 && v.tp.measureText(it.title) > 1700) { size -= 6; v.tp.setTextSize(size); }
         List<String> tl = v.wrap(it.title, 880, 2);
         if (tl.size() > 1) { size = Math.min(size, 86); v.tp.setTextSize(size); tl = v.wrap(it.title, 880, 2); }
-        float ty = 470 - (tl.size() - 1) * size * 0.95f;
+        float ty = 452 - (tl.size() - 1) * size * 0.95f;
         for (String s : tl) { shadowText(c, s, x, ty, bold, size, A); ty += size * 0.95f; }
 
         // meta line: source badge · kind · genre · year, rating
-        float my = 530;
+        float my = 512;      // 2.5: a little higher, the description touched the buttons
         String badge = "yt".equals(it.kind) || "ytc".equals(it.kind) || "ytch".equals(it.kind) ? "▶" : "plex".equals(it.kind) || "pxch".equals(it.kind) ? "P" : "RV";
         bp.setColor((A * 0xCC / 255) << 24 | 0x111316); c.drawCircle(x + 22, my - 10, 22, bp);
         v.text(c, badge, x + 22, my - 1, bold, badge.length() > 1 ? 17 : 22, (A << 24) | 0xFFFFFF, Paint.Align.CENTER);
@@ -455,8 +455,8 @@ final class Cinema {
         // 2.1: no description → nothing (the sub line is already in the meta line above; it used to repeat as "· 125 min")
         String d = RetroView.tidy("action".equals(it.kind) ? it.sub : it.desc);
         v.tp.setTypeface(med); v.tp.setTextSize(31);
-        float dy = 586;
-        for (String s : v.wrap(d.replace('\n', ' '), 860, 2)) { v.text(c, s, x, dy, med, 31, (A * 0xE6 / 255) << 24 | 0xFFFFFF, Paint.Align.LEFT); dy += 42; }
+        float dy = 566;
+        for (String s : v.wrap(d.replace('\n', ' '), 860, 2)) { v.text(c, s, x, dy, med, 31, (A * 0xE6 / 255) << 24 | 0xFFFFFF, Paint.Align.LEFT); dy += 40; }
 
         // buttons (1.18): Play · More info · Watchlist · Next. Focused = white, the rest dark glass, like the big boxes.
         boolean on = heroFocus && !v.inTabs;
