@@ -13,6 +13,8 @@ import java.util.concurrent.Executors;
 
 public final class Net {
     public static final ExecutorService IO = Executors.newFixedThreadPool(4);
+    /** 2.5: the player's own threads. Before, pressing play waited in line behind up to four slow shelves (24 s each when a source was away). */
+    public static final ExecutorService PLAY = Executors.newFixedThreadPool(3);
     public static final String UA = "Mozilla/5.0 (Linux; Android TV) RetroVisionDanmark/1.0";
 
     public static String enc(String s) {
@@ -56,6 +58,9 @@ public final class Net {
         HttpURLConnection c = open(url, h, method, timeout);
         try { return new String(read(c.getInputStream(), 8_000_000), "UTF-8"); } finally { c.disconnect(); }
     }
+
+    /** 2.5: subtitle files are often saved as Windows-1252; read as UTF-8 their æ, ø and å became question marks. */
+    public static String subtitle(String url) throws IOException { return Subs.decode(bytes(url, 8_000_000)); }
 
     public static InputStream stream(String url) throws IOException { return open(url, null, "GET", 15000).getInputStream(); }
 

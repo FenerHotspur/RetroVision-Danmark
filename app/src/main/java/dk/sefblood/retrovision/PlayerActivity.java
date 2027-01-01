@@ -78,19 +78,133 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     String digitBuf = "";
     long digitAt, lastTick, acc;
 
-    static long startedAt;
+    static long startedAt, handId; static List<Item> handList;
     public static void start(Activity a, List<Item> l, int idx) {
         long now = SystemClock.uptimeMillis();
         if (now - startedAt < 700) return;                                  // 2.4: a double press opened two players on top of each other
         startedAt = now;
+        // 2.5: a playlist with thousands of channels did not fit in an intent (Android stops at about 1 MB and the app crashed).
+        // The whole list is handed over in memory; the intent carries the nearest 60, in case Android restarts the player alone.
+        handList = new ArrayList<>(l); handId = now;
+        int[] w = Play.window(l.size(), idx, 60);
         JSONArray arr = new JSONArray();
-        for (Item x : l) arr.put(x.toJson());
+        for (Item x : l.subList(w[0], w[1])) arr.put(x.toJson());
         Intent i = new Intent(a, PlayerActivity.class);
         i.putExtra("items", arr.toString());
-        i.putExtra("index", idx);
+        i.putExtra("index", idx - w[0]);
+        i.putExtra("hand", now); i.putExtra("at", idx);
         a.startActivity(i);
     }
     final Handler h = new Handler(Looper.getMainLooper());
+
+    // ------------------------------------------------------------------ 2.5: films and episodes keep their place
+    /** Last known place in a film, twice a second. Everything that opens the source again (dropped line, HOME and back, other format) starts here. */
+    long lastPos, lastDur, dropAt = -1, goodAt;
+    boolean played, away, keepPaused;      // played: a picture has been on screen; away: HOME was pressed, the decoder is given back
+    int vodTry;
+    String curUrl = "";
+    Session ses;
+    Plex.Extra xtra;
+    /** Timeline: where it will land (-1 = not moving). The film is only asked to jump once, when the viewer lets go. */
+    long scrubTo = -1; int scrubDir; long scrubSeen;
+    long nextAt; boolean nextOff;          // the next-episode card
+    static final long NEXT_MS = 12_000;
+    long lastKey = SystemClock.uptimeMillis();
+    String subNow = "";
+    final List<Integer> auIdx = new ArrayList<>(); final List<String> auName = new ArrayList<>(), auLang = new ArrayList<>(); int auSel = -1;
+
+    boolean vod() { return cur != null && !live && !rv && !px && !inf; }
+    boolean autoNext() { return Store.flag("autonext", true); }
+    boolean nextReady() { return vod() && xtra != null && xtra.next != null && autoNext() && !nextOff; }
+    boolean introNow() { return vod() && prepared && xtra != null && scrubTo < 0 && Play.inIntro(lastPos, xtra.introA, xtra.introB); }
+    /** Three hours without a key: nobody may be watching, so the card waits for OK instead of starting more by itself. */
+    boolean asleep() { return SystemClock.uptimeMillis() - lastKey > 3 * 3_600_000L; }
+
+    void sess() {
+        if (ses == null || cur == null) return;
+        boolean slotted = (rv || px) && slot != null;
+        ses.state(slotted ? slot.it.title : inf && seg != null ? seg.it.title : cur.title, slotted || inf ? cur.title : cur.sub, vod() ? lastPos : -1, lastDur, prepared && !paused, !prepared && !osd.error, vod() && lastDur > 0);
+    }
+
+    /** A film that stops in the middle (server busy, Wi-Fi gone for a moment): open it again at the same place, three times, before giving up. */
+    boolean vodDrop(String why) {
+        if (!vod() || !played || vodTry >= 3) return false;
+        vodTry++;
+        final int n = vodTry; final long tk = token, wait = Play.wait(n);
+        Remote.log("film: " + why + " · åbner igen ved " + lastPos / 1000 + " s · forsøg " + n + "/3 om " + wait / 1000 + " s");
+        prepared = false; loadStarted = 0; bufAt = 0; startAt = lastPos;
+        try { vv.stopPlayback(); } catch (Exception ignored) { }
+        osd.flash("Forbindelsen røg · fortsætter om lidt (" + n + "/3)");
+        osd.buffering = true; osd.invalidate(); sess();
+        if (n == 2 && "plex".equals(cur.kind)) Net.PLAY.execute(Plex::relocate);
+        h.postDelayed(() -> { if (tk == token && !away && !isFinishing()) open(curUrl.contains("/library/parts/") ? Plex.playUrl(cur) : curUrl); }, wait);
+        return true;
+    }
+
+    void scrub(int dir, int rep) {
+        long dur = vv.getDuration();
+        if (live || rv || !prepared || dur <= 0) { osd.show(); return; }
+        if (scrubTo < 0) scrubTo = vv.getCurrentPosition();
+        scrubDir = dir; scrubTo = Play.scrub(scrubTo, dur, dir, rep); scrubSeen = SystemClock.uptimeMillis();
+        h.removeCallbacks(land); h.postDelayed(land, 1200);
+        osd.show();
+    }
+    final Runnable land = this::landNow;
+    void landNow() {
+        h.removeCallbacks(land);
+        if (scrubTo < 0) return;
+        long to = scrubTo; scrubTo = -1;
+        if (!prepared) return;
+        Remote.log("spol til " + to / 1000 + " s");
+        vv.seekTo((int) to); lastPos = to; watchP0 = -1;
+        nextAt = 0; nextOff = false;
+        osd.show(); sess();
+    }
+
+    /** Next episode: this one is done (also for Plex), the next one starts from its own place. */
+    void playNext(boolean saved) {
+        Item n = xtra == null ? null : xtra.next;
+        if (n == null) { finish(); return; }
+        if (!saved) save(true);
+        flush();
+        Remote.log("næste afsnit: " + n.title + " · " + n.sub);
+        n.vhs = false;
+        list.clear(); list.add(n); idx = 0;
+        start();
+    }
+
+    void audioTracks(MediaPlayer mp) {
+        auIdx.clear(); auName.clear(); auLang.clear(); auSel = -1;
+        try {
+            MediaPlayer.TrackInfo[] ti = mp.getTrackInfo();
+            for (int i = 0; i < ti.length; i++) if (ti[i].getTrackType() == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) {
+                String l = ti[i].getLanguage(); auIdx.add(i); auLang.add(l == null ? "und" : l);
+                String nm = l == null || l.isEmpty() || "und".equals(l) ? "" : new Locale(l).getDisplayLanguage(new Locale("da"));
+                auName.add(nm.isEmpty() ? "Spor " + auIdx.size() : nm.substring(0, 1).toUpperCase(Locale.ROOT) + nm.substring(1));
+            }
+            if (auIdx.size() < 2) return;
+            auSel = Math.max(0, auIdx.indexOf(mp.getSelectedTrack(MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO)));
+            int want = auLang.indexOf(Store.s("audlang", ""));
+            if (want >= 0 && want != auSel) pickAudio(want, false);
+        } catch (Exception ignored) { }
+    }
+    void pickAudio(int i, boolean byHand) {
+        try { mpRef.selectTrack(auIdx.get(i)); auSel = i; Remote.log("lyd: spor " + (i + 1) + "/" + auIdx.size() + " " + auLang.get(i)); if (byHand && !"und".equals(auLang.get(i))) Store.put("audlang", auLang.get(i)); }
+        catch (Exception e) { if (byHand) osd.flash("Lydsporet kan ikke skiftes her"); }
+    }
+
+    /** Rows in the player's menu; only what this programme has. 0 picture · 1 subtitles · 2 their size · 3 their timing · 4 sound · 5 next episode · 6 sleep timer */
+    List<Integer> menuRows() {
+        List<Integer> l = new ArrayList<>(java.util.Arrays.asList(0, 1));
+        if (subSel >= 0) { l.add(2); l.add(3); }
+        if (auIdx.size() > 1) l.add(4);
+        if (vod() && "episode".equals(cur.plexType)) l.add(5);
+        l.add(6);
+        return l;
+    }
+    long subShift;
+    static final int[] SUB_PX = {36, 44, 56, 70}; static final String[] SUB_N = {"Lille", "Normal", "Stor", "Ekstra stor"};
+    static int subSize() { return Math.max(0, Math.min(3, Store.i("subsz", 1))); }
 
     @Override protected void onCreate(Bundle b) {
         Stats.hook();
@@ -107,8 +221,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             Plex.dolbyVisionOk = dv;
         } catch (Exception ignored) { }
         try {
-            JSONArray a = new JSONArray(getIntent().getStringExtra("items"));
-            for (int i = 0; i < a.length(); i++) list.add(Item.fromJson(a.getJSONObject(i)));
+            if (b == null && handList != null && handId == getIntent().getLongExtra("hand", -1)) { for (Item x : handList) list.add(x); getIntent().putExtra("index", getIntent().getIntExtra("at", 0)); }
+            else { JSONArray a = new JSONArray(getIntent().getStringExtra("items")); for (int i = 0; i < a.length(); i++) list.add(Item.fromJson(a.getJSONObject(i))); }
+            handList = null;
         } catch (Exception e) { finish(); return; }
         if (list.isEmpty()) { finish(); return; }
         idx = Math.max(0, Math.min(list.size() - 1, getIntent().getIntExtra("index", 0)));
@@ -120,6 +235,12 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         if (android.os.Build.VERSION.SDK_INT >= 26) vv.setAudioFocusRequest(android.media.AudioManager.AUDIOFOCUS_NONE);
         root.addView(vv, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         osd = new Osd(this);
+        ses = new Session(this, new Session.Player() {
+            @Override public void play(boolean on) { if (prepared && paused == on && !(inf && seg != null && seg.yt)) togglePause(); }
+            @Override public void to(long ms) { if (ms < 0) scrub(ms == -1 ? -1 : 1, 0); else if (prepared && vod()) { scrubTo = ms; landNow(); } }
+            @Override public void step(int d) { if (vod()) { if (d > 0 && xtra != null && xtra.next != null) playNext(false); } else zap(d); }
+            @Override public void close() { finish(); }
+        });
         root.addView(osd, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         vv.setOnPreparedListener(mp -> {
@@ -129,7 +250,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             Remote.log("prepared video=" + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " dur=" + mp.getDuration() / 1000 + "s · " + (SystemClock.uptimeMillis() - loadStarted) + " ms · lydspor " + na + (am.isEmpty() ? "" : " " + am));
             if (na == 0 && !inf && !tcOpen && !live) Remote.log("lyd: INGEN lydspor i kilden");   // HLS (Plex transcode, live) lists its tracks late: 0 there means nothing
             prepared = true;
-            osd.loading = false; osd.buffering = false;
+            osd.loading = false; osd.buffering = false; osd.readyAt = SystemClock.uptimeMillis();
+            audioTracks(mp);
             if (adMode) { vv.start(); paused = false; osd.invalidate(); return; }
             if (inf) {
                 if (seg == null || seg.yt) return;
@@ -151,10 +273,12 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 int dur = vv.getDuration();
                 if (dur > 0 && off > dur - 5000) { interlude(); return; }
                 if (off > 3000) vv.seekTo((int) off);
-            } else if (startAt > 0) { vv.seekTo((int) startAt); osd.flash("Fortsætter fra " + RetroView.time(startAt)); }
-            vv.start();
-            paused = false;
-            osd.show();
+            } else if (startAt > 0) { vv.seekTo((int) startAt); lastPos = startAt; osd.flash("Fortsætter fra " + RetroView.time(startAt)); Remote.log("fortsætter fra " + startAt / 1000 + " s"); }
+            lastDur = vod() ? Math.max(0, vv.getDuration()) : 0;
+            if (keepPaused && vod()) { keepPaused = false; paused = true; pausedAt = System.currentTimeMillis(); }
+            else { vv.start(); paused = false; }
+            if (vod() && "plex".equals(cur.kind)) tell("playing", startAt);
+            osd.show(); sess();
         });
         vv.setOnErrorListener((mp, what, extra) -> {
             if (adMode) { adMode = false; try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; osd.invalidate(); return true; }
@@ -162,7 +286,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 if (seg != null && "plex".equals(seg.src) && !triedTranscode) { triedTranscode = true; tcAt = 0; open(Plex.transcodeUrl(seg.it, true)); return true; }
                 if (seg != null && "plex".equals(seg.src)) {                 // rest it only if the server itself is fine (an outage is not the title's fault)
                     final Item bad = seg.it;
-                    Net.IO.execute(() -> { try { if (!Plex.sections().isEmpty()) Brain.markFailed(bad, "kan ikke afspilles", false); } catch (Exception e) { Brain.log("Plex svarer ikke · intet sat på pause"); } });
+                    Net.PLAY.execute(() -> { try { if (!Plex.sections().isEmpty()) Brain.markFailed(bad, "kan ikke afspilles", false); } catch (Exception e) { Brain.log("Plex svarer ikke · intet sat på pause"); } });
                 }
                 skipSeg();
                 return true;
@@ -173,13 +297,14 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 open(Plex.transcodeUrl(slot.it, true));
                 return true;
             }
-            if ("plex".equals(cur.kind) && !triedTranscode) { triedTranscode = true; osd.flash("Skifter til Plex-omkodning…"); open(Plex.transcodeUrl(cur, true)); return true; }
+            if (vodDrop("fejl " + what + "/" + extra)) return true;            // it was playing: the line, not the format
+            if ("plex".equals(cur.kind) && !triedTranscode) { triedTranscode = true; startAt = Math.max(startAt, lastPos); osd.flash("Skifter til Plex-omkodning…"); open(Plex.transcodeUrl(cur, true)); return true; }
             if (live && reconnect("fejl " + what + "/" + extra)) return true;
             fail("Kilden kunne ikke afspilles (" + what + "/" + extra + ")");
             return true;
         });
         vv.setOnInfoListener((mp, what, extra) -> {
-            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { Health.ok(live ? Health.LIVE : Health.PLAY); vidOk = true; Remote.log("picture ok " + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " · " + (SystemClock.uptimeMillis() - loadStarted) + " ms"); if (liveRetry > 0) Remote.log("live genforbundet efter " + liveRetry + " forsøg"); liveRetry = 0; }
+            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { Health.ok(live ? Health.LIVE : Health.PLAY); vidOk = true; played = true; Remote.log("picture ok " + mp.getVideoWidth() + "x" + mp.getVideoHeight() + " · " + (SystemClock.uptimeMillis() - loadStarted) + " ms"); if (liveRetry > 0) Remote.log("live genforbundet efter " + liveRetry + " forsøg"); liveRetry = 0; }
             if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) { osd.buffering = true; bufAt = SystemClock.uptimeMillis(); }
             else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END || what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { osd.buffering = false; bufAt = 0; }
             osd.invalidate();
@@ -191,19 +316,25 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (rv) { interlude(); return; }
             if (px) { osd.zap(); Sfx.noise(260); tunePx(); return; }
             if (live) { if (!reconnect("strømmen stoppede")) fail("Udsendelsen stoppede"); return; }
+            if (Play.early(lastPos, lastDur) && Math.abs(lastPos - dropAt) > 5_000) { dropAt = lastPos; if (vodDrop("sluttede for tidligt")) return; }
             save(true);
-            finish();
+            if (nextReady() && !asleep()) playNext(true); else finish();
         });
         start();
-        loop();
     }
 
     void loop() {
-        h.postDelayed(() -> {
+        h.removeCallbacks(tick); h.postDelayed(tick, cues != null ? 250 : 500);
+    }
+    final Runnable tick = this::beat;
+    void beat() {
+        {
             if (inf && !infPaused && !trans && !prepared && !osd.error && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > (seg != null && "live".equals(seg.src) ? 9_000 : tcOpen ? 40_000 : 20_000)) { Remote.log("start tog for lang tid" + (tcOpen ? " (omkodning)" : "") + " · springer over"); loadStarted = 0; skipSeg(); }
-            else if (!inf && !prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) { if (!reconnect("tidsudløb")) fail("Ingen forbindelse til kilden (tidsudløb)"); }
+            else if (!inf && !prepared && !osd.error && !offAir && !interlude && loadStarted > 0 && SystemClock.uptimeMillis() - loadStarted > 25_000) { if (!reconnect("tidsudløb") && !vodDrop("tidsudløb")) fail("Ingen forbindelse til kilden (tidsudløb)"); }
             if (inf && prepared && !trans && !hold && !paused && segEnd > 0 && System.currentTimeMillis() >= segEnd) transition();
             if (live && prepared && !paused && bufAt > 0 && SystemClock.uptimeMillis() - bufAt > 15_000) { bufAt = 0; reconnect("buffer hang i 15 s"); }
+            if (vod() && prepared && !paused && bufAt > 0 && SystemClock.uptimeMillis() - bufAt > (tcOpen ? 60_000 : 30_000)) { bufAt = 0; vodDrop("buffer hang"); }
+            if (vod() && prepared) follow();
             if (watch && prepared && !vidOk && !paused) {
                 int pos = vv.getCurrentPosition();
                 long tnow = SystemClock.uptimeMillis();
@@ -223,9 +354,26 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 try { vv.stopPlayback(); } catch (Exception ignored) { }
             }
             if (!digitBuf.isEmpty() && t - digitAt > 1500) commitDigits();
-            osd.invalidate();
+            // Android's screen saver may take over when nothing is playing; before, a paused film or an error screen kept the TV lit for ever
+            boolean lit = !osd.error && !offAir && !(paused && System.currentTimeMillis() - pausedAt > 5 * 60_000L);
+            if (lit != isLit) { isLit = lit; if (lit) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
+            // 2.5: nothing on the overlay changes while a film just plays, so it isn't drawn (it was, twice a second, all film long)
+            String st = prepared && cues != null ? Subs.at(cues, vv.getCurrentPosition() - subShift) : null;
+            if (!vod() || !prepared || osd.busy() || !java.util.Objects.equals(st, subNow)) { subNow = st; osd.invalidate(); }
             loop();
-        }, cues != null ? 250 : 500);
+        }
+    }
+    boolean isLit = true;
+
+    /** Twice a second while a film plays: remember the place, show the next-episode card and the skip button at the right time. */
+    void follow() {
+        int pos = vv.getCurrentPosition();
+        if (pos > 0 && scrubTo < 0) { if (Math.abs(pos - lastPos) < 5_000 && vodTry > 0) { if (goodAt == 0) goodAt = SystemClock.uptimeMillis(); if (SystemClock.uptimeMillis() - goodAt > 60_000) { vodTry = 0; goodAt = 0; } } lastPos = pos; }
+        boolean in = introNow();
+        if (in != osd.intro) { osd.intro = in; osd.invalidate(); }
+        if (nextReady() && !paused && nextAt == 0 && Play.nextCard(lastPos, lastDur, xtra.credits)) { nextAt = SystemClock.uptimeMillis(); Remote.log("næste afsnit-kort vist ved " + lastPos / 1000 + " s"); osd.invalidate(); }
+        if (nextAt > 0 && paused) nextAt += 500;                            // the countdown waits while the film does
+        if (nextAt > 0 && nextReady() && !asleep() && SystemClock.uptimeMillis() - nextAt > NEXT_MS) playNext(false);
     }
 
     void start() {
@@ -239,6 +387,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         hold = inf && Store.flag("inf_hold", false);           // "bliv her" is remembered until switched back
         if (!inf && wasInf) hideYt();
         trans = false; segEnd = 0; nextSeg = null; fails = 0; liveRetry = 0; bufAt = 0;
+        vodTry = 0; played = false; lastPos = 0; lastDur = 0; dropAt = -1; goodAt = 0; keepPaused = false; scrubTo = -1; xtra = null; nextAt = 0; nextOff = false; subShift = 0; osd.intro = false;
+        h.removeCallbacks(land);
         prepared = false; triedTranscode = false; paused = false; offAir = false; interlude = false; slot = null;
         Sfx.toneOff();
         subSrc.clear(); subSel = -1; cues = null;
@@ -255,7 +405,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         if (startAt == 0 && "plex".equals(cur.kind) && Store.resumeOn()) startAt = cur.offset;
         final long tk = token;
         if ("arch".equals(cur.kind)) {
-            Net.IO.execute(() -> {
+            Net.PLAY.execute(() -> {
                 try {
                     Archive.Res r = Archive.resolve(cur.id);
                     h.post(() -> { if (tk != token) return; subSrc.addAll(r.subs); autoSub(); open(r.url); });
@@ -267,15 +417,19 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (Plex.needsVideoTranscode(cur)) { triedTranscode = true; open(Plex.transcodeUrl(cur, true)); }
             else if (Plex.needsAudioTranscode(cur)) { triedTranscode = true; Remote.log("lyd: Plex-lyd " + cur.ac + " omkodes til AAC"); open(Plex.audioTranscodeUrl(cur)); }
             else open(Plex.playUrl(cur));
-            Net.IO.execute(() -> {
-                try { List<String[]> l = Plex.subtitles(cur.id); h.post(() -> { if (tk == token) { subSrc.addAll(l); autoSub(); } }); } catch (Exception ignored) { }
+            final Item me = cur;
+            Net.PLAY.execute(() -> {
+                try { Plex.Extra x = Plex.extra(me); h.post(() -> { if (tk == token) { xtra = x; Remote.log("plex: intro " + x.introA / 1000 + "–" + x.introB / 1000 + " s · rulletekster " + x.credits / 1000 + " s · næste " + (x.next == null ? "–" : x.next.sub)); } }); } catch (Exception e) { Remote.log("plex: ingen ekstra oplysninger · " + e.getMessage()); }
+            });
+            Net.PLAY.execute(() -> {
+                try { List<String[]> l = Plex.subtitles(me.id); h.post(() -> { if (tk == token) { subSrc.addAll(l); autoSub(); } }); } catch (Exception ignored) { }
             });
         } else {
             open(cur.url);
         }
         if (cur.tvg.startsWith("imdb:")) {                                  // 1.19: subtitles from the installed addons (OpenSubtitles v3 …)
             final String[] ip = cur.tvg.split(":");
-            if (ip.length == 3) Net.IO.execute(() -> {
+            if (ip.length == 3) Net.PLAY.execute(() -> {
                 List<String[]> l = Addons.subtitles(ip[1], ip[2]);
                 Remote.log("undertekster fra addons: " + l.size() + (l.isEmpty() ? "" : " · først: " + l.get(0)[0]));
                 h.post(() -> { if (tk == token && !l.isEmpty()) { subSrc.addAll(l); autoSub(); } });
@@ -288,7 +442,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         final long tk = token;
         offAir = false; interlude = false;
         osd.loading = true;
-        Net.IO.execute(() -> {
+        Net.PLAY.execute(() -> {
             try {
                 int ch = Schedule.index(cur.id);
                 Schedule.Slot s = Schedule.at(ch, System.currentTimeMillis());
@@ -315,7 +469,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         final long tk = ++token;
         prepared = false; triedTranscode = false; tcAt = 0;
         osd.loading = true;
-        Net.IO.execute(() -> {
+        Net.PLAY.execute(() -> {
             try {
                 Schedule.Slot s = PlexTV.at(cur.id, System.currentTimeMillis());
                 if (s == null) throw new Exception("Kanalen har intet program lige nu");
@@ -343,7 +497,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         osd.loading = true;
         final Endless.Seg ready = nextSeg;
         nextSeg = null;
-        Net.IO.execute(() -> {
+        Net.PLAY.execute(() -> {
             try {
                 Endless.Seg s = ready != null ? ready : Endless.next(this, infMode());
                 h.post(() -> { if (tk == token && !isFinishing()) playSeg(s); });
@@ -371,7 +525,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             else open(s.url != null ? s.url : Plex.playUrl(s.it));
         }
         final long tk = token;
-        Net.IO.execute(() -> {                         // pick the next one now, so the change is instant
+        Net.PLAY.execute(() -> {                         // pick the next one now, so the change is instant
             try { Endless.Seg n = Endless.next(this, infMode()); h.post(() -> { if (tk == token) nextSeg = n; }); } catch (Exception ignored) { }
         });
     }
@@ -505,7 +659,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         long left = slot == null ? 0 : slot.end - System.currentTimeMillis();
         if (left < 25_000) { ident = left > 2_500; osd.invalidate(); return; }
         final long tk = token;
-        Net.IO.execute(() -> {
+        Net.PLAY.execute(() -> {
             try {
                 List<Item> ads = Archive.search("collection:classic_tv_commercials", "downloads desc", 150, "Reklame", false);
                 if (ads.isEmpty()) return;
@@ -530,6 +684,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     void flush() {
         if (acc <= 0) return;
+        if (vod() && prepared) checkpoint();
         Store.addWatch(cur, acc);
         if (Store.kid()) Store.addKidUsed(acc);
         acc = 0;
@@ -554,15 +709,24 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         cues = null;
         if (i < 0 || i >= subSrc.size()) { subSel = -1; return; }
         final String url = subSrc.get(i)[1];
-        Net.IO.execute(() -> {
+        Net.PLAY.execute(() -> {
             try {
-                List<Subs.Cue> c = Subs.parse(Net.text(url, null));
+                List<Subs.Cue> c = Subs.parse(Net.subtitle(url));
                 h.post(() -> { if (subSel == i) { cues = c; osd.flash("Undertekster: " + subSrc.get(i)[0]); } });
             } catch (Exception e) { h.post(() -> osd.flash("Underteksterne kunne ikke hentes")); }
         });
     }
 
+    /** Every half minute: where we are, here and in Plex. A power cut costs 30 seconds now, not the whole film's place. */
+    void checkpoint() {
+        if (lastDur <= 0 || lastPos <= 20_000 || lastPos > lastDur - 90_000) return;
+        Store.setResume(cur, lastPos, lastDur);
+        if ("plex".equals(cur.kind)) tell(paused ? "paused" : "playing", lastPos);
+    }
+    void tell(String state, long pos) { final Item it = cur; final long d = lastDur; if (d > 0) Net.PLAY.execute(() -> Plex.timeline(it, pos, d, state)); }
+
     void open(String url) {
+        curUrl = url;
         Remote.log("open " + (url.contains("/transcode/") ? "PLEX-TRANSCODE" : url.contains("/library/parts/") ? "PLEX-DIRECT" : Redact.text(url).replaceAll("^(.{80}).+", "$1…")));
         if (url.contains("/transcode/")) tcOpen = true; else tcStop();
         prepared = false;
@@ -581,8 +745,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     AudioGuard ag;
     /** 2.1: a Plex transcode is running for us; stopped when we leave it (it kept running on the server before). */
     boolean tcOpen;
-    final Runnable raceHook = () -> { prepared = false; if (inf) skipSeg(); else fail("Afspilleren fejlede · prøv igen"); };
-    void tcStop() { if (tcOpen) { tcOpen = false; Net.IO.execute(Plex::stopTranscode); } }
+    final Runnable raceHook = () -> { prepared = false; if (inf) skipSeg(); else if (!vodDrop("VideoView-fejl")) fail("Afspilleren fejlede · prøv igen"); };
+    void tcStop() { if (tcOpen) { tcOpen = false; Net.PLAY.execute(Plex::stopTranscode); } }
     boolean watchSizeZero() { try { return mpRef != null && mpRef.getVideoWidth() == 0; } catch (Exception e) { return false; } }
 
     /** The Plex title that is on screen now (film, channel slot or endless segment), if any. */
@@ -600,7 +764,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         Store.addBadCodec(it.vc);
         Remote.log("no picture, transcoding: " + it.title + " codec=" + it.vc);
         triedTranscode = true;
-        long pos = vv.getCurrentPosition();
+        long pos = Math.max(vv.getCurrentPosition(), lastPos);
         // 2.1: Plex's HLS with &offset= starts with ~1 blank segment per skipped second, which MediaPlayer cannot
         // prepare on (measured: Chromecast, offset 971 s, nothing after 20 s). Open from 0 and seek after prepare.
         tcAt = inf && seg != null ? seg.seek - pos : 0;
@@ -626,11 +790,12 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     }
 
     void fail(String why) {
-        prepared = false;
+        if (vod() && lastPos > 20_000 && lastDur > 0) Store.setResume(cur, lastPos, lastDur);   // OK tries again from here
+        prepared = false; scrubTo = -1;
         Health.bad(live ? Health.LIVE : Health.PLAY, why, false);
         Sfx.toneOff();
         try { vv.stopPlayback(); } catch (Exception ignored) { }
-        osd.fail(why);
+        osd.fail(why); sess();
     }
 
     void zap(int d) {
@@ -650,6 +815,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
+        lastKey = SystemClock.uptimeMillis();
+        boolean wind = k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_MEDIA_REWIND || k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD;
+        if (e.getAction() == KeyEvent.ACTION_UP && wind && scrubTo >= 0) { h.removeCallbacks(land); h.postDelayed(land, 350); return true; }   // let go: jump once
         if (e.getAction() != KeyEvent.ACTION_DOWN) return k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_MENU || super.dispatchKeyEvent(e);
         if (MainActivity.held(e)) return true;
         if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9 && (live || rv || px || inf) && !menu) {
@@ -661,10 +829,15 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         if (menu) {
             switch (k) {
                 case KeyEvent.KEYCODE_DPAD_UP: menuRow = Math.max(0, menuRow - 1); break;
-                case KeyEvent.KEYCODE_DPAD_DOWN: menuRow = Math.min(2, menuRow + 1); break;
+                case KeyEvent.KEYCODE_DPAD_DOWN: menuRow = Math.min(menuRows().size() - 1, menuRow + 1); break;
                 case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    if (menuRow == 2) { int m = Alerts.cycleSleep(); osd.flash(m == 0 ? "Sov-timer slået fra" : "TV'et slukker om " + m + " min"); }
-                    else if (menuRow == 0) { mode43 = !mode43; applyMode(); }
+                    int d = k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1, row = menuRows().get(Math.min(menuRow, menuRows().size() - 1));
+                    if (row == 2) Store.putI("subsz", Math.max(0, Math.min(3, subSize() + d)));
+                    else if (row == 3) subShift = Math.max(-30_000, Math.min(30_000, subShift + d * 250));
+                    else if (row == 4) pickAudio((auSel + d + auIdx.size()) % auIdx.size(), true);
+                    else if (row == 5) { Store.setFlag("autonext", !autoNext()); nextAt = 0; }
+                    else if (row == 6) { int m = Alerts.cycleSleep(); osd.flash(m == 0 ? "Sov-timer slået fra" : "TV'et slukker om " + m + " min"); }
+                    else if (row == 0) { mode43 = !mode43; applyMode(); }
                     else if (!subSrc.isEmpty()) {
                         int n = subSel + (k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
                         if (n < -1) n = subSrc.size() - 1;
@@ -672,10 +845,21 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                         selectSub(n);
                     }
                     break;
+                case KeyEvent.KEYCODE_VOLUME_UP: case KeyEvent.KEYCODE_VOLUME_DOWN: case KeyEvent.KEYCODE_VOLUME_MUTE: return super.dispatchKeyEvent(e);
                 default: menu = false;
             }
             osd.show();
             return true;
+        }
+        boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+        if (scrubTo >= 0) {
+            if (k == KeyEvent.KEYCODE_BACK) { h.removeCallbacks(land); scrubTo = -1; osd.show(); return true; }   // changed my mind
+            if (ok || k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { landNow(); return true; }
+        } else if (nextAt > 0 && nextReady()) {
+            if (ok) { playNext(false); return true; }
+            if (k == KeyEvent.KEYCODE_BACK) { nextOff = true; nextAt = 0; osd.invalidate(); return true; }
+        } else if (ok && !paused && introNow()) {
+            Remote.log("intro sprunget over"); scrubTo = xtra.introB; landNow(); return true;
         }
         switch (k) {
             case KeyEvent.KEYCODE_BACK: finish(); return true;
@@ -705,12 +889,13 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                     Toast.makeText(this, "Tilbage til: " + nextSeg.it.title, Toast.LENGTH_SHORT).show();
                     transition(); return true;
                 }
-                seek(-15_000); return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: if (inf) { if (!trans) transition(); return true; } seek(30_000); return true;
+                scrub(-1, e.getRepeatCount()); return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: if (inf) { if (!trans) transition(); return true; } scrub(1, e.getRepeatCount()); return true;
             case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_CHANNEL_UP: if (live || rv || px || inf) zap(1); else osd.show(); return true;
             case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_CHANNEL_DOWN: if (live || rv || px || inf) zap(-1); else osd.show(); return true;
             case KeyEvent.KEYCODE_MENU: case KeyEvent.KEYCODE_INFO: case KeyEvent.KEYCODE_CAPTIONS: menu = true; menuRow = 0; osd.show(); return true;
-            case KeyEvent.KEYCODE_MEDIA_NEXT: zap(1); return true;
+            case KeyEvent.KEYCODE_MEDIA_NEXT: if (vod() && xtra != null && xtra.next != null) playNext(false); else zap(1); return true;
+            case KeyEvent.KEYCODE_MEDIA_STOP: finish(); return true;
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS: zap(-1); return true;
         }
         return super.dispatchKeyEvent(e);
@@ -721,29 +906,20 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             vv.start(); paused = false;
             if (inf && segEnd > 0 && pausedAt > 0) { long d = System.currentTimeMillis() - pausedAt; segStart += d; segEnd += d; }   // the pause doesn't eat the programme
             pausedAt = 0;
-        } else { vv.pause(); paused = true; pausedAt = System.currentTimeMillis(); save(false); }
-        osd.show();
+        } else { vv.pause(); paused = true; pausedAt = System.currentTimeMillis(); save(false, "paused"); }
+        osd.show(); sess();
     }
 
-    void seek(int d) {
-        if (live || rv || !prepared) { osd.show(); return; }
-        int dur = vv.getDuration();
-        int pos = Math.max(0, vv.getCurrentPosition() + d);
-        if (dur > 0) pos = Math.min(dur - 2000, pos);
-        vv.seekTo(pos);
-        osd.flash((d > 0 ? "+" : "") + d / 1000 + " s");
-        osd.show();
-    }
-
-    void save(boolean done) {
+    void save(boolean done) { save(done, "stopped"); }
+    void save(boolean done, String state) {
         if (live || rv || px || inf || cur == null || !prepared) return;
-        long pos = vv.getCurrentPosition(), dur = vv.getDuration();
+        long pos = Math.max(vv.getCurrentPosition(), lastPos > 0 && !vv.isPlaying() ? lastPos : 0), dur = Math.max(vv.getDuration(), lastDur);
         if (dur <= 0) return;
         if (done || pos > dur - 90_000) Store.clearResume(cur);
         else if (pos > 20_000) Store.setResume(cur, pos, dur);
         if ("plex".equals(cur.kind)) {
             final Item it = cur; final long p = done ? dur : pos;
-            Net.IO.execute(() -> Plex.timeline(it, p, dur, "stopped"));
+            Net.PLAY.execute(() -> Plex.timeline(it, p, dur, state));
         }
     }
 
@@ -756,17 +932,43 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     @Override protected void onPause() {
         super.onPause();
+        wasPaused = paused;
         flush();
         Sfx.toneOff();
         save(false);
         ag.release();
-        tcStop();
-        if (inf) { endSeg(); infPaused = true; token++; trans = false; segEnd = 0; hideYt(); try { vv.stopPlayback(); } catch (Exception ignored) { } prepared = false; return; }
+        if (inf) { tcStop(); endSeg(); infPaused = true; token++; trans = false; segEnd = 0; hideYt(); drop(); return; }
         if (prepared && !paused) { try { vv.pause(); } catch (Exception ignored) { } paused = true; }
+    }
+
+    /** Stops and forgets the source. VideoView keeps the old address otherwise and opens it by itself when the window comes back. */
+    void drop() { try { vv.stopPlayback(); vv.setVideoURI(null); } catch (Exception ignored) { } prepared = false; }
+
+    /** HOME: give the decoder, the network and the server back. Before, a film came back at the place where it was first started. */
+    @Override protected void onStop() {
+        super.onStop();
+        h.removeCallbacks(tick); h.removeCallbacks(land); scrubTo = -1;
+        if (ses != null) ses.off();
+        if (isFinishing() || inf) return;
+        away = true; tcStop(); drop();
+        Remote.log("afspiller i baggrunden · " + (vod() ? "plads gemt ved " + lastPos / 1000 + " s" : "kanal slippes"));
+    }
+    boolean wasPaused;
+    @Override protected void onStart() {
+        super.onStart();
+        loop(); lastTick = 0;
+        if (!away) return;
+        away = false;
+        if (osd.error || offAir) return;
+        if (!vod() || curUrl.isEmpty() || !played && lastPos == 0) { start(); return; }
+        startAt = lastPos; vodTry = 0; keepPaused = wasPaused; paused = false;
+        osd.loading = true; osd.show();
+        open(curUrl.contains("/library/parts/") ? Plex.playUrl(cur) : curUrl);
     }
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        if (ses != null) { ses.end(); ses = null; }
         h.removeCallbacksAndMessages(null);
         Sfx.toneOff();
         if (ag != null) ag.release();
@@ -778,7 +980,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
 
     /** On-screen display: info bar, progress, channel number, buffering, and an honest "no signal" screen. */
     class Osd extends View {
-        boolean loading, buffering, error;
+        boolean loading, buffering, error, intro;
+        long readyAt, thumbAt; Bitmap thumb;
+        boolean busy() { long n = SystemClock.uptimeMillis(); return loading || buffering || error || paused || menu || intro || nextAt > 0 || scrubTo >= 0 || shutAt > 0 || n - shownAt < 5200 || n - readyAt < 1200 || flashText != null && n - flashAt < 2700 || !digitBuf.isEmpty(); }
         String errText = "", flashText;
         long shownAt, flashAt, zapAt, staticUntil, shutAt;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), tp = new Paint(Paint.ANTI_ALIAS_FLAG), scan = new Paint();
@@ -819,6 +1023,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             c.save();
             if (offAir) drawTestCard(c, W, H);
             else if (interlude && !adMode) { p.setColor(0xFF0A0F18); c.drawRect(0, 0, W, H, p); }
+            boolean vcr = false;
             boolean infIdent = inf && !error && (trans || !prepared);
             boolean bars = !error && !inf && now < staticUntil;
             if (error) { p.setShader(null); p.setColor(0xFF06090F); c.drawRect(0, 0, W, H, p); }
@@ -868,6 +1073,9 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             } else if (buffering && inf && now >= staticUntil) {
                 text(c, "◌", w - 90, 120, condB, 40, 0x99F3E6C8, Paint.Align.RIGHT);
                 anim = true;
+            } else if (loading && tape()) {
+                drawVcr(c, w, now); vcr = true;
+                anim = true;
             } else if ((loading || buffering) && now >= staticUntil) {
                 float t = (now % 1200) / 1200f;
                 for (int i = 0; i < 7; i++) {
@@ -878,18 +1086,20 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 text(c, loading ? "SØGER SIGNAL…" : "BUFFERER…", w / 2, 600, condB, 30, 0xFFF3E6C8, Paint.Align.CENTER);
                 anim = true;
             }
-            boolean info = now - shownAt < 4500 || paused || loading || error || menu;
-            String subT = prepared ? Subs.at(cues, vv.getCurrentPosition()) : null;
+            boolean info = !vcr && (now - shownAt < 4500 || paused || loading || error || menu || scrubTo >= 0);
+            if (tape() && !vcr && !error && !Q.still()) anim |= drawTracking(c, w, now);
+            String subT = prepared ? Subs.at(cues, vv.getCurrentPosition() - subShift) : null;
             if (subT != null) {
                 float sy = info ? 860 : 1000;
                 String[] ls = subT.split("\n");
                 for (int i = ls.length - 1; i >= 0; i--) {
-                    tp.setTypeface(condB); tp.setTextSize(44);
+                    int z = SUB_PX[subSize()];
+                    tp.setTypeface(condB); tp.setTextSize(z);
                     float tw = tp.measureText(ls[i]);
-                    rf.set(w / 2 - tw / 2 - 18, sy - 46, w / 2 + tw / 2 + 18, sy + 14);
+                    rf.set(w / 2 - tw / 2 - 18, sy - z - 2, w / 2 + tw / 2 + 18, sy + z * 0.32f);
                     p.setColor(0xB0000000); c.drawRoundRect(rf, 8, 8, p);
-                    text(c, ls[i], w / 2, sy, condB, 44, 0xFFFFFFFF, Paint.Align.CENTER);
-                    sy -= 64;
+                    text(c, ls[i], w / 2, sy, condB, z, 0xFFFFFFFF, Paint.Align.CENTER);
+                    sy -= z * 1.45f;
                 }
             }
             if (inf && prepared && !trans && !error) {
@@ -924,44 +1134,46 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 String sub = pxOn() && slot != null ? cur.title + "  ·  " + (slot.it.sub.isEmpty() ? "" : slot.it.sub + "  ·  ") + hmF.format(new java.util.Date(slot.start)) + "–" + hmF.format(new java.util.Date(slot.end))
                         : rv && slot != null ? cur.title + "  ·  " + hmF.format(new java.util.Date(slot.start)) + "–" + hmF.format(new java.util.Date(slot.end)) : cur.sub;
                 if (live) { Epg.Prog pn = Epg.now(cur, System.currentTimeMillis()); if (pn != null) sub = "NU " + hmF.format(new java.util.Date(pn.start)) + "–" + hmF.format(new java.util.Date(pn.end)) + " · " + pn.title; }
-                text(c, title, 80, 930, serif, 56, 0xFFF3E6C8, Paint.Align.LEFT);
-                text(c, sub, 82, 975, cond, 28, 0xFFB9BFC9, Paint.Align.LEFT);
+                boolean film = vod();
+                text(c, fit(title, serif, 56, film ? w - 160 : w - 620), 80, 930, serif, 56, 0xFFF3E6C8, Paint.Align.LEFT);
+                text(c, fit(sub, cond, 28, w - 900), 82, 975, cond, 28, 0xFFB9BFC9, Paint.Align.LEFT);
                 if ((rv || pxOn()) && slot != null) {
                     long tn = System.currentTimeMillis();
                     rf.set(80, 1010, w - 80, 1020); p.setColor(0x55FFFFFF); c.drawRoundRect(rf, 5, 5, p);
                     rf.set(80, 1010, 80 + (w - 160) * Math.min(1f, (tn - slot.start) / (float) (slot.end - slot.start)), 1020); p.setColor(0xFFE5483B); c.drawRoundRect(rf, 5, 5, p);
                     text(c, "[▲ ▼] SKIFT KANAL  ·  [MENU] BILLEDE & UNDERTEKSTER", w - 80, 990, cond, 22, 0xFF8C94A3, Paint.Align.RIGHT);
                 }
-                if (!live && prepared) {
-                    long pos = vv.getCurrentPosition(), dur = vv.getDuration();
-                    if (dur > 0) {
-                        rf.set(80, 1010, w - 80, 1020); p.setColor(0x55FFFFFF); c.drawRoundRect(rf, 5, 5, p);
-                        rf.set(80, 1010, 80 + (w - 160) * Math.min(1f, pos / (float) dur), 1020); p.setColor(0xFFE8B04A); c.drawRoundRect(rf, 5, 5, p);
-                        text(c, RetroView.time(pos) + " / " + RetroView.time(dur), w - 80, 990, condB, 26, 0xFFE6E0D2, Paint.Align.RIGHT);
-                    }
-                    text(c, "[◀ ▶] SPOL  ·  [OK] PAUSE  ·  [MENU] BILLEDE & UNDERTEKSTER", w - 80, 960, cond, 22, 0xFF8C94A3, Paint.Align.RIGHT);
+                if (film && prepared) {
+                    drawTimeline(c, w, hmF);
                 } else if (live) {
                     text(c, "[▲ ▼] SKIFT KANAL  ·  [MENU] BILLEDFORMAT  ·  " + (idx + 1) + "/" + list.size(), w - 80, 1010, cond, 24, 0xFFB9BFC9, Paint.Align.RIGHT);
                 }
                 if (!paused) anim = true;
             }
-            if (paused && !error) text(c, "❚❚  PAUSE", w / 2, 560, serif, 80, 0xEEF3E6C8, Paint.Align.CENTER);
+            if (!error && !menu && nextAt > 0 && nextReady()) { drawNext(c, w, info ? 790 : 1000, now); anim = true; }
+            else if (!error && !menu && intro && scrubTo < 0) pill(c, w - 80, info ? 790 : 1000, "SPRING INTRO OVER");
+            if (paused && !error && scrubTo < 0) text(c, "❚❚  PAUSE", w / 2, 560, serif, 80, 0xEEF3E6C8, Paint.Align.CENTER);
             if (menu) {
-                rf.set(w - 700, 260, w - 80, 640);
+                List<Integer> mr = menuRows();
+                float top = 250, bot = top + 150 + mr.size() * 76;
+                rf.set(w - 760, top, w - 80, bot);
                 p.setColor(0xF0101826); c.drawRoundRect(rf, 22, 22, p);
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0x88E8B04A); c.drawRoundRect(rf, 22, 22, p); p.setStyle(Paint.Style.FILL);
-                text(c, "INDSTILLINGER", w - 660, 320, condB, 30, 0xFFF3E6C8, Paint.Align.LEFT);
-                String[] lab = {"Billede", "Undertekster", "Sov-timer"};
-                String[] val = {mode43 ? "4:3 CRT" : "16:9", subSrc.isEmpty() ? "Ingen tilgængelige" : subSel < 0 ? "Fra" : subSrc.get(subSel)[0], Alerts.sleepLabel()};
-                for (int i = 0; i < 3; i++) {
-                    float yy = 390 + i * 80;
-                    rf.set(w - 670, yy - 42, w - 110, yy + 22);
-                    p.setColor(i == menuRow ? 0xFFE8B04A : 0xFF18212F); c.drawRoundRect(rf, 12, 12, p);
-                    int tc = i == menuRow ? 0xFF15100A : 0xFFE6E0D2;
-                    text(c, lab[i], w - 645, yy, condB, 28, tc, Paint.Align.LEFT);
-                    text(c, "◀  " + val[i] + "  ▶", w - 135, yy, cond, 28, tc, Paint.Align.RIGHT);
+                text(c, "INDSTILLINGER", w - 720, top + 60, condB, 30, 0xFFF3E6C8, Paint.Align.LEFT);
+                String[] lab = {"Billede", "Undertekster", "Tekststørrelse", "Tekst-timing", "Lyd", "Næste afsnit", "Sov-timer"};
+                for (int i = 0; i < mr.size(); i++) {
+                    int id = mr.get(i);
+                    String val = id == 0 ? mode43 ? "4:3 CRT" : "16:9" : id == 1 ? subSrc.isEmpty() ? "Ingen tilgængelige" : subSel < 0 ? "Fra" : subSrc.get(subSel)[0] : id == 2 ? SUB_N[subSize()]
+                            : id == 3 ? subShift == 0 ? "Passer" : String.format(new Locale("da"), "%+.2f s", subShift / 1000f) : id == 4 ? auName.get(Math.max(0, auSel)) : id == 5 ? autoNext() ? "Starter selv" : "Fra" : Alerts.sleepLabel();
+                    float yy = top + 128 + i * 76;
+                    boolean on = i == Math.min(menuRow, mr.size() - 1);
+                    rf.set(w - 730, yy - 42, w - 110, yy + 22);
+                    p.setColor(on ? 0xFFE8B04A : 0xFF18212F); c.drawRoundRect(rf, 12, 12, p);
+                    int tc = on ? 0xFF15100A : 0xFFE6E0D2;
+                    text(c, lab[id], w - 705, yy, condB, 28, tc, Paint.Align.LEFT);
+                    text(c, "◀  " + fit(val, cond, 28, 290) + "  ▶", w - 135, yy, cond, 28, tc, Paint.Align.RIGHT);
                 }
-                text(c, "[▲ ▼] VÆLG  ·  [◀ ▶] SKIFT  ·  [OK] LUK", w - 390, 620, cond, 20, 0xFF8C94A3, Paint.Align.CENTER);
+                text(c, "[▲ ▼] VÆLG  ·  [◀ ▶] SKIFT  ·  [OK] LUK", w - 420, bot - 22, cond, 20, 0xFF8C94A3, Paint.Align.CENTER);
             }
             if (!digitBuf.isEmpty()) {
                 text(c, digitBuf + (digitBuf.length() < 3 ? "–" : ""), w - 90, 200, condB, 110, 0xFF4CE07A, Paint.Align.RIGHT);
@@ -983,6 +1195,97 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
             if (shutAt > 0) { postInvalidateOnAnimation(); return; }
             if (anim) postInvalidateDelayed(bars || infIdent ? 16 : 120);
         }
+
+        String fit(String s, Typeface tf, float size, float max) {
+            tp.setTypeface(tf); tp.setTextSize(size);
+            if (tp.measureText(s) <= max) return s;
+            int n = tp.breakText(s, true, max - tp.measureText("…"), null);
+            return s.substring(0, Math.max(0, n)).trim() + "…";
+        }
+
+        boolean tape() { return cur != null && cur.vhs && vod(); }
+
+        /** Timeline of a film: gone · left · when it ends. While winding, the place it will land, with Plex's own thumbnail when the server has made them. */
+        void drawTimeline(Canvas c, float w, java.text.SimpleDateFormat hm) {
+            long dur = lastDur > 0 ? lastDur : vv.getDuration(), real = Math.max(0, vv.getCurrentPosition());
+            if (dur <= 0) return;
+            boolean wind = scrubTo >= 0;
+            long pos = wind ? scrubTo : real;
+            float x0 = 80, x1 = w - 80, at = x0 + (x1 - x0) * Math.min(1f, pos / (float) dur), rx = x0 + (x1 - x0) * Math.min(1f, real / (float) dur), t = wind ? 7 : 5, y = 1012;
+            rf.set(x0, y - t, x1, y + t); p.setColor(0x4DFFFFFF); c.drawRoundRect(rf, t, t, p);
+            if (xtra != null && xtra.introB > 0) { rf.set(x0 + (x1 - x0) * xtra.introA / dur, y - t, x0 + (x1 - x0) * Math.min(1f, xtra.introB / (float) dur), y + t); p.setColor(0x40FFFFFF); c.drawRect(rf, p); }
+            rf.set(x0, y - t, wind ? Math.min(at, rx) : at, y + t); p.setColor(0xFFE8B04A); c.drawRoundRect(rf, t, t, p);
+            if (wind) { rf.set(Math.min(at, rx), y - t, Math.max(at, rx), y + t); p.setColor(0x80E8B04A); c.drawRect(rf, p); }
+            p.setColor(0xFFF3E6C8); c.drawCircle(at, y, wind ? 15 : 10, p);
+            text(c, RetroView.time(pos), x0, 1056, condB, 26, 0xFFE6E0D2, Paint.Align.LEFT);
+            text(c, "–" + RetroView.time(Math.max(0, dur - pos)) + "  ·  slutter kl. " + hm.format(new java.util.Date(System.currentTimeMillis() + Math.max(0, dur - pos))), x1, 1056, condB, 26, 0xFFE6E0D2, Paint.Align.RIGHT);
+            if (!wind) { text(c, "[◀ ▶] SPOL, HOLD NEDE FOR HURTIGT  ·  [OK] PAUSE  ·  [MENU] LYD OG TEKST", x1, 975, cond, 22, 0xFF8C94A3, Paint.Align.RIGHT); return; }
+            Bitmap b = null; long tn = SystemClock.uptimeMillis();
+            if (xtra != null && !xtra.thumbs.isEmpty() && (tn - thumbAt > 200 || tn - scrubSeen > 120)) { thumbAt = tn; b = Img.get(Plex.thumb(xtra, pos), this, 480); }   // at most five a second while winding
+            if (b != null) thumb = b;
+            if (xtra == null || xtra.thumbs.isEmpty()) thumb = null;
+            float bw = thumb == null ? 190 : 340, bh = thumb == null ? 0 : bw * thumb.getHeight() / thumb.getWidth(), bx = Math.max(x0, Math.min(x1 - bw, at - bw / 2)), by = 870 - bh;
+            rf.set(bx - 5, by - 5, bx + bw + 5, 870 + 58); p.setColor(0xF0101826); c.drawRoundRect(rf, 14, 14, p);
+            if (thumb != null) { rf.set(bx, by, bx + bw, 870); c.drawBitmap(thumb, null, rf, p); }
+            text(c, (scrubDir < 0 ? "◀◀ " : "▶▶ ") + RetroView.time(pos), bx + bw / 2, 912, condB, 34, 0xFFF3E6C8, Paint.Align.CENTER);
+        }
+
+        void pill(Canvas c, float right, float y, String s) {
+            tp.setTypeface(condB); tp.setTextSize(28);
+            float tw = tp.measureText(s) + 120;
+            rf.set(right - tw, y - 62, right, y); p.setColor(0xFFF3E6C8); c.drawRoundRect(rf, 31, 31, p);
+            p.setColor(0xFF15100A); c.drawCircle(right - tw + 36, y - 31, 20, p);
+            text(c, "OK", right - tw + 36, y - 24, condB, 19, 0xFFF3E6C8, Paint.Align.CENTER);
+            text(c, s, right - tw + 72, y - 21, condB, 28, 0xFF15100A, Paint.Align.LEFT);
+        }
+
+        /** What comes after this episode, with a countdown. OK starts it now, BACK stays for the credits. */
+        void drawNext(Canvas c, float w, float bottom, long now) {
+            Item n = xtra.next; float x = w - 760, y = bottom - 250;
+            rf.set(x, y, w - 80, bottom); p.setColor(0xF0101826); c.drawRoundRect(rf, 22, 22, p);
+            Bitmap b = Img.get(n.img, this, 480);
+            if (b != null) { float bw = 190, bh = Math.min(200, bw * b.getHeight() / b.getWidth()); rf.set(x + 24, y + 24, x + 24 + bw, y + 24 + bh); c.drawBitmap(b, null, rf, p); }
+            float tx = x + 240; boolean ask = asleep();
+            text(c, ask ? "SER DU STADIG MED?" : "NÆSTE AFSNIT OM " + Math.max(0, (NEXT_MS - (now - nextAt) + 999) / 1000) + " S", tx, y + 58, condB, 26, 0xFFE8B04A, Paint.Align.LEFT);
+            text(c, fit(n.title, serif, 40, 410), tx, y + 108, serif, 40, 0xFFF3E6C8, Paint.Align.LEFT);
+            text(c, fit(n.sub, cond, 26, 410), tx, y + 146, cond, 26, 0xFFB9BFC9, Paint.Align.LEFT);
+            if (!ask) { rf.set(tx, y + 168, w - 110, y + 174); p.setColor(0x4DFFFFFF); c.drawRoundRect(rf, 3, 3, p); rf.right = tx + (w - 110 - tx) * Math.min(1f, (now - nextAt) / (float) NEXT_MS); p.setColor(0xFFE8B04A); c.drawRoundRect(rf, 3, 3, p); }
+            text(c, "[OK] AFSPIL NU  ·  [TILBAGE] BLIV HER", tx, y + 218, cond, 22, 0xFFE6E0D2, Paint.Align.LEFT);
+        }
+
+        /** A tape while it loads: the recorder's blue screen, the label and the counter, instead of a spinner. Takes no extra time. */
+        void drawVcr(Canvas c, float w, long now) {
+            p.setShader(null); p.setColor(0xFF1B2FA8); c.drawRect(0, 0, w, 1080, p);
+            long t = now - loadStarted;
+            Typeface m = Typeface.MONOSPACE;
+            if (Q.still() || now / 500 % 2 == 0) text(c, "PLAY ▶", 120, 170, m, 64, 0xFFFFFFFF, Paint.Align.LEFT);
+            else text(c, "PLAY", 120, 170, m, 64, 0xFFFFFFFF, Paint.Align.LEFT);
+            text(c, "SP", w - 120, 170, m, 64, 0xFFFFFFFF, Paint.Align.RIGHT);
+            long s = loadStarted == 0 ? 0 : Math.max(0, t / 1000);
+            text(c, String.format(Locale.US, "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60), 120, 980, m, 56, 0xFFFFFFFF, Paint.Align.LEFT);
+            text(c, "VHS · PAL", w - 120, 980, m, 56, 0xFFFFFFFF, Paint.Align.RIGHT);
+            rf.set(w / 2 - 430, 430, w / 2 + 430, 640); p.setColor(0xFFF1EAD6); c.drawRoundRect(rf, 10, 10, p);
+            p.setColor(0xFFE5483B); c.drawRect(w / 2 - 430, 452, w / 2 + 430, 462, p); p.setColor(0xFFE8B04A); c.drawRect(w / 2 - 430, 466, w / 2 + 430, 472, p);
+            text(c, fit(cur.title, Typeface.create("casual", Typeface.BOLD), 54, 800), w / 2, 556, Typeface.create("casual", Typeface.BOLD), 54, 0xFF1B2240, Paint.Align.CENTER);
+            text(c, fit(cur.sub, cond, 28, 800), w / 2, 608, cond, 28, 0xFF5A5F73, Paint.Align.CENTER);
+            if (!Q.still()) bands(c, w, now, 2, 60);
+        }
+
+        /** The picture settles after the tape starts, and tears a little while winding. Off with "Rolige bevægelser". */
+        boolean drawTracking(Canvas c, float w, long now) {
+            if (scrubTo >= 0) { bands(c, w, now, 4, 90); return true; }
+            long t = now - readyAt;
+            if (t > 900 || readyAt == 0) return false;
+            bands(c, w, now, 3, (int) (120 * (1 - t / 900f)));
+            return true;
+        }
+        void bands(Canvas c, float w, long now, int n, int alpha) {
+            if (now - bandAt > 60) { bandAt = now; for (int i = 0; i < px.length; i++) { int g = rnd.nextInt(256); px[i] = (rnd.nextInt(5) == 0 ? 0xE0000000 : 0) | g << 16 | g << 8 | g; } noise.setPixels(px, 0, 192, 0, 0, 192, 108); }
+            p.setAlpha(alpha);
+            for (int i = 0; i < n; i++) { float y = (now / (4 + i * 3) + i * 397) % 1180 - 60, hh = 26 + i * 12; nr.set(0, i * 20, 192, i * 20 + 6); rf.set(0, y, w, y + hh); c.drawBitmap(noise, nr, rf, p); }
+            p.setAlpha(255);
+        }
+        long bandAt; final Rect nr = new Rect();
 
         String segLine(Endless.Seg s) {
             if (s.yt) return "YOUTUBE · " + s.it.sub;

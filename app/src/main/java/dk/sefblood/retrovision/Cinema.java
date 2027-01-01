@@ -149,6 +149,19 @@ final class Cinema {
 
     static boolean media(Item it) { return it != null && !"action".equals(it.kind) && !"msg".equals(it.kind); }
 
+    /** For TalkBack; null when a card on a shelf is in focus. */
+    String spoken() {
+        if (v.inTabs) {
+            List<Cat> cs = cats(); if (cs.isEmpty()) return "";
+            Cat c = cs.get(Math.max(0, Math.min(cs.size() - 1, fc)));
+            if (fk == 3 && !c.subs.isEmpty()) return L.t(c.subs.get(Math.max(0, Math.min(c.subs.size() - 1, fs))).label) + ", " + L.t(c.label);
+            return fk == 2 ? L.t(c.label) + ", menu" : fk == 1 ? L.t("Søg") : "Profil";
+        }
+        if (!heroFocus) return null;
+        Item it = heroItem();
+        return it == null ? "" : it.title + ". " + it.sub + ". " + (heroBtn == 0 ? "Afspil" : heroBtn == 1 ? "Mere info" : heroBtn == 2 ? "Favorit" : "Næste forslag") + ", knap";
+    }
+
     Item heroItem() {
         if (heroFocus) { List<Item> f = featured(); if (!f.isEmpty()) return f.get(featIdx % f.size()); }
         return v.focused();

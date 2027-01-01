@@ -397,12 +397,14 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
     static final long[] AGAIN = {15_000, 30_000, 60_000, 180_000, 300_000};
 
     /** Fetches one shelf. 2.4: a shelf whose source is away tries again by itself while the menu is in front (15 s to 5 min, five times). */
-    void run(int t, Row r, String title, boolean vhs, Callable<List<Item>> job, String empty, String mk, boolean had, int turn) {
+    void run(int t, Row r, String title, boolean vhs, Callable<List<Item>> job, String empty, String mk, boolean had, int turn) { run(t, r, title, vhs, job, empty, mk, had, turn, false); }
+    void run(int t, Row r, String title, boolean vhs, Callable<List<Item>> job, String empty, String mk, boolean had, int turn, boolean second) {
         Net.IO.execute(() -> {
             List<Item> res = null; String err = "";
             try { res = job.call(); } catch (Throwable e) { err = String.valueOf(e.getMessage()); }
             if (res == null) {                                              // 2.3: one quiet retry (server just found again, Wi-Fi waking)
-                try { Thread.sleep(2500); res = job.call(); } catch (Throwable ignored) { }
+                // 2.5: waits outside the thread pool. Four sleeping shelves used to hold up everything else that wanted the network.
+                if (!second) { h.postDelayed(() -> run(t, r, title, vhs, job, empty, mk, had, turn, true), 2500); return; }
             }
             final List<Item> fr0 = res;
             final boolean login = Plex.loginBad && err.contains("401");
@@ -416,6 +418,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 Row n = new Row(title);
                 n.vhs = vhs && fr != null && !fr.isEmpty();
                 n.rank = r.rank;
+                if (fr != null && title.startsWith("Episoder · ")) n.col = nextUp(fr);
                 if (fr == null) {
                     if (turn > 0) n = r;                                        // same message: nothing to redraw
                     else n.items.add(login ? Item.msg("Plex-login er udløbet", "OK: log ind igen", "plex_login") : Item.msg("Ingen forbindelse til kilden", "OK: prøv igen", "retry:" + t));
@@ -678,7 +681,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 s.items.add(Item.action("toggle_prev", "Live-forhåndsvisning: " + (Store.preview() ? "TIL" : "FRA"), "Kanalen spiller i den store skærm", "▶"));
                 s.items.add(Item.action("sleep", "Sov-timer: " + Alerts.sleepLabel(), "TV'et slukker selv", "☾"));
                 s.items.add(Item.action("tvhome", "Android TV-hjem", TvHome.status, "⌂"));
-                s.items.add(Item.action("about", "Om RetroVision", "Version 2.4.0", "i"));
+                s.items.add(Item.action("about", "Om RetroVision", "Version 2.5.0", "i"));
                 l.add(s);
                 Row tr = new Row("Tema · udseende");
                 String[] glyph = {"RV", "❄", "⬡", "✦", "★"};
@@ -694,6 +697,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                 l.add(tr);
                 Row en = new Row("Endeløs TV & DANISH TV");
                 en.items.add(Item.action("tg:auto_endless", "Tænd i Endeløs TV: " + (Store.flag("auto_endless", false) ? "TIL" : "FRA"), "Appen starter direkte på kanal 499", "∞"));
+                en.items.add(Item.action("tg:autonext", "Næste afsnit: " + (Store.flag("autonext", true) ? "STARTER SELV" : "FRA"), "Serier fra Plex fortsætter efter 12 sekunder", "▶|"));
                 en.items.add(Item.action("tg:yt_mix", "DANISH TV i Endeløs TV: " + (Store.flag("yt_mix", true) ? "TIL" : "FRA"), "Bland YouTube-videoer ind", "▶"));
                 en.items.add(Item.action("tg:tv_mix", "Live TV & RV i Endeløs TV: " + (Store.flag("tv_mix", true) ? "TIL" : "FRA"), "M3U-kanaler og RV1–RV3", "TV"));
                 en.items.add(Item.action("tg:dktv", "DANISH TV-kanaler: " + (Store.flag("dktv", true) ? "VIS" : "SKJUL"), "Under LIVE TV", "DK"));
@@ -875,8 +879,17 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
 
     void play(List<Item> list, int idx) { PlayerActivity.start(this, list, idx); }
 
+    /** 2.5: the episode to watch now: the one in progress, else the first unseen after the last seen one, else the first. */
+    static int nextUp(List<Item> l) {
+        int last = -1;
+        for (int i = 0; i < l.size(); i++) { if (l.get(i).offset > 0 || Store.resumePos(l.get(i)) > 0) return i; if (l.get(i).seen) last = i; }
+        for (int i = last + 1; i < l.size(); i++) if (!l.get(i).seen && !l.get(i).sub.startsWith("S0")) return i;
+        return 0;
+    }
+
     void episodes(Item show) {
         int t = v.tab;
+        data[t].removeIf(x -> x.title.startsWith("Episoder · "));          // 2.5: one episode shelf at a time; they piled up before
         Row r = async(t, "Episoder · " + show.title, false, () -> Plex.items("/library/metadata/" + show.id + "/allLeaves", show.title), "Ingen episoder");
         data[t].add(0, r);
         publish(t);
@@ -1865,6 +1878,7 @@ public class MainActivity extends Activity implements RetroView.Host, Alerts.Shu
                         if (md == null || md.length() == 0) { Remote.log("plexplay: ukendt id " + pa[0]); return; }
                         Item it = Plex.toItem(md.getJSONObject(0), "Test");
                         if (pa.length > 1) it.offset = Long.parseLong(pa[1].replaceAll("[^0-9]", "")) * 1000L;
+                        it.vhs = pa.length > 2;                                   // 2.5: as a tape
                         Remote.log("plexplay: " + it.title + " fra " + it.offset / 1000 + " s · lyd=" + it.ac + " · video=" + it.vc);
                         h.post(() -> PlayerActivity.start(this, java.util.Collections.singletonList(it), 0));
                     } catch (Exception e) { Remote.log("plexplay fejl: " + e); }

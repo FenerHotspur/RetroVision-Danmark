@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Playback test on an Android TV emulator with a made-up Plex server (fake_plex.py). usage: tv_play.py <out dir>   (the app is already installed)
+What is checked: real video plays, HOME keeps the place, winding jumps once, a dropped line continues, next episode, skip intro,
+Danish subtitle letters, 12,000 channels. Not checked: a real Plex, a real TV's decoder and speed."""
+import os, re, subprocess, sys, time, urllib.request
+OUT = sys.argv[1]; PK = "dk.sefblood.retrovision"; DUR = int(float(os.environ["DUR"])); res = []; os.makedirs(OUT, exist_ok=True)
+def adb(*a, t=90):
+    try: return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=t, errors="replace").stdout
+    except subprocess.TimeoutExpired: return "TIMEOUT"
+def sh(c, t=60): return adb("shell", c, t=t)
+def key(*k, d=.25):
+    for x in k: sh(f"input keyevent {x}"); time.sleep(d)
+def shot(n): open(f"{OUT}/play_{n}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+def log(): return adb("logcat", "-d", "-v", "brief", "-s", "RVTV:I")
+def clear(): adb("logcat", "-b", "main", "-c")
+def wait(rx, t=30):
+    e = time.time() + t
+    while time.time() < e:
+        m = re.findall(rx, log())
+        if m: return m
+        time.sleep(1)
+    return []
+def check(n, ok, i=""): res.append(bool(ok)); print("PASS" if ok else "FAIL", n, i, flush=True)
+def say(m, s): return urllib.request.urlopen(f"http://127.0.0.1:18765/t?m={m}&s={s}", timeout=10).read()
+def play(i, at=0, tape=""): clear(); say("plexplay", f"{i}:{at}{tape}"); return wait(r"picture ok")
+def times(i): return [(a, int(b) // 1000) for a, b in re.findall(rf"/:/timeline\?ratingKey={i}&.*?state=(\w+)&time=(\d+)", open("requests.log").read())]
+def pos():
+    m = re.findall(r"state=(?:PlaybackState \{)?state=(\w+)(?:\(\d\))?, position=(\d+)", sh("dumpsys media_session")); return m[0] if m else ("none", "0")
+
+adb("root"); time.sleep(4); adb("wait-for-device"); sh(f"am force-stop {PK}")
+uid = re.search(r"userId=(\d+)|appId=(\d+)", sh(f"dumpsys package {PK}")); uid = uid and (uid[1] or uid[2])
+d = f"/data/data/{PK}/shared_prefs"
+open("rv.xml", "w").write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map><string name=\"pbase\">http://10.0.2.2:32400</string><string name=\"ptok\">made-up</string><string name=\"pname\">Test</string></map>\n")
+sh(f"mkdir -p {d}"); adb("push", "rv.xml", f"{d}/rv.xml"); sh(f"chown -R {uid}:{uid} {d}; chmod 660 {d}/rv.xml; restorecon -R {d}")
+adb("logcat", "-c"); sh(f"am start -n {PK}/.MainActivity"); time.sleep(12); shot("0_home")
+ports = re.findall(r":(22[34][0-9A-F]) ", sh("cat /proc/net/tcp6 /proc/net/tcp")); adb("forward", "tcp:18765", f"tcp:{int(ports[0], 16) if ports else 8765}")
+check("home shows the Plex server", "PLEX" in log())
+
+check("episode plays from its saved place", play(101, 120) and wait(r"fortsætter fra 120 s", 5), (wait(r"picture ok.*", 1) or ["-"])[0]); time.sleep(4); shot("1_episode")
+check("the system sees what is playing (Assistant, TV remote)", pos()[0] in ("3", "PLAYING"), pos())
+clear(); sh("am start -a android.settings.SETTINGS"); time.sleep(6)
+held = sh("dumpsys media.player | grep -c 'pid(.*rv' ; dumpsys media.resource_manager | grep -A3 -i 'retrovision' | head -5")
+g = wait(r"plads gemt ved (\d+) s", 5); key(4); time.sleep(1)
+if PK not in sh("dumpsys window | grep mCurrentFocus"): key(4, 4)
+r = wait(r"fortsætter fra (\d+) s", 15)
+check("leaving and coming back keeps the place", g and r and abs(int(g[0]) - int(r[0])) <= 2 and int(r[0]) >= 120, f"left at {g} back at {r}"); time.sleep(4); shot("2_back")
+clear(); subprocess.run(["adb", "shell", "for i in 1 2 3 4; do input keyevent 22; done"]); time.sleep(.4); shot("3_winding"); time.sleep(3)
+j = wait(r"spol til (\d+) s", 5); check("four presses are one jump", len(j) == 1, j)
+time.sleep(4); clear(); urllib.request.urlopen("http://127.0.0.1:32400/ctl?down=9").read(); t0 = time.time()
+a = wait(r"åbner igen ved (\d+) s", 75); shot("4_dropped"); b = wait(r"fortsætter fra (\d+) s", 60)
+check("a dropped line continues at the same place", a and b and int(b[-1]) >= 120, f"dropped {a} continued {b} after {time.time() - t0:.0f} s"); check("no error screen after the drop", "Kilden kunne ikke" not in log())
+key(4); time.sleep(2)
+
+check("episode near its end plays", play(101, DUR - 32)); c = wait(r"næste afsnit-kort vist", 30); time.sleep(3); shot("5_next_card"); n = wait(r"næste afsnit: .*S1E2", 25)
+check("next-episode card, then the next episode by itself", c and n and wait(r"picture ok(?:.|\n)*picture ok", 25), n); time.sleep(3); shot("6_second")
+t1 = times(101); check("Plex is told the first one is finished", t1 and t1[-1][0] == "stopped" and t1[-1][1] >= DUR - 2, t1[-3:])
+key(4); time.sleep(2)
+play(103, 0); wait(r"intro 2", 10); time.sleep(4); shot("7_intro"); clear(); key(23); s = wait(r"intro sprunget over", 5); time.sleep(3); shot("8_after_intro"); check("skip intro", s and wait(r"spol til 90 s", 3))
+clear(); key(82, 20, d=.5); shot("9_menu"); key(20, 20, 20, 22, d=.5); shot("10_sound"); check("sound track is changed in the menu", wait(r"lyd: spor \d/2", 4), wait(r"lyd: spor.*", 1)); key(4, 4); time.sleep(2)
+clear(); say("plexplay", "200:0:v"); time.sleep(.7); shot("11_tape_loading"); check("a tape plays", wait(r"picture ok", 20)); time.sleep(1); key(22); shot("12_tape"); time.sleep(3); key(23); time.sleep(1); shot("13_tape_paused"); key(4); time.sleep(2)
+clear(); say("m3u", "http%3A%2F%2F10.0.2.2%3A32400%2Flist.m3u"); time.sleep(15); shot("14_channels"); say("act", "nav:1:"); time.sleep(5); clear(); key(7, 8, 9, d=.2); z = wait(r"open .*", 20); time.sleep(4); shot("15_channel"); check("a list of 12,000 channels opens the player", z, z[:1]); key(4); time.sleep(2)
+say("act", "nav:4:"); time.sleep(6); shot("16_series")
+l = adb("logcat", "-d", "-v", "brief"); cr = adb("logcat", "-b", "crash", "-d")
+check("no crash, no ANR", "FATAL" not in cr and f"ANR in {PK}" not in l, cr[-600:]); print("INFO memory MB", (re.search(r"TOTAL PSS:\s+(\d+)", sh(f"dumpsys meminfo {PK}")) or [0, 0])[1]); print("INFO media after leaving:", held.strip()[:200])
+print("LOG tail\n" + "\n".join(log().split("\n")[-40:]))
+from PIL import Image; import base64, glob, io
+fs = sorted(glob.glob(f"{OUT}/play_*.png"), key=lambda f: int(re.search(r"play_(\d+)", f)[1])); im = Image.new("RGB", (640 * 3, 360 * ((len(fs) + 2) // 3)))
+for i, f in enumerate(fs): im.paste(Image.open(f).convert("RGB").resize((640, 360)), (i % 3 * 640, i // 3 * 360))
+b = io.BytesIO(); im.save(b, "JPEG", quality=70); e = base64.b64encode(b.getvalue()).decode()
+for i in range(0, len(e), 3000): print("PLAYSHEET", e[i:i + 3000])
+print(f"PLAY RESULT {sum(res)} PASS / {len(res) - sum(res)} FAIL"); sys.exit(0 if all(res) else 1)

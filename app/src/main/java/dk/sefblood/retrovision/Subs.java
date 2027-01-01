@@ -34,6 +34,16 @@ public final class Subs {
         return out;
     }
 
+    /** UTF-8 (with or without mark), UTF-16 with mark, otherwise Windows-1252. */
+    public static String decode(byte[] d) {
+        int n = d.length;
+        if (n >= 2 && (d[0] == (byte) 0xFF && d[1] == (byte) 0xFE || d[0] == (byte) 0xFE && d[1] == (byte) 0xFF)) return new String(d, java.nio.charset.StandardCharsets.UTF_16);
+        try {
+            String s = java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(d)).toString();
+            return s.startsWith("\uFEFF") ? s.substring(1) : s;
+        } catch (java.nio.charset.CharacterCodingException e) { return new String(d, java.nio.charset.Charset.forName("windows-1252")); }
+    }
+
     static long t(String s) {
         String[] p = s.trim().replace(',', '.').split(":");
         double sec = Double.parseDouble(p[p.length - 1]);
