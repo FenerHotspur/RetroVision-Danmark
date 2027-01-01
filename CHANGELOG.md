@@ -12,6 +12,7 @@ Work under the surface first: playback that keeps its place whatever happens.
 - Danish letters in subtitle files saved as Windows-1252.
 - Play waited in line behind slow shelves; the player has its own threads, and a shelf waiting for a retry no longer holds one.
 - Long titles ran out of the picture in the player. The description on the home screen touched the buttons. Episode shelves piled up.
+- Android's player now and then ignored the jump to the saved place and played from the start. The place is checked and the jump repeated.
 ### New
 - Timeline: press or hold ◀ ▶, faster the longer it is held, one jump when let go, Back regrets. Time left and when it ends. Plex's own thumbnails when the server has made them.
 - Next episode: a card at the end credits (or the last 20 s), starts after 12 s. OK = now, Back = stay. Asks after three hours without a key. Off in settings and in the player's menu.

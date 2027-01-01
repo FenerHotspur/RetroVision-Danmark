@@ -35,6 +35,9 @@ public final class Play {
         return m.find() ? new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2))} : null;
     }
 
+    /** Android's player sometimes swallows a jump and plays from where it was. true = this is not where we asked to be (30 s slack for films with few key frames). */
+    public static boolean astray(long pos, long want, long since) { return pos < want - 30_000 || pos > want + since + 30_000; }
+
     /** First and last (exclusive) index of the part of a long channel list that fits in an Android intent. */
     public static int[] window(int size, int idx, int max) {
         if (size <= max) return new int[]{0, size};

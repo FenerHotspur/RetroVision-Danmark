@@ -102,6 +102,8 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     long lastPos, lastDur, dropAt = -1, goodAt;
     boolean played, away, keepPaused;      // played: a picture has been on screen; away: HOME was pressed, the decoder is given back
     int vodTry;
+    long want = -1, wantAt; int wantN;     // the place asked for, until it is seen to be right
+    void jump(long to) { want = to; wantAt = SystemClock.uptimeMillis(); wantN = 0; lastPos = to; vv.seekTo((int) to); }
     String curUrl = "";
     Session ses;
     Plex.Extra xtra;
@@ -132,7 +134,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         vodTry++;
         final int n = vodTry; final long tk = token, wait = Play.wait(n);
         Remote.log("film: " + why + " · åbner igen ved " + lastPos / 1000 + " s · forsøg " + n + "/3 om " + wait / 1000 + " s");
-        prepared = false; loadStarted = 0; bufAt = 0; startAt = lastPos;
+        prepared = false; loadStarted = 0; bufAt = 0; startAt = lastPos; want = -1;
         try { vv.stopPlayback(); } catch (Exception ignored) { }
         osd.flash("Forbindelsen røg · fortsætter om lidt (" + n + "/3)");
         osd.buffering = true; osd.invalidate(); sess();
@@ -156,7 +158,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         long to = scrubTo; scrubTo = -1;
         if (!prepared) return;
         Remote.log("spol til " + to / 1000 + " s");
-        vv.seekTo((int) to); lastPos = to; watchP0 = -1;
+        jump(to); watchP0 = -1;
         nextAt = 0; nextOff = false;
         osd.show(); sess();
     }
@@ -273,7 +275,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
                 int dur = vv.getDuration();
                 if (dur > 0 && off > dur - 5000) { interlude(); return; }
                 if (off > 3000) vv.seekTo((int) off);
-            } else if (startAt > 0) { vv.seekTo((int) startAt); lastPos = startAt; osd.flash("Fortsætter fra " + RetroView.time(startAt)); Remote.log("fortsætter fra " + startAt / 1000 + " s"); }
+            } else if (startAt > 0) { jump(startAt); osd.flash("Fortsætter fra " + RetroView.time(startAt)); Remote.log("fortsætter fra " + startAt / 1000 + " s"); }
             lastDur = vod() ? Math.max(0, vv.getDuration()) : 0;
             if (keepPaused && vod()) { keepPaused = false; paused = true; pausedAt = System.currentTimeMillis(); }
             else { vv.start(); paused = false; }
@@ -368,6 +370,14 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
     /** Twice a second while a film plays: remember the place, show the next-episode card and the skip button at the right time. */
     void follow() {
         int pos = vv.getCurrentPosition();
+        if (want >= 0 && !paused && !osd.buffering) {
+            long since = SystemClock.uptimeMillis() - wantAt;
+            if (since > 1500 && Play.astray(pos, want, since)) {
+                if (wantN++ < 3) { Remote.log("spring til " + want / 1000 + " s blev ikke udført (står ved " + pos / 1000 + " s) · prøver igen"); wantAt = SystemClock.uptimeMillis(); vv.seekTo((int) want); }
+                else want = -1;
+            } else if (since > 6000) want = -1;
+            if (want >= 0) return;                                         // don't store a place that isn't ours
+        }
         if (pos > 0 && scrubTo < 0) { if (Math.abs(pos - lastPos) < 5_000 && vodTry > 0) { if (goodAt == 0) goodAt = SystemClock.uptimeMillis(); if (SystemClock.uptimeMillis() - goodAt > 60_000) { vodTry = 0; goodAt = 0; } } lastPos = pos; }
         boolean in = introNow();
         if (in != osd.intro) { osd.intro = in; osd.invalidate(); }
@@ -387,7 +397,7 @@ public class PlayerActivity extends Activity implements Alerts.Shutdown {
         hold = inf && Store.flag("inf_hold", false);           // "bliv her" is remembered until switched back
         if (!inf && wasInf) hideYt();
         trans = false; segEnd = 0; nextSeg = null; fails = 0; liveRetry = 0; bufAt = 0;
-        vodTry = 0; played = false; lastPos = 0; lastDur = 0; dropAt = -1; goodAt = 0; keepPaused = false; scrubTo = -1; xtra = null; nextAt = 0; nextOff = false; subShift = 0; osd.intro = false;
+        vodTry = 0; played = false; want = -1; lastPos = 0; lastDur = 0; dropAt = -1; goodAt = 0; keepPaused = false; scrubTo = -1; xtra = null; nextAt = 0; nextOff = false; subShift = 0; osd.intro = false;
         h.removeCallbacks(land);
         prepared = false; triedTranscode = false; paused = false; offAir = false; interlude = false; slot = null;
         Sfx.toneOff();

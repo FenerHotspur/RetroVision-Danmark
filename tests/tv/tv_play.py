@@ -58,8 +58,10 @@ check("standby and back keeps the place", g and r and abs(int(g[0]) - int(r[0]))
 clear(); subprocess.run(["adb", "shell", "for i in 1 2 3 4; do input keyevent 22; done"]); time.sleep(.4); shot("3_winding"); time.sleep(3)
 j = wait(r"spol til (\d+) s", 5); check("four presses are one jump", len(j) == 1, j)
 time.sleep(4); clear(); urllib.request.urlopen("http://127.0.0.1:32400/ctl?down=9").read(); t0 = time.time()
-a = wait(r"åbner igen ved (\d+) s", 75); shot("4_dropped"); b = wait(r"fortsætter fra (\d+) s", 60)
-check("a dropped line continues at the same place", a and b and int(b[-1]) >= 120, f"dropped {a} continued {b} after {time.time() - t0:.0f} s"); check("no error screen after the drop", "Kilden kunne ikke" not in log())
+p0 = int(j[0]) if j else 0
+a = wait(r"åbner igen ved (\d+) s", 60); shot("4_dropped"); b = wait(r"fortsætter fra (\d+) s", 60) if a else []
+time.sleep(3); key(21); u = wait(r"spol til (\d+) s", 6); now = int(u[-1]) + 15 if u else -1              # the player may ride out the cut by itself: what counts is that the film went on
+check("a dropped line: the film goes on from the same place", (b and abs(int(b[-1]) - int(a[-1])) <= 2) or (not a and now > p0 + 30), f"reopened at {a or 'not needed'}, continued {b}, now at {now}"); check("no error screen after the drop", "Kilden kunne ikke" not in log())
 key(4); time.sleep(2)
 
 check("episode near its end plays", play(102, DUR - 32)); c = wait(r"næste afsnit-kort vist", 30); time.sleep(3); shot("5_next_card"); n = wait(r"næste afsnit: .*S1E3", 25)
@@ -72,7 +74,8 @@ clear(); say("m3u", "http%3A%2F%2F10.0.2.2%3A32400%2Flist.m3u"); time.sleep(15);
 say("act", "nav:4:"); time.sleep(6); shot("16_series"); say("act", "yvonne"); time.sleep(9); shot("17_store"); print("INFO memory in the store MB", int((re.search(r"TOTAL PSS:\s+(\d+)", sh(f"dumpsys meminfo {PK}")) or [0, 0])[1]) // 1024); key(20, 22, 22, 20, 22, d=.6); time.sleep(2); shot("18_store")
 l = adb("logcat", "-d", "-v", "brief"); cr = adb("logcat", "-b", "crash", "-d")
 check("no crash, no ANR", "FATAL" not in cr and f"ANR in {PK}" not in l, cr[-600:]); print("INFO memory MB", (re.search(r"TOTAL PSS:\s+(\d+)", sh(f"dumpsys meminfo {PK}")) or [0, 0])[1]); print("INFO media after leaving:", held.strip()[:200])
-print("LOG tail\n" + "\n".join(log().split("\n")[-40:]))
+print("INFO left swallowed jumps repaired:", "\n".join(lines()).count("blev ikke udført"))
+if not all(res): print("LOG all\n" + "\n".join(x for x in lines() if "PLEX" not in x))
 from PIL import Image; import base64, glob, io
 fs = sorted(glob.glob(f"{OUT}/play_*.png"), key=lambda f: int(re.search(r"play_(\d+)", f)[1])); im = Image.new("RGB", (640 * 3, 360 * ((len(fs) + 2) // 3)))
 for i, f in enumerate(fs): im.paste(Image.open(f).convert("RGB").resize((640, 360)), (i % 3 * 640, i // 3 * 360))

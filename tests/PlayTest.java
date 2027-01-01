@@ -19,6 +19,7 @@ public class PlayTest {
         eq(Play.inIntro(10_000, 5_000, 60_000), true, "intro"); eq(Play.inIntro(58_000, 5_000, 60_000), false, "intro nearly over"); eq(Play.inIntro(10_000, 0, 0), false, "no intro");
         eq(Play.follows("S1E9 · a", "S1E10 · b"), true, "next"); eq(Play.follows("S1E10 · a", "S2E1 · b"), true, "next season"); eq(Play.follows("S0E3 · a", "S1E1 · b"), false, "special"); eq(Play.follows("S1E2", "S1E2"), false, "double file"); eq(Play.follows("1994", "S1E2"), false, "film");
         eq(Arrays.toString(Play.window(10, 3, 60)), "[0, 10]", "short list"); eq(Arrays.toString(Play.window(12000, 0, 60)), "[0, 60]", "first"); eq(Arrays.toString(Play.window(12000, 11999, 60)), "[11940, 12000]", "last"); eq(Arrays.toString(Play.window(12000, 500, 60)), "[470, 530]", "middle");
+        eq(Play.astray(2_000, 328_000, 2_000), true, "jump swallowed"); eq(Play.astray(329_000, 328_000, 2_000), false, "jump done"); eq(Play.astray(305_000, 328_000, 2_000), false, "few key frames"); eq(Play.astray(250_000, 60_000, 2_000), true, "jump back swallowed"); eq(Play.astray(64_000, 60_000, 4_000), false, "jump back done");
         eq(Play.wait(1) + "," + Play.wait(2) + "," + Play.wait(3), "1000,3000,7000", "waits");
         String da = "1\n00:00:01,000 --> 00:00:02,500\nRødgrød på åen\n";
         eq(Subs.decode(da.getBytes(java.nio.charset.StandardCharsets.UTF_8)), da, "utf-8"); eq(Subs.decode(da.getBytes(java.nio.charset.Charset.forName("windows-1252"))), da, "windows-1252");
