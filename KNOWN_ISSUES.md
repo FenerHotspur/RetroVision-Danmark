@@ -20,6 +20,8 @@ verified; note the fix in CHANGELOG.md.
 | 12 | Sound | Only the focus/mute side of "sound drops" is fixed and logged; a 2-hour listening run was not done (owner chose the 15-min test). If a drop happens, `/log` lines starting with "lyd:" show why. | — | Medium |
 | 13 | Testing | Port 8765 on the Chromecast may belong to another own app. RetroVision then uses 8766 and up; scripts 20, 66 and 67 look for the right one. Older scripts don't. | 2026-12-23 | Low |
 | 14 | Health | Not tested on a device: restoring a damaged setting, an expired Plex login, low storage, the night run, and the 18+ shelf's contents (needs the owner's PIN). | 2026-12-23 | Medium |
+| 15 | Player | 2.5 is not tested on a real TV: sound track change, thumbnails and markers from a real Plex, media session with the Chromecast remote, memory and frame times, TalkBack. Thumbnails need "video preview thumbnails" switched on in Plex; intro and credits need a server that has found them. | emulator only, 2027-01-01 | Medium |
+| 16 | Player | Choosing the app's icon after HOME opens the menu, not the film (Android closes the player). The film is on "Fortsæt med at se". | `singleTask`, not tested | Low |
 
 Roadmap and priorities moved to `ROADMAP.md` (2.0.2).
 
