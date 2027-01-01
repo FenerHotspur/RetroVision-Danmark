@@ -247,6 +247,7 @@ public final class Plex {
         it.img = m.optString("thumb");
         it.offset = m.optLong("viewOffset");
         it.duration = m.optLong("duration");
+        it.seen = "show".equals(type) ? m.optInt("leafCount") > 0 && m.optInt("viewedLeafCount") >= m.optInt("leafCount") : m.optInt("viewCount") > 0 && it.offset == 0;
         String year = m.has("year") ? String.valueOf(m.optInt("year")) : "";
         switch (type) {
             case "movie": it.sub = year + (it.duration > 0 ? " · " + it.duration / 60000 + " min" : ""); break;
@@ -317,6 +318,32 @@ public final class Plex {
         }
         return l;
     }
+
+    /** 2.5: what the player wants to know about a title: where the intro and the end credits are, thumbnails for the timeline, the next episode. */
+    static final class Extra { long introA, introB, credits; String thumbs = ""; Item next; }
+
+    static Extra extra(Item it) throws Exception {
+        Extra x = new Extra();
+        JSONArray md = get("/library/metadata/" + it.id + "?includeMarkers=1").optJSONArray("Metadata");
+        if (md == null || md.length() == 0) return x;
+        JSONObject m = md.getJSONObject(0);
+        JSONArray mk = m.optJSONArray("Marker");
+        if (mk != null) for (int i = 0; i < mk.length(); i++) {
+            JSONObject k = mk.getJSONObject(i);
+            if ("intro".equals(k.optString("type")) && x.introB == 0) { x.introA = k.optLong("startTimeOffset"); x.introB = k.optLong("endTimeOffset"); }
+            if ("credits".equals(k.optString("type"))) x.credits = k.optLong("startTimeOffset");      // the last one: some episodes have a scene in between
+        }
+        JSONArray media = m.optJSONArray("Media");
+        JSONArray parts = media == null || media.length() == 0 ? null : media.getJSONObject(0).optJSONArray("Part");
+        if (parts != null && parts.length() > 0 && parts.getJSONObject(0).optString("indexes").contains("sd")) x.thumbs = "/library/parts/" + parts.getJSONObject(0).optString("id") + "/indexes/sd/";
+        String show = m.optString("grandparentRatingKey");
+        if ("episode".equals(m.optString("type")) && !show.isEmpty()) {
+            List<Item> l = items("/library/metadata/" + show + "/allLeaves", it.group);
+            for (int i = 0; i + 1 < l.size(); i++) if (l.get(i).id.equals(it.id)) { if (Play.follows(l.get(i).sub, l.get(i + 1).sub)) x.next = l.get(i + 1); break; }
+        }
+        return x;
+    }
+    static String thumb(Extra x, long ms) { return x == null || x.thumbs.isEmpty() ? "" : Store.plexBase() + x.thumbs + ms / 10_000 * 10_000 + "?X-Plex-Token=" + Store.plexToken(); }
 
     /** Video formats that played as sound only on this TV, so they go through Plex's converter from now on. */
     public static volatile boolean dolbyVisionOk = true;   // set from the TV's display capabilities

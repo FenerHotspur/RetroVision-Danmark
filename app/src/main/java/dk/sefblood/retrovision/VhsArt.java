@@ -55,8 +55,20 @@ final class VhsArt {
 
     /** Shrinks in halves first: one big step would leave jagged letters and edges. */
     static Bitmap shrink(Bitmap b, int w, int h) {
-        while (b.getWidth() >= w * 2 && b.getHeight() >= h * 2) b = Bitmap.createScaledBitmap(b, b.getWidth() / 2, b.getHeight() / 2, true);
-        return b.getWidth() == w && b.getHeight() == h ? b : Bitmap.createScaledBitmap(b, Math.max(1, w), Math.max(1, h), true);
+        final Bitmap src = b;
+        while (b.getWidth() >= w * 2 && b.getHeight() >= h * 2) { Bitmap n = Bitmap.createScaledBitmap(b, b.getWidth() / 2, b.getHeight() / 2, true); done(b, src, n); b = n; }
+        if (b.getWidth() == w && b.getHeight() == h) return b;
+        Bitmap n = Bitmap.createScaledBitmap(b, Math.max(1, w), Math.max(1, h), true); done(b, src, n);
+        return n;
+    }
+    /** 2.5: in-between pictures are given back at once; they waited for the garbage collector and a full shop held tens of MB of them. */
+    static void done(Bitmap b, Bitmap... keep) { for (Bitmap k : keep) if (k == b) return; b.recycle(); }
+    /** 2.5: the four rental cases at shelf size, shrunk once instead of once per tape (worker thread only). */
+    static final java.util.HashMap<String, Bitmap> cases = new java.util.HashMap<>();
+    static Bitmap caseAt(Resources r, int i, int w, int h) {
+        String k = i + "|" + w + "|" + h; Bitmap b = cases.get(k);
+        if (b == null) { if (cases.size() >= 12) cases.clear(); b = shrink(raw(r, CASE[i]), w, h); cases.put(k, b); }
+        return b;
     }
 
     interface Maker { Bitmap make() throws Exception; }
@@ -180,8 +192,8 @@ final class VhsArt {
             float W = w * s, H = h * s;
             c.translate(M * s, M * s);
             c.save(); float x0 = Q_CASE[0] * W, y0 = Q_CASE[1] * H, x1 = Q_CASE[2] * W, y1 = Q_CASE[5] * H; c.clipRect(x0, y0, x1, y1); c.translate(x0, y0); insert(c, it, name, b1, x1 - x0, y1 - y0); c.restore();
-            Bitmap f = raw(v.getResources(), CASE[Math.abs(it.key().hashCode()) % 4]);
-            p.setColor(0xFFFFFFFF); c.drawBitmap(shrink(f, Math.round(W), Math.round(H)), null, new RectF(0, 0, W, H), p);
+            Bitmap f = caseAt(v.getResources(), Math.abs(it.key().hashCode() % 4), Math.round(W), Math.round(H));
+            p.setColor(0xFFFFFFFF); c.drawBitmap(f, null, new RectF(0, 0, W, H), p);
             if (rec) { p.setColor(0xFFE8261A); c.drawCircle(W - 10 * s, 11 * s, 4.5f * s, p); }
             return o;
         });
@@ -200,15 +212,15 @@ final class VhsArt {
             int W = Math.round(820 * s), H = Math.round(520 * s);
             Bitmap o = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(o);
             int cw = Math.round(330 * s), ch = Math.round(cw * 19.94f / 12.04f);
-            Bitmap f = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888); insert(new Canvas(f), it, name, b, cw, ch); warp(c, f, Q_COVER, W, H);
+            Bitmap f = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888); insert(new Canvas(f), it, name, b, cw, ch); warp(c, f, Q_COVER, W, H); f.recycle();
             int sw = Math.round(60 * s), tone = tone(it, b); Bitmap e = Bitmap.createBitmap(sw, ch, Bitmap.Config.ARGB_8888); Canvas k = new Canvas(e);
             k.drawColor(tone); p.setColor(0xFFF4EDDF); k.drawRect(0, 0, sw, ch * 0.075f, p); p.setTypeface(cond); p.setTextSize(sw * 0.38f); p.setColor(0xFF1A1512); p.setTextAlign(Paint.Align.CENTER); k.drawText("VHS", sw / 2f, ch * 0.055f, p); p.setTextAlign(Paint.Align.LEFT);
             k.save(); k.rotate(90, sw / 2f, ch * 0.54f); p.setTextSize(sw * 0.52f); String t = wrap(name.toUpperCase(RetroView.DA), ch * 0.84f, 1).get(0);
             p.setColor(0xFFF4EDDF); p.setTextAlign(Paint.Align.CENTER); k.drawText(t, sw / 2f, ch * 0.54f + sw * 0.18f, p); p.setTextAlign(Paint.Align.LEFT); k.restore();
-            warp(c, e, Q_SPINE, W, H);
-            warp(c, label(it, name, Math.round(300 * s), Math.round(178 * s), rec), Q_LABEL, W, H);
+            warp(c, e, Q_SPINE, W, H); e.recycle();
+            Bitmap lb = label(it, name, Math.round(300 * s), Math.round(178 * s), rec); warp(c, lb, Q_LABEL, W, H); lb.recycle();
             Bitmap ov = raw(v.getResources(), R.drawable.vhs_hero); p.setColor(0xFFFFFFFF);
-            c.drawBitmap(shrink(ov, W, H), 0, 0, null);
+            Bitmap ov2 = shrink(ov, W, H); c.drawBitmap(ov2, 0, 0, null); done(ov2, ov);
             return o;
         });
     }

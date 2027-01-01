@@ -1,9 +1,39 @@
 # Changelog — RetroVision Danmark
 
+## 2.5.0 — not released (2027-01-01), tested on an Android TV 14 emulator, not yet on the Chromecast
+Work under the surface first: playback that keeps its place whatever happens.
+### Fixed
+- Coming back to a film after standby, or after a dropped line, started it where it was first opened. It continues where it was.
+- A film that lost its connection gave up or jumped back. It is opened again at the same place, three times (1, 3 and 7 s), before an error is shown; OK then tries again from there.
+- The place in a film was saved only on pause and exit. Now every 30 seconds, here and in Plex.
+- Playlists with thousands of channels could not be handed to the player (Android's 1 MB limit). Tested with 12,000.
+- After a film the menu greeted you with the screen saver.
+- A settings or assistant panel paused the film for good; it goes on when the panel closes.
+- Danish letters in subtitle files saved as Windows-1252.
+- Play waited in line behind slow shelves; the player has its own threads, and a shelf waiting for a retry no longer holds one.
+- Long titles ran out of the picture in the player. The description on the home screen touched the buttons. Episode shelves piled up.
+- Android's player now and then ignored the jump to the saved place and played from the start. The place is checked and the jump repeated.
+### New
+- Timeline: press or hold ◀ ▶, faster the longer it is held, one jump when let go, Back regrets. Time left and when it ends. Plex's own thumbnails when the server has made them.
+- Next episode: a card at the end credits (or the last 20 s), starts after 12 s. OK = now, Back = stay. Asks after three hours without a key. Off in settings and in the player's menu.
+- "Spring intro over" where Plex knows the intro.
+- Sound language, subtitle size and timing in the player's menu (MENU).
+- The system knows what is playing (media session), for Assistant, the TV's own remote and headphones. The play key on a card plays it.
+- Tapes start with the recorder's blue screen, label and counter while they load, settle with a little tracking noise, and tear while winding. Off with "Rolige bevægelser". The VHS/CRT filter is unchanged.
+- Watched mark (✓) from Plex; favourites have a heart. A series opens at the episode to watch now.
+- TalkBack: what is in focus in the menu and in Yvonnes Video is spoken. Not tried with TalkBack yet.
+### Lighter
+- HOME or standby gives back the decoder, the network and the Plex conversion. A paused film lets the TV's screen saver in after 5 minutes.
+- The overlay isn't redrawn while a film just plays (it was, twice a second). Tapes give back in-between pictures at once and share the case picture.
+### Web
+- The page fits phone screens. Letters with tails (p, g) were cut off in big titles.
+
 ## Unreleased — new icon (2026-12-24)
 - New launcher icon, TV banner and web icons, drawn as vector and exported from the owner's icon set. The old files are in the history at commit `e8f9d62`.
 - No new APK yet: it has to be built and signed on the owner's laptop.
 - Not tested on a TV yet. The banner now shows the whole name; the old one was cut off at the right edge.
+## Web 2.4.1 — 2026-12-23
+- Phones: the page was wider than the screen and cut off at both sides (size was read from `innerWidth`). Now it fits, also after turning the phone. The TV app is unchanged (2.4.0).
 
 ## 2.4.0 — 2026-12-23
 ### Tapes

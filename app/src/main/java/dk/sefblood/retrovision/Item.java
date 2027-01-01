@@ -13,6 +13,7 @@ public class Item {
     String lowText; int year = -1;   // 2.3: search text and year, worked out once (Yvonnes Video sorts ~1000 titles into shelves)
     String spineKey; long rentChk; boolean rentOn; int keyTint;
     public int num;
+    boolean seen;              // 2.5, memory only: Plex says it has been watched
     public boolean vhs;
     public String studio = "", rating = "", art = "", genre = "", director = "", vc = "", ac = "";   // ac: Plex audio codec (2.1)
     public int tint;           // spine colour taken from the film's own artwork (0 = none)

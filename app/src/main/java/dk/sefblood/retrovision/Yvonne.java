@@ -311,6 +311,14 @@ final class Yvonne {
         return true;
     }
 
+    /** For TalkBack. */
+    String spoken() {
+        if (zone == 0) return (tab < TABS.length ? TABS[tab] : "Søg") + ", fane, Yvonnes Video";
+        if (hero == null) return "Yvonnes Video";
+        if (zone == 1) return label(hero) + ", knap " + (btn + 1) + " af " + nb();
+        return label(hero) + ". " + hero.sub + ". Kassette " + (col.get(shelf) + 1) + " af " + shelves.get(shelf).size();
+    }
+
     int nb() { return cur == 1 ? 7 : 3; }
 
     List<Item> keep(List<Item> l) {

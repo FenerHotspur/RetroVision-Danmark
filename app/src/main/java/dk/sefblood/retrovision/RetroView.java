@@ -196,6 +196,30 @@ public class RetroView extends View {
 
     // ------------------------------------------------------------------ keys
     public boolean handleKey(int code) {
+        boolean r = handle(code);
+        if (r) say();
+        return r;
+    }
+
+    /** 2.5: TalkBack. The menu is one drawn picture, so nothing could be read aloud; now the thing in focus is spoken as it changes. */
+    String said = "";
+    void say() {
+        android.view.accessibility.AccessibilityManager am = (android.view.accessibility.AccessibilityManager) getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if (am == null || !am.isEnabled()) return;
+        String s = spoken();
+        if (s.isEmpty() || s.equals(said)) return;
+        said = s; setContentDescription(s); announceForAccessibility(s);
+    }
+    String spoken() {
+        if (ov != null) return ov.title + ". " + ovNote + ". " + (ovBtns.isEmpty() ? "" : L.t(ovBtns.get(Math.min(ovFocus, ovBtns.size() - 1))) + ", knap");
+        if (yv.open) return yv.spoken();
+        if (cinema) { String s = cine.spoken(); if (s != null) return s; } else if (inTabs) return TABS[tab] + ", fane";
+        Row r = curRow(); Item f = focused();
+        if (r == null || f == null) return "";
+        return L.t(f.title) + ". " + L.t(f.sub) + ". " + L.t(r.title) + ", " + (Math.min(r.col, r.items.size() - 1) + 1) + " af " + r.items.size();
+    }
+
+    boolean handle(int code) {
         long t0 = SystemClock.uptimeMillis();
         lastInput = t0;
         if (saver) { saver = false; invalidate(); return true; }
@@ -214,6 +238,10 @@ public class RetroView extends View {
             }
             invalidate();
             return true;
+        }
+        if ((code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) && !inTabs) {     // 2.5: the remote's play key plays what is in focus
+            Item m = cinema ? cine.heroItem() : focused();
+            if (Cinema.media(m)) { host.onActivate(m); return true; }
         }
         if (cinema) return cine.key(code);
         List<Row> l = rows[tab];
@@ -803,7 +831,12 @@ public class RetroView extends View {
         }
         if (Store.isFav(it)) {
             p.setColor(0x99000000); c.drawCircle(x + w - 30, y + 30, 18, p);
-            text(c, "✓", x + w - 30, y + 39, cine.bold, 24, 0xFFFFFFFF, Paint.Align.CENTER);
+            text(c, "♥", x + w - 30, y + 39, cine.bold, 22, 0xFFFFFFFF, Paint.Align.CENTER);
+        }
+        if (it.seen) {                                                     // 2.5: watched, as Plex knows it (the favourite mark is a heart now, as everywhere else)
+            float sx = x + w - (Store.isFav(it) ? 76 : 30);
+            p.setColor(0xCCE8B04A); c.drawCircle(sx, y + 30, 18, p);
+            text(c, "✓", sx, y + 39, cine.bold, 24, 0xFF15100A, Paint.Align.CENTER);
         }
         long pos = Store.resumePos(it), dur = Store.resumeDur(it);
         if (pos > 0 && dur > 0) {

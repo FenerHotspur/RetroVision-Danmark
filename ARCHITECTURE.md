@@ -21,7 +21,7 @@ Everything below is meant to be understood by a developer who has never seen the
 | Area | Files | What it does |
 |---|---|---|
 | UI | `MainActivity`, `RetroView`, `Cinema` (Biograf layout: hero + four-category sidebar, 1.17–1.18; sidebar entries open a tab and a row found by title via `MainActivity.navTo`), `Theme`, `GuideActivity`, `TeletextActivity` | The whole menu is drawn on one Canvas (`RetroView`, 1920×1080 design units, scaled). D-pad navigation, tabs, rows, overlays. `Theme` holds the 5 themes. |
-| Playback | `PlayerActivity`, `Subs`, `Sfx` | VideoView for Plex/archive/live, a WebView with YouTube's official IFrame player for YouTube. The OSD (channel ident, lower thirds, colour-bar zap) is drawn on a canvas. |
+| Playback | `PlayerActivity`, `Play` (pure decisions, tested), `Session` (media session), `Subs`, `Sfx` | VideoView for Plex/archive/live, a WebView with YouTube's official IFrame player for YouTube. The OSD (channel ident, lower thirds, colour-bar zap) is drawn on a canvas. |
 | Sources | `Plex`, `PlexTV`, `Archive`, `M3U`, `Epg`, `DanishTV`, `YtApi`, `Top100`, `Posters`, `Addons` (Stremio/Nuvio addon protocol client, 1.19), `Tmdb` (optional, 1.19) | One class per source. All network goes through `Net`. Addons: JSON only, disk cache in cache/addon, playback limited to Plex / archive.org / YouTube trailers / direct http(s); torrents ignored. |
 | Channels | `Schedule` (RV1–RV4), `PlexTV` (500+), `Endless` (499, 490–496, 600+, 620+, 700+) | `Endless` builds segments (a title + where to start + how long) and keeps a **plan** per channel; the programme preview shows exactly that plan. |
 | Brain | `Brain`, `Hunter`, `Stats`, `Backup` | See below. |
@@ -47,7 +47,7 @@ Everything below is meant to be understood by a developer who has never seen the
 
 `brain_taste`, `brain_block`, `brain_pin`, `brain_dead`, `brain_log`, `brain_daily`, `brain_brief`, `stats`,
 `ytfound2` (discovered channels), `ytkey` (secret), `ptok` (secret), `pbase`, `pname`, `theme`, `fav*`, `ytcrec*`,
-`ehist`, `whist` (1.18), `pbase_prev` (1.18), `addons` & `tmdbkey` (1.19, secret), `schema`, `crash_last`, `crash_n`, `nav_tab`, `nav_row`, `quality` (2.0, int 0–2). Profile-specific keys get a `_<profile>` suffix (see `Store.pfx`).
+`ehist`, `whist` (1.18), `pbase_prev` (1.18), `addons` & `tmdbkey` (1.19, secret), `schema`, `crash_last`, `crash_n`, `nav_tab`, `nav_row`, `quality` (2.0, int 0–2), `autonext`, `subsz` (int 0–3), `audlang` (2.5). Profile-specific keys get a `_<profile>` suffix (see `Store.pfx`).
 
 ## External endpoints (one place each)
 

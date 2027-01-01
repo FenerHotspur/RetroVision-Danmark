@@ -1,0 +1,50 @@
+# Remote-control smoke test on an Android TV emulator (tests/tv/tv_smoke.py). Proves behaviour, not the speed of a real TV.
+name: TV emulator test
+on:
+  push:
+    branches: ['ai/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { gradle-version: "9.6.1" }
+      - run: gradle --no-daemon assembleRelease -PrvTest
+      - name: A test film (six minutes, Danish and English sound) and a made-up Plex server
+        run: |
+          sudo apt-get install -y -q ffmpeg >/dev/null; pip install -q --break-system-packages pillow
+          ffmpeg -v error -f lavfi -i "testsrc2=s=640x360:r=25,noise=alls=40:allf=t" -f lavfi -i "sine=440:r=44100" -f lavfi -i "sine=660:r=44100" -t 360 -map 0 -map 1 -map 2 -c:v libx264 -preset ultrafast -b:v 4M -maxrate 4M -bufsize 8M -g 50 -pix_fmt yuv420p -c:a aac -b:a 96k -metadata:s:a:0 language=dan -metadata:s:a:1 language=eng -movflags +faststart film.mp4
+          echo "DUR=360" >> "$GITHUB_ENV"; DUR=360 nohup python3 tests/tv/fake_plex.py film.mp4 32400 > plex.out 2>&1 &
+          sleep 3; curl -s localhost:32400/library/sections; ls -l film.mp4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: |
+            python3 tests/tv/tv_play.py tv-results app/build/outputs/apk/release/app-release.apk
+            python3 tests/tv/tv_smoke.py app/build/outputs/apk/release/app-release.apk dk.sefblood.retrovision dk.sefblood.retrovision.MainActivity tv-results
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with: 
+          name: tv-results
+          path: |
+            tv-results*
+            requests.log
+            plex.out
+          retention-days: 14

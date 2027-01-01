@@ -14,6 +14,12 @@ Final line: `ALL JVM TESTS PASSED`. New pure logic → new test in `tests/` + ad
 `jvm-tests` → `android-build`: wrapper validation, debug + release build, lint (report artifact), version check
 (build.gradle = _env.bat = MainActivity), dependency list. Must be green before merge.
 
+## 2a. Android TV emulator in CI (`.github/workflows/tv-test.yml`, every push to `ai/**`)
+- `tests/tv/tv_smoke.py`: start, 240 random keys, HOME and back, no crash.
+- `tests/tv/tv_play.py` with `tests/tv/fake_plex.py`, a made-up Plex server with a six-minute test film: resume, panel, standby, winding, dropped line, next episode,
+  skip intro, sound track, subtitles in Windows-1252, a tape, 12,000 channels. Screenshots are printed in the log as `PLAYSHEET` (base64 JPEG).
+- Limits: says nothing about a real TV's decoder, sound or speed, nor about a real Plex. The test build is the release build with `-PrvTest` (debuggable, so the test can write settings).
+
 ## 2b. Signing check (before every release, also in CI)
 `python3 tools/apk_cert.py <apk>` → must print the SHA-256 in `SIGNING_FINGERPRINT.txt`. Compare with the installed
 copies: `scripts\43_hent_installeret_apk.bat` pulls them to `test\installed_<model>.apk`.
